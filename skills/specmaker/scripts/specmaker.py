@@ -30,6 +30,7 @@ STATE_FILE = "change.json"
 DEFAULT_ROOT = "specmaker"
 PHASES = ["ideate", "propose", "accredit", "scrum", "sprint", "retro", "archived"]
 TRACKS = ["full", "lite"]
+CHANGE_ID_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATES = SKILL_DIR / "assets" / "templates"
 
@@ -2190,6 +2191,201 @@ def system_plan(change: Change, plan: Dict[Path, str]) -> List[str]:
     return log + [f"verified: system map has {len(m.comps)} component(s)"]
 
 
+# --------------------------------------------------------------------------- roadmap
+#
+# Optional specmaker/roadmap.md: milestones, in order, that group changes (see references/roadmap.md).
+# Planning only: nothing is gated on it. It is edited directly and reviewed, like the map's settings.
+
+ROADMAP_FILE = "roadmap.md"
+MILESTONE_LOOSE_RE = re.compile(r"^#{1,6}\s+\**Milestone\**\s*:", re.I)
+MILESTONE_RE = re.compile(r"^##\s+Milestone:\s*`?([^`]*?)`?\s*$")
+MILESTONE_FIELD_RE = re.compile(r"^[-*]\s+\**(Goal|Changes)\**\s*:\s*(.*?)\s*$", re.I)
+# one or two words then a colon, as a field would be; a URL ('See https://...') is prose
+FIELD_LIKE_RE = re.compile(r"^[-*]\s+\**([A-Za-z]+(?: [A-Za-z]+)?)\**\s*:(?!//)")
+ARCHIVE_DIR_RE = re.compile(r"\d{4}-\d{2}-\d{2}-(.+)")
+
+
+class Milestone:
+    def __init__(self, name: str, line_no: int) -> None:
+        self.name = name
+        self.line_no = line_no
+        self.fields: Dict[str, str] = {}
+
+    @property
+    def goal(self) -> str:
+        return strip_comments(self.fields.get("goal", "")).strip()
+
+    @property
+    def changes(self) -> List[str]:
+        v = strip_comments(self.fields.get("changes", "")).strip()
+        if v.lower() in NONE_VALUES:
+            return []
+        return [x.strip(" `") for x in v.split(",") if x.strip(" `")]
+
+
+def parse_roadmap(text: str) -> Tuple[List[Milestone], Report]:
+    """Milestone blocks: '## Milestone: <name>' followed by '- Goal:' and '- Changes:' bullets.
+    Other headings and prose are allowed; field-like bullets that are not fields are errors."""
+    rep = Report()
+    out: List[Milestone] = []
+    cur: Optional[Milestone] = None
+    field = ""
+    sk = Skipper()
+    for i, line in enumerate(text.splitlines(), 1):
+        if sk.skip(line):
+            continue
+        if MILESTONE_LOOSE_RE.match(line):
+            if not line.startswith("## "):
+                rep.err(f"line {i}", f"'{line.strip()[:60]}' must read '## Milestone: <name>' (level-2 heading), "
+                        f"or the milestone is not read")
+                cur, field = None, ""
+                continue
+            m = MILESTONE_RE.match(line)
+            cur, field = Milestone(m.group(1).strip() if m else "", i), ""
+            out.append(cur)
+            continue
+        if re.match(r"^#{1,6}\s", line):
+            if cur and re.match(r"^#{3,6}\s", line):
+                rep.err(f"line {i}", f"heading '{line.strip()[:60]}' inside milestone '{cur.name}' would be "
+                        f"hidden from checks; use '- Goal:' and '- Changes:' bullets")
+            cur, field = None, ""
+            continue
+        if not cur:
+            continue
+        m = MILESTONE_FIELD_RE.match(line)
+        if m:
+            field = m.group(1).lower()
+            if field in cur.fields:
+                rep.err(f"line {i}", f"milestone '{cur.name}' sets '{m.group(1)}' twice")
+            cur.fields[field] = m.group(2)
+            continue
+        nested = re.match(r"^\s+[-*]\s+(.*?)\s*$", line)
+        if field and nested:
+            # '- Changes:' with one '  - <id>' per line, as the system map lists Gates and Contracts
+            sep = ", " if field == "changes" and strip_comments(cur.fields[field]).strip() else " "
+            cur.fields[field] += sep + nested.group(1)
+            continue
+        if field and line.strip() and re.match(r"^\s+\S", line):
+            cur.fields[field] += " " + line.strip()  # a wrapped field value
+            continue
+        field = ""
+        m = FIELD_LIKE_RE.match(line)
+        if m:
+            rep.err(f"line {i}", f"'{m.group(1).strip()}' in milestone '{cur.name}' is not a milestone field "
+                    f"(Goal, Changes)")
+    return out, rep
+
+
+def archived_ids(ws: Workspace) -> Dict[str, str]:
+    """Change id -> archive folder name of its latest archived change. The id comes from change.json
+    (a folder may have been renamed); an unreadable one falls back to the YYYY-MM-DD-<id> folder name."""
+    out: Dict[str, str] = {}
+    if ws.archive.is_dir():
+        for d in sorted(ws.archive.iterdir()):
+            if not (d / STATE_FILE).is_file():
+                continue
+            try:
+                cid = json.loads(read(d / STATE_FILE)).get("id")
+            except (OSError, ValueError, AttributeError):
+                cid = None
+            m = ARCHIVE_DIR_RE.fullmatch(d.name)
+            cid = cid if isinstance(cid, str) and cid else (m.group(1) if m else None)
+            if cid:
+                out[cid] = d.name
+    return out
+
+
+def living_roadmap(ws: Workspace) -> Tuple[List[Milestone], Report]:
+    if not (ws.root / ROADMAP_FILE).is_file():
+        return [], Report()
+    return parse_roadmap(read(ws.root / ROADMAP_FILE))
+
+
+def roadmap_progress(ws: Workspace, ms: List[Milestone]) -> List[dict]:
+    """Per milestone: its changes with their state (planned | active | archived), done and current flags.
+    An active change wins over an archived one with the same id."""
+    if not ms:
+        return []
+    active = {cid: ws.change(cid).phase for cid in ws.change_ids()}
+    archived = archived_ids(ws)
+    out: List[dict] = []
+    current_seen = False
+    for m in ms:
+        rows = []
+        for cid in m.changes:
+            if cid in active:
+                rows.append({"id": cid, "state": "active", "phase": active[cid]})
+            elif cid in archived:
+                rows.append({"id": cid, "state": "archived", "folder": archived[cid]})
+            else:
+                rows.append({"id": cid, "state": "planned"})
+        n = sum(r["state"] == "archived" for r in rows)
+        done = bool(rows) and n == len(rows)
+        current = not done and not current_seen
+        current_seen = current_seen or current
+        out.append({"name": m.name, "goal": m.goal, "changes": rows, "archived": n, "total": len(rows),
+                    "done": done, "current": current})
+    return out
+
+
+def check_roadmap(ws: Workspace) -> Report:
+    """Lint roadmap.md: structure, names, change ids, one milestone per change; warn about
+    work that runs ahead of an open milestone and active changes in no milestone."""
+    ms, rep = living_roadmap(ws)
+    where = ROADMAP_FILE
+    names: Dict[str, int] = {}
+    owner: Dict[str, str] = {}
+    for m in ms:
+        here = f"{where} line {m.line_no}"
+        if not COMP_NAME_RE.fullmatch(m.name):
+            rep.err(here, f"milestone name '{m.name}' must be kebab-case (m1-identity)")
+        elif m.name in names:
+            rep.err(here, f"milestone '{m.name}' is also defined on line {names[m.name]}")
+        names.setdefault(m.name, m.line_no)
+        if not m.goal or m.goal.lower() in NONE_VALUES:
+            rep.err(here, f"milestone '{m.name}' needs a '- Goal: ...' line")
+        if not m.changes:
+            rep.warn(here, f"milestone '{m.name}' lists no changes yet, so it is never done")
+        for cid in m.changes:
+            if not CHANGE_ID_RE.fullmatch(cid) or len(cid) > 64:
+                rep.err(here, f"'{cid}' in milestone '{m.name}' is not a change id (kebab-case, at most 64 chars)")
+            elif owner.get(cid) == m.name:
+                rep.err(here, f"change '{cid}' is listed twice in milestone '{m.name}'")
+            elif cid in owner:
+                rep.err(here, f"change '{cid}' is listed in milestone '{owner[cid]}' and in '{m.name}'; "
+                        f"keep it in one")
+            else:
+                owner[cid] = m.name
+    if not ms and (ws.root / ROADMAP_FILE).is_file():
+        rep.warn(where, "no '## Milestone: <name>' blocks found")
+    progress = roadmap_progress(ws, ms)
+    archived = archived_ids(ws)
+    for k, p in enumerate(progress):
+        for r in p["changes"]:
+            if r["state"] == "active" and r["id"] in archived:
+                rep.warn(where, f"change '{r['id']}' is active and an archived change ({archived[r['id']]}) used the "
+                         f"same id; the roadmap counts the active one")
+            if r["state"] != "active":
+                continue
+            for e in progress[:k]:
+                if not e["done"]:
+                    still = [x["id"] + (" planned" if x["state"] == "planned" else f" {x.get('phase', '')}")
+                             for x in e["changes"] if x["state"] != "archived"] or ["no changes listed"]
+                    rep.warn(where, f"change '{r['id']}' ({p['name']}) is active while earlier milestone "
+                             f"'{e['name']}' is open ({', '.join(still)}); if work there was dropped, "
+                             f"remove it from roadmap.md")
+                    break
+    if ms:
+        for cid in ws.change_ids():
+            if cid not in owner:
+                rep.warn(where, f"active change '{cid}' is in no milestone")
+    return rep
+
+
+def milestone_of(progress: List[dict], cid: str) -> Optional[dict]:
+    return next((p for p in progress if any(r["id"] == cid for r in p["changes"])), None)
+
+
 # --------------------------------------------------------------------------- gates
 
 
@@ -2500,13 +2696,20 @@ def cmd_init(a: argparse.Namespace) -> int:
 def cmd_new(a: argparse.Namespace) -> int:
     ws = Workspace.locate(a.root)
     cid = a.id
-    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", cid) or len(cid) > 64:
+    if not CHANGE_ID_RE.fullmatch(cid) or len(cid) > 64:
         die("change id must be kebab-case, at most 64 chars (e.g. add-sso-login)")
     d = ws.changes / cid
     if d.exists():
         die(f"change '{cid}' already exists")
-    if any(p.name.endswith("-" + cid) for p in ws.archive.iterdir()) if ws.archive.is_dir() else False:
-        print(f"note: an archived change named '{cid}' exists", file=sys.stderr)
+    if any(cid in m.changes for m in living_roadmap(ws)[0]):
+        old = archived_ids(ws).get(cid)
+        if old:
+            die(f"archived change {old} already used the id '{cid}', and {ROADMAP_FILE} lists it, so the roadmap "
+                f"would count the new work as done; pick another id and update {ROADMAP_FILE}")
+    old = next((p.name for p in sorted(ws.archive.iterdir(), reverse=True)
+                if ARCHIVE_DIR_RE.fullmatch(p.name) and p.name[11:] == cid), None) if ws.archive.is_dir() else None
+    if old:
+        print(f"note: an archived change named '{cid}' exists ({old})", file=sys.stderr)
     for sub in ("specs", "adrs", "reviews", "sprints"):
         (d / sub).mkdir(parents=True)
     state = {
@@ -2888,6 +3091,7 @@ def cmd_status(a: argparse.Namespace) -> int:
         print("no active changes. Start one with `specmaker.py new <id>`.")
         return 0
     payload = []
+    progress = roadmap_progress(ws, living_roadmap(ws)[0])
     for cid in ids:
         c = ws.change(cid)
         files = {n: c.p(n).is_file() for n in ("hld.md", "lld.md", "accreditation.md", "backlog.md", "retro.md")}
@@ -2907,6 +3111,8 @@ def cmd_status(a: argparse.Namespace) -> int:
             "amendments": len(c.state.get("amendments", [])),
             "last_event": (c.state.get("history") or [{}])[-1],
         }
+        ms = milestone_of(progress, c.id)
+        info["milestone"] = ({k: ms[k] for k in ("name", "archived", "total", "current")} if ms else None)
         if c.p("backlog.md").is_file():
             b, _ = parse_backlog(read(c.p("backlog.md")))
             tasks = [t for s in b.stories.values() for t in s.tasks]
@@ -2927,6 +3133,10 @@ def cmd_status(a: argparse.Namespace) -> int:
             acc = info["accreditation"]
             print(f"  accreditation: {acc.get('verdict')} by {acc.get('by')} at {acc.get('at')}"
                   + (f" (via {acc['via']})" if acc.get("via") else ""))
+        if info["milestone"]:
+            ms = info["milestone"]
+            print(f"  milestone: {ms['name']} ({ms['archived']}/{ms['total']} archived"
+                  + (", current)" if ms["current"] else ")"))
         if info["lock_drift"]:
             print("  LOCK BROKEN - design changed after accreditation: " + ", ".join(info["lock_drift"]))
         if "backlog" in info:
@@ -4537,11 +4747,15 @@ def cmd_archive(a: argparse.Namespace) -> int:
     plan: Dict[Path, str] = {}
     log = merge_change(c, plan) + system_plan(c, plan) + promote_adrs(c, plan)
     print("\n".join(log) or "no spec changes")
+    ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), c.id)
+    completes = ms and all(r["state"] == "archived" for r in ms["changes"] if r["id"] != c.id)
     if a.dry_run:
-        print("dry run: nothing written")
+        print("dry run: nothing written" + (f"; this would complete milestone '{ms['name']}'" if completes else ""))
         return 0
     apply_archive(c, plan, dest, len(log))
     print(f"archived to {dest.relative_to(ws.project)}")
+    if completes:
+        print(f"milestone '{ms['name']}' complete")
     return 0
 
 
@@ -4663,6 +4877,32 @@ def cmd_system(a: argparse.Namespace) -> int:
         print(f"({len(rep.errors)} error(s): run `system --lint`)")
     return 0
 
+def cmd_roadmap(a: argparse.Namespace) -> int:
+    ws = Workspace.locate(a.root)
+    if not (ws.root / ROADMAP_FILE).is_file():
+        print(f"no roadmap ({ROADMAP_FILE}); references/roadmap.md shows how to add one")
+        return 0
+    rep = check_roadmap(ws)
+    if a.lint:
+        print(rep.render("roadmap"))
+        return 0 if rep.ok else 1
+    progress = roadmap_progress(ws, living_roadmap(ws)[0])
+    if a.json:
+        print(json.dumps({"milestones": progress, "errors": rep.errors, "warnings": rep.warnings}, indent=2))
+        return 0
+    for p in progress:
+        flag = "done" if p["done"] else "CURRENT" if p["current"] else "open"
+        print(f"{p['name']}  {flag}  {p['archived']}/{p['total']} archived  - {p['goal']}")
+        for r in p["changes"]:
+            print(f"  {r['id']:40s} " + (r["phase"] if r["state"] == "active" else
+                                         f"archived ({r['folder']})" if r["state"] == "archived" else "planned"))
+    for line in rep.errors:
+        print(f"ERROR {line}")
+    for line in rep.warnings:
+        print(f"WARN  {line}")
+    return 0
+
+
 # --------------------------------------------------------------------------- doctor
 
 CORE_SKILLS = ["specmaker", "specmaker-ideate", "specmaker-propose", "specmaker-accredit",
@@ -4783,6 +5023,14 @@ def doctor_checks(ws: Workspace) -> List[Tuple[str, str, str]]:
             add(("WARN", "system", w))
     else:
         add(("PASS", "system", "no system map: the project is one component (references/system-map.md to add one)"))
+    if (ws.root / ROADMAP_FILE).is_file():
+        rrep = check_roadmap(ws)
+        cur = next((p["name"] for p in roadmap_progress(ws, living_roadmap(ws)[0]) if p["current"]), "none")
+        add(("PASS", "roadmap", f"{ROADMAP_FILE}: current milestone {cur}") if rrep.ok else
+            ("FAIL", "roadmap", f"{ROADMAP_FILE}: {len(rrep.errors)} error(s), first: "
+             f"{rrep.errors[0].split(': ', 1)[-1]} (`roadmap --lint`)"))
+        for w in rrep.warnings[:3]:
+            add(("WARN", "roadmap", w))
     pm = read(ws.root / "project.md")
     if "replace with your test command" in pm:
         add(("WARN", "quality gates", "project.md still has the placeholder test command"))
@@ -5026,6 +5274,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--json", action="store_true")
     s.add_argument("--lint", action="store_true", help="lint the living map against the specs and files; exit 1 on errors")
     s.set_defaults(fn=cmd_system)
+    s = sub.add_parser("roadmap", help="show progress toward the milestones in roadmap.md, or lint it (--lint)")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--lint", action="store_true", help="lint roadmap.md; exit 1 on errors")
+    s.set_defaults(fn=cmd_roadmap)
     s = sub.add_parser("doctor", help="check the installation, workspace setup and reviewer isolation")
     s.add_argument("--json", action="store_true")
     s.add_argument("--isolation", choices=["start", "check"],

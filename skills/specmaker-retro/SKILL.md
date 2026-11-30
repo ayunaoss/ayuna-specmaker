@@ -94,6 +94,7 @@ rewording. If they want it fixed before merging:
    - merges the system delta (`system.md`), if any, by component name
    - copies the ADRs into `specmaker/adrs/` with project-wide numbers
    - moves the change to `specmaker/archive/YYYY-MM-DD-<id>/`
+   - says when the change completes a milestone in `roadmap.md`; tell the user
 3. Suggest committing the archive move and the living-spec changes together, so
    reviewers see exactly how the source of truth changed.
 

@@ -151,6 +151,13 @@ each contract it alters in the LLD, a breaking one with an ADR and an update
 of every user in the same change. Without the file the project is one
 component and no rule applies.
 
+**Roadmap (optional).** `specmaker/roadmap.md` lists milestones in order, each
+with a goal and the changes it groups. Progress is read from the changes
+themselves (planned, active, archived, matched by the id in `change.json`), so
+the file holds only the plan. It is advisory: hard ordering stays with
+`depends_on`, and nothing is gated on milestones. It is edited directly and
+reviewed, and linted strictly so a typo cannot drop a change from the plan.
+
 ## 5. Harness portability
 
 | Concern | Approach |
@@ -169,4 +176,3 @@ component and no rule applies.
 Roadmap:
 
 - Optional per-harness reviewer agent definitions with read-only permissions.
-- System map, phase 4: an optional roadmap of milestones that group changes.

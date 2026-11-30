@@ -35,10 +35,11 @@ S="python3 .agents/skills/specmaker/scripts/specmaker.py"   # default project in
 - [16. Check specs against code (drift)](#16-check-specs-against-code-drift)
 - [17. Two changes touching the same requirement](#17-two-changes-touching-the-same-requirement)
 - [18. Grow into a system: the system map](#18-grow-into-a-system-the-system-map)
-- [19. Run specmaker checks in CI](#19-run-specmaker-checks-in-ci)
-- [20. Autopilot mode](#20-autopilot-mode)
-- [21. Troubleshooting](#21-troubleshooting)
-- [22. Command reference](#22-command-reference)
+- [19. Plan milestones: the roadmap](#19-plan-milestones-the-roadmap)
+- [20. Run specmaker checks in CI](#20-run-specmaker-checks-in-ci)
+- [21. Autopilot mode](#21-autopilot-mode)
+- [22. Troubleshooting](#22-troubleshooting)
+- [23. Command reference](#23-command-reference)
 
 ---
 
@@ -305,7 +306,7 @@ protect it: sudo install -d -m 755 /etc/specmaker && sudo install -m 644 ... /et
 
 A signer list your user can write is a list an agent running as you could add
 its own key to. `/etc/specmaker/allowed_signers`, owned by root, is the
-protected location. CI should verify against its own copy (§19).
+protected location. CI should verify against its own copy (§20).
 `SPECMAKER_ALLOWED_SIGNERS` overrides the search, and
 `SPECMAKER_SIGNING_KEY` (or `git config user.signingkey`) selects the private
 key used to sign.
@@ -472,7 +473,7 @@ locked 5 design file(s). Any later edit breaks the lock and requires `amend`.
 
 `001-accredit.json.sig` is your signature over that statement. Every later
 gate verifies it before trusting the verdict. So does `S status`, and so does
-CI (§19).
+CI (§20).
 
 Statements form a **chain**. Each one carries a sequence number, the hash of
 the previous statement, the change's unique ID and the repository's identity.
@@ -1305,7 +1306,51 @@ for review to judge, or for a format-aware tool you add as a gate.
 A **single repo** works the same way: leave the map out, or list folders
 inside it as components when you want those boundaries checked.
 
-## 19. Run specmaker checks in CI
+## 19. Plan milestones: the roadmap
+
+When a larger goal takes several changes, list them as milestones in
+`specmaker/roadmap.md` to see progress toward it. It is for planning only:
+nothing is gated on it (for a hard order between two changes, use
+`S set <id> depends_on <other>`, §17). It works with or without a system map.
+
+```markdown
+# Roadmap
+
+## Milestone: m1-identity
+- Goal: users sign in with SSO and have roles.
+- Changes: add-sso-login, role-model
+
+## Milestone: m2-storage
+- Goal: documents are stored and searchable.
+- Changes: doc-store, search-index
+```
+
+Edit the file directly and review the edit like any other. List a change
+before it exists; when ideate starts one, the agent suggests its milestone
+and, once you agree, adds the id.
+
+```bash
+S roadmap
+```
+
+```text
+m1-identity  CURRENT  1/2 archived  - users sign in with SSO and have roles.
+  add-sso-login                            archived (2026-11-02-add-sso-login)
+  role-model                               sprint
+m2-storage  open  0/2 archived  - documents are stored and searchable.
+  doc-store                                propose
+  search-index                             planned
+WARN  roadmap.md: change 'doc-store' (m2-storage) is active while earlier milestone 'm1-identity' is open (role-model sprint); if work there was dropped, remove it from roadmap.md
+```
+
+A milestone is done when all its changes are archived; the first one that is
+not done is current. `S status <id>` shows the change's milestone, and
+`S archive` says when a change completes one. If work is dropped or restarted
+under a new id, update `roadmap.md`, or the old id stays planned and holds the
+milestone open. `S roadmap --lint` (also run by `S doctor`) checks the file;
+the rules are in `skills/specmaker/references/roadmap.md`.
+
+## 20. Run specmaker checks in CI
 
 The script needs only Python. Copy `skills/specmaker/scripts/specmaker.py` into
 the repository (or use the installed skill) and add a job:
@@ -1355,7 +1400,7 @@ Run the job on the main branch, or let work-in-progress designs live on their
 own branches until they pass. Start without `--strict` on `coverage` if you are
 adopting specmaker gradually.
 
-## 20. Autopilot mode
+## 21. Autopilot mode
 
 In `project.md`:
 
@@ -1377,13 +1422,16 @@ on within the phase. At any guided-mode phase gate, human gate, or
 irreversible step, it ends the run with its question written out. Continue
 with `opencode run -s <session-id> "<your answer>"`.
 
-## 21. Troubleshooting
+## 22. Troubleshooting
 
 | Message | Meaning and fix |
 |---|---|
 | `no workspace found` | Run `S init` in the project root, or pass `--root path/to/specmaker` |
 | `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to the change's `system.md`; if it belongs to no part (docs, CI), list it under `shared` in `specmaker/system.md` |
 | `(not part of this change: fix it in specmaker/system.md ...)` | A warning: the living map has a problem with a component this change does not touch, so the change is not blocked. Fix the map (a reviewed edit, or a change that MODIFIES or REMOVES that component); `doctor` and `system --lint` report it as an error until then |
+| `'Changes' in milestone ... is not a milestone field` | A `roadmap.md` milestone takes only `- Goal:` and `- Changes:` bullets; fix the field name |
+| `archived change ... already used the id '...', and roadmap.md lists it` | Give the new change another id, and put that id in `roadmap.md` |
+| `change '...' is active while earlier milestone '...' is open` | A warning: work runs ahead of the plan. Fine if intended; if the earlier work was dropped, remove it from `roadmap.md` |
 | `only libraries can be code dependencies` | **Depends on** names an application, tool or script. Move the shared code into a library, or use **Supports** for a tool or script |
 | `requirement header needs an ID` | Write `### Requirement: [AREA-01] Title`. IDs are required |
 | `still uses the template prefix AREA` | Replace `AREA` with the capability's prefix from `project.md` Spec Areas |
@@ -1429,7 +1477,7 @@ with `opencode run -s <session-id> "<your answer>"`.
 | Skills don't trigger | Check they are side by side in a scanned folder (§1); name them explicitly (`@specmaker`) |
 | Agent says it cannot find `scripts/specmaker.py` | Install to a standard location (§1), or set `SPECMAKER_HOME` to the installed `specmaker` skill folder before starting the agent |
 
-## 22. Command reference
+## 23. Command reference
 
 Every command accepts `--root <dir>`, written **before** the command name:
 `S --root path/to/specmaker status`. Without it the workspace is
@@ -1466,5 +1514,6 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `coverage` | `S coverage --capability billing --strict` | Living-scenario test coverage |
 | `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
 | `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (living, or after a change's delta), name the owner of paths (exit 1 if one is unowned), or lint it against the specs and the files (exit 1 on errors) |
+| `roadmap` | `S roadmap` · `S roadmap --json` · `S roadmap --lint` | Progress toward the milestones in `roadmap.md` (§19), with warnings; `--lint` exits 1 on errors |
 | `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint all living specs (duplicate IDs across capabilities included) and the system map, if any; exit 1 on errors |
 | `archive` | `S archive add-sso --dry-run` | Merge specs and the system delta, verify, lint, promote ADRs, move to `archive/`; all or nothing (a failure restores every file) |

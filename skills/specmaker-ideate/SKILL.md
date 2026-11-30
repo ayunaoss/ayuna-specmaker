@@ -40,6 +40,9 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 - Read `project.md`, `ledger.md` if present, the living-spec inventory
   (`spec`) and, if `specmaker/system.md` exists, the system map (`system`). In an existing codebase, look at the code areas the idea touches
   before asking questions, so your questions are informed.
+- If `specmaker/roadmap.md` exists, run `roadmap` and suggest the milestone
+  this change belongs to. Once the user agrees, add the change id to that
+  milestone's `Changes` line.
 
 ### 2. Converse (most of the phase)
 
