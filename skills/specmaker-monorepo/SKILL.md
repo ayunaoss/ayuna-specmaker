@@ -117,8 +117,8 @@ These rules apply to every language, and to templates, scripts and Compose files
 - **No deployment-specific values in source:** no service hostnames and ports,
   URLs, database or broker addresses, TLS and secret file paths, cloud
   endpoints or environment names. Examples of what not to write:
-  `ayuna-checkpoint:8091`, `http://ayuna-casdoor:8380`,
-  `/run/secrets/egress-keys`.
+  `service-a:8080`, `http://auth-server:9000`,
+  `/run/secrets/api-keys`.
 - **Configuration, resolved once:** put each value in an environment variable
   or a configuration file. A local-development default is allowed only when
   it is safe and clearly local. Resolve values once at the boundary (process
@@ -127,7 +127,7 @@ These rules apply to every language, and to templates, scripts and Compose files
   logic.
 - **One name everywhere:** code, templates and deployment manifests use the
   same names, so one override updates all of them. Prefer a small, documented
-  set of scalars (`CHECKPOINT_JWKS_URL`, `CASDOOR_URL`, `TLS_CERT_FILE`), plus
+  set of scalars (`SERVICE_A_URL`, `AUTH_SERVER_URL`, `TLS_CERT_FILE`), plus
   a structured config file for lists and maps.
 - **Replaceable endpoints:** local defaults may match the checked-in Compose
   stack, but Kubernetes and production must be able to replace every endpoint
@@ -177,6 +177,8 @@ When the repository also uses specmaker:
   create is an ADDED component in the change's `system.md`, and the
   workspace files are `shared` paths.
 - **project.md Quality Gates:** use the scoped check commands from the
-  language guides (or the Nx targets), plus the Go guard when Go is used.
+  language guides (or the Nx targets), plus the Go guard when Go is used. With a
+  system map, give each component its own check commands as `Gates` (they
+  run in its folder) and keep whole-repo checks in `project.md`.
 - **sprint:** scaffold with the generators above; never hand-write what a
   generator produces.

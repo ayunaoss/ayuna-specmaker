@@ -79,8 +79,19 @@ shared:
 
 `shared` lists paths that belong to no component (root manifests, CI config,
 docs). A folder covers everything inside it. Patterns match one folder level
-per segment: `*.md` is Markdown at the root only, `docs/*.md` one level down. Gates are recorded per
-component; for now `gates` still runs the `project.md` gates.
+per segment: `*.md` is Markdown at the root only, `docs/*.md` one level down.
+
+## Gates per component
+
+`gates <id> N` runs the gates of every component the sprint's changed files
+or the change's delta touch, of the components that depend on them, and of
+the tools and scripts that support them. A folder component's gates run in
+its folder; a script's from the project root. The `project.md` gates run as
+well when a shared path or a file in no component changed, or a component in
+scope has no gates. When the scope is unknown (no git base, or a delta that
+does not merge), every gate runs. A component whose folder does not exist yet
+(added in a later sprint) is skipped. Sign-off needs a passing run of exactly
+that set, and warns about components in scope that no gate covers.
 
 **Adopting:** write `system.md` by hand to describe what exists, check it
 with `system --lint`, and commit it as one reviewed change. After that,

@@ -3480,15 +3480,86 @@ def quality_gates(ws: Workspace) -> List[Tuple[str, str]]:
             if (m := GATE_RE.match(ln))]
 
 
+def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
+    """(the gates sprint n must pass, notes saying why, components in scope that no gate covers).
+    Without a system map: the project.md gates. With one: the gates of every component the sprint's
+    changed files touch, of the components that depend on them, and of the tools and scripts that
+    support them. A folder component's gates run inside its folder; a script's from the project
+    root. The project.md gates run as well when a shared path or a file outside every component
+    changes, or a component in scope has no gates. When the scope is unknown (no git base, or a
+    delta that does not merge), every gate runs."""
+    project = [{"component": None, "name": g, "cmd": cmd, "cwd": "."} for g, cmd in quality_gates(c.ws)]
+    m, rep, _, _ = effective_system(c)
+    if m is None:
+        return project, [], []
+    base = c.state.get("sprints", {}).get(str(n), {}).get("base_sha")
+    changed = changed_files(c.ws, base) if base and rep.ok else None
+    why: List[str] = []
+    if changed is None:
+        scope = sorted(m.comps)
+        notes = ["scope unknown (" + ("the system map does not merge with this change" if not rep.ok
+                 else "no git base for this sprint") + "): running every gate"]
+        why.append("scope unknown")
+    else:
+        touched: set = set()
+        whole: List[str] = []
+        for f in changed:
+            o = owner_of(f, m)
+            if o is None or o == "shared":
+                whole.append(f)
+            else:
+                touched.add(o)
+        deps, sup = system_dependents(m, touched)
+        scope = sorted(touched | set(deps) | set(sup))
+        notes = [f"components in scope: {', '.join(scope) or 'none'}"]
+        if whole:
+            why.append(f"{whole[0]} is shared or in no component"
+                       + (f" (+{len(whole) - 1} more)" if len(whole) > 1 else ""))
+        if not scope and not whole:
+            why.append("no component changed")
+    plan: List[dict] = []
+    bare: List[str] = []
+    skipped: List[str] = []
+    for name in scope:
+        comp = m.comps[name]
+        folder = KIND_PATH.get(comp.kind) == "folder"
+        if path_problem(comp.path) or (folder and not (c.ws.project / comp.path).is_dir()):
+            skipped.append(name)
+            continue
+        plan += [{"component": name, "name": g, "cmd": cmd, "cwd": comp.path if folder else "."}
+                 for g, cmd in comp.gates]
+        if not comp.gates:
+            bare.append(name)
+    if skipped:
+        notes.append(f"skipped (path invalid or not a folder yet): {', '.join(skipped)}")
+    if bare:
+        why.append(f"no gates of their own: {', '.join(bare)}")
+    if why and project:
+        notes.append("project.md gates run too: " + "; ".join(why))
+        plan = project + plan
+    uncovered = [] if project else bare
+    if uncovered:
+        notes.append(f"no gate covers: {', '.join(uncovered)} (project.md lists no Quality Gates)")
+    return plan, notes, uncovered
+
+
+def gate_key(g: dict) -> str:
+    return f"{g['component']}/{g['name']}" if g.get("component") else g["name"]
+
+
 def gates_file(c: Change, n: int) -> Path:
     return c.p(f"reviews/sprint-{n:02d}-gates.json")
 
 
 def check_gates_evidence(c: Change, n: int) -> Report:
     rep = Report()
-    gates = quality_gates(c.ws)
-    if not gates:
-        rep.warn("gates", "project.md lists no '## Quality Gates'; sign-off has no machine evidence")
+    plan, _, uncovered = gate_plan(c, n)
+    if uncovered:
+        rep.warn("gates", f"no gate covers {', '.join(uncovered)}: give them '- Gates:' in the system map, "
+                 f"or add '## Quality Gates' to project.md")
+    if not plan:
+        rep.warn("gates", "no gates apply (project.md lists no '## Quality Gates' and the components in scope "
+                 "have none); sign-off has no machine evidence")
         return rep
     gf = gates_file(c, n)
     if not gf.is_file():
@@ -3499,7 +3570,7 @@ def check_gates_evidence(c: Change, n: int) -> Report:
     if run and rec.get("run") != run:
         rep.err("gates", f"the recorded gate run predates this sprint's (re)start; run `specmaker.py gates {c.id} {n}` again")
     if not rec.get("passed"):
-        failed = [g["name"] for g in rec.get("results", []) if g.get("exit") != 0]
+        failed = [gate_key(g) for g in rec.get("results", []) if g.get("exit") != 0]
         rep.err("gates", "last gate run failed: " + ", ".join(failed))
     head = git(c.ws, "rev-parse", "HEAD")
     if head and rec.get("sha") and rec.get("sha") != head:
@@ -3510,45 +3581,59 @@ def check_gates_evidence(c: Change, n: int) -> Report:
                     f"({', '.join(code_changes[:5])}); re-run gates on the code being signed off")
     if rec.get("dirty"):
         rep.warn("gates", "gates ran on a working tree with uncommitted changes; commit before sign-off for a reproducible record")
-    names = {g["name"] for g in rec.get("results", [])}
-    for name, _ in gates:
-        if name not in names:
-            rep.err("gates", f"gate '{name}' was not run")
+    ran = {(g.get("component"), g["name"]): g.get("cmd") for g in rec.get("results", [])}
+    for g in plan:
+        key = (g["component"], g["name"])
+        if key not in ran:
+            rep.err("gates", f"gate '{gate_key(g)}' was not run")
+        elif ran[key] != g["cmd"]:
+            rep.err("gates", f"gate '{gate_key(g)}' ran `{ran[key]}` but is now `{g['cmd']}`; run gates again")
     return rep
+
+
+def run_gate(cmd: str, cwd: Path, timeout: int) -> Tuple[int, str]:
+    if not cwd.is_dir():
+        return 127, f"folder {cwd} does not exist"
+    proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, errors="replace", start_new_session=(os.name == "posix"))
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+        return proc.returncode, out
+    except subprocess.TimeoutExpired:
+        if os.name == "posix":
+            import signal
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+        else:
+            proc.kill()
+        partial, _ = proc.communicate()
+        return 124, f"timed out after {timeout}s\n" + (partial or "")
 
 
 def cmd_gates(a: argparse.Namespace) -> int:
     ws = Workspace.locate(a.root)
     c = ws.change(a.id)
-    gates = quality_gates(ws)
-    if not gates:
-        die("project.md has no '## Quality Gates' entries like: - test: `npm test`")
+    plan, notes, _ = gate_plan(c, a.n)
+    for note in notes:
+        print(f"note: {note}")
+    if not plan:
+        die("no gates apply: add '## Quality Gates' entries to project.md like: - test: `npm test`, "
+            "or '- Gates:' to the components in specmaker/system.md")
     results = []
-    for name, cmd in gates:
-        print(f"--> {name}: {cmd}", flush=True)
-        proc = subprocess.Popen(cmd, shell=True, cwd=ws.project, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, errors="replace", start_new_session=(os.name == "posix"))
-        try:
-            out, _ = proc.communicate(timeout=a.timeout)
-            code = proc.returncode
-        except subprocess.TimeoutExpired:
-            if os.name == "posix":
-                import signal
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except OSError:
-                    pass
-            else:
-                proc.kill()
-            partial, _ = proc.communicate()
-            code, out = 124, f"timed out after {a.timeout}s\n" + (partial or "")
+    for g in plan:
+        where = "" if g["cwd"] == "." else f" (in {g['cwd']})"
+        print(f"--> {gate_key(g)}: {g['cmd']}{where}", flush=True)
+        code, out = run_gate(g["cmd"], ws.project / g["cwd"], a.timeout)
         tail = "\n".join(out.strip().splitlines()[-40:])
         print(("    PASS" if code == 0 else f"    FAIL (exit {code})") + ("\n" + tail if code else ""), flush=True)
-        results.append({"name": name, "cmd": cmd, "exit": code, "tail": tail})
+        results.append({"component": g["component"], "name": g["name"], "cmd": g["cmd"], "cwd": g["cwd"],
+                        "exit": code, "tail": tail})
     rec = {"at": now(), "sprint": a.n, "run": c.state.get("sprints", {}).get(str(a.n), {}).get("run"),
            "sha": git(ws, "rev-parse", "HEAD"),
            "dirty": bool(git(ws, "status", "--porcelain")), "passed": all(r["exit"] == 0 for r in results),
-           "results": results}
+           "notes": notes, "results": results}
     gf = gates_file(c, a.n)
     gf.parent.mkdir(parents=True, exist_ok=True)
     gf.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
@@ -4680,7 +4765,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--by", help="name of the human signing off (required in chat mode)")
     s.add_argument("--accept-gaps", metavar="REASON", help="allow scenarios without tests, with a recorded reason")
     s.set_defaults(fn=cmd_signoff)
-    s = sub.add_parser("gates", help="run project.md Quality Gates and record evidence for sprint N")
+    s = sub.add_parser("gates", help="run the gates that apply to sprint N (project.md Quality Gates, or per component with a system map) and record evidence")
     s.add_argument("id")
     s.add_argument("n", type=int)
     s.add_argument("--timeout", type=int, default=1800)

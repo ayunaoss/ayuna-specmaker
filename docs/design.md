@@ -142,7 +142,10 @@ support. A change edits it through a system delta with the same ADDED,
 MODIFIED and REMOVED model as specs, so the map, the specs and the code move
 together. Front matter holds only map-wide settings in a strict YAML subset
 (the script stays standard-library only); components stay Markdown so their
-deltas merge like requirements. Without the file the project is one
+deltas merge like requirements. `gates` runs the gates of the components a
+sprint touches, their dependents and the tools and scripts supporting them,
+each in its own folder, adds the `project.md` gates for shared files, and
+runs every gate when the scope is unknown. Without the file the project is one
 component and no rule applies.
 
 ## 5. Harness portability
@@ -163,8 +166,6 @@ component and no rule applies.
 Roadmap:
 
 - Optional per-harness reviewer agent definitions with read-only permissions.
-- System map, phase 2: quality gates scoped to the components a sprint
-  touches and their dependents.
 - System map, phase 3: living interface contracts per component, with
   consumer impact and an ADR for breaking changes.
 - System map, phase 4: an optional roadmap of milestones that group changes.

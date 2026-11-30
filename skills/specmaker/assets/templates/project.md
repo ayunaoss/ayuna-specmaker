@@ -41,7 +41,7 @@ ADR, not silently diverge.
 
 ## Quality Gates
 
-<!-- Commands `specmaker.py gates` runs before sprint sign-off. Format: - name: `command`. All must exit 0. -->
+<!-- Commands `specmaker.py gates` runs before sprint sign-off. Format: - name: `command`. All must exit 0. With a system map, components carry their own gates and these run for shared files or components without gates. -->
 - test: `echo "replace with your test command" && exit 1`
 
 ## Definition of Ready (story)

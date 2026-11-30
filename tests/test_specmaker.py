@@ -2387,3 +2387,96 @@ class SystemMap(unittest.TestCase):
         gates = json.loads(self.p.run("system", "--json").stdout)["components"]["tool-c"]["gates"]
         self.assertEqual(gates, [{"name": "test", "command": "true"}, {"name": "lint", "command": "true"}])
         self.assertIn("more than one gate named 'test'", self.lint(text.replace("- lint:", "- test:"), ok=False))
+
+    # ---- phase 2: gates per component
+
+    def scoped(self, gated: str) -> object:
+        """A living map whose components in `gated` have a gate that passes only inside their own folder."""
+        self.living_repo()
+        p = self.p
+        set_gates(p, "echo project-gate")
+        text = LIVING_MAP
+        for name, path in (("lib-a", "libs/lib-a"), ("app-b", "apps/app-b"), ("tool-c", "tools/tool-c")):
+            if name in gated:
+                text = text.replace(f"- Path: {path}\n", f"- Path: {path}\n- Gates:\n  - test: `test -f README`\n")
+        p.write("specmaker/system.md", text)
+        p.run("new", "x", "--track", "lite")
+        p.sh("git add -A && git commit -qm base")
+        st = p.state("x")
+        st.setdefault("sprints", {})["1"] = {"base_sha": p.sh("git rev-parse HEAD").strip()}
+        (p.change("x") / "change.json").write_text(json.dumps(st))
+        return self.m.Workspace(p.tmp / "specmaker").change("x")
+
+    def test_gates_follow_the_components_touched(self) -> None:
+        p, m = self.p, self.m
+        c = self.scoped("lib-a app-b tool-c")
+        p.write("apps/app-b/main.go", "x\n")
+        plan, notes, _ = m.gate_plan(c, 1)
+        self.assertEqual([(g["component"], g["cwd"]) for g in plan], [("app-b", "apps/app-b"), ("tool-c", "tools/tool-c")])
+        self.assertIn("components in scope: app-b, tool-c", notes)
+        p.write("libs/lib-a/a.go", "x\n")                                   # a library pulls in what depends on it
+        self.assertEqual([g["component"] for g in m.gate_plan(c, 1)[0]], ["app-b", "lib-a", "tool-c"])
+        out = p.run("gates", "x", "1").stdout                                # each gate runs in its folder
+        self.assertIn("--> lib-a/test: test -f README (in libs/lib-a)", out)
+        self.assertNotIn("project-gate", out)
+        self.assertEqual(m.check_gates_evidence(c, 1).errors, [])
+        p.write("README.md", "# changed\n")                                 # a shared path brings the project gates
+        plan, notes, _ = m.gate_plan(c, 1)
+        self.assertEqual(plan[0]["component"], None)
+        self.assertTrue(any("README.md is shared" in n for n in notes))
+        self.assertIn("gate 'test' was not run", "\n".join(m.check_gates_evidence(c, 1).errors))
+
+    def test_component_without_gates_falls_back(self) -> None:
+        p, m = self.p, self.m
+        c = self.scoped("app-b")
+        p.write("tools/tool-c/run.sh", "x\n")
+        plan, notes, uncovered = m.gate_plan(c, 1)
+        self.assertEqual(([g["component"] for g in plan], uncovered), ([None], []))
+        self.assertTrue(any("no gates of their own: tool-c" in n for n in notes))
+        # a gate whose command changed after the run needs a new run
+        p.run("gates", "x", "1")
+        pm = p.tmp / "specmaker/project.md"
+        pm.write_text(pm.read_text().replace("echo project-gate", "echo other"))
+        self.assertIn("ran `echo project-gate` but is now `echo other`", "\n".join(m.check_gates_evidence(c, 1).errors))
+        # with no project.md gates, nothing covers tool-c: say so
+        pm.write_text(pm.read_text().replace("- test: `echo other`\n", ""))
+        plan, notes, uncovered = m.gate_plan(c, 1)
+        self.assertEqual((plan, uncovered), ([], ["tool-c"]))
+        self.assertTrue(any("no gate covers tool-c" in w for w in m.check_gates_evidence(c, 1).warnings))
+
+    def test_unknown_scope_runs_every_gate(self) -> None:
+        p, m = self.p, self.m
+        c = self.scoped("lib-a app-b")
+        pm = p.tmp / "specmaker/project.md"
+        pm.write_text(pm.read_text().replace("- test: `echo project-gate`\n", ""))
+        c.state["sprints"] = {}                                              # no git base
+        plan, notes, _ = m.gate_plan(c, 1)
+        self.assertEqual([g["component"] for g in plan], ["app-b", "lib-a"])
+        self.assertIn("no git base", notes[0])
+        self.assertIn("no gate covers tool-c", "\n".join(m.check_gates_evidence(c, 1).warnings))
+        self.assertIn("no gate run recorded", "\n".join(m.check_gates_evidence(c, 1).errors))
+        c = self.m.Workspace(p.tmp / "specmaker").change("x")               # a delta that does not merge
+        p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: nope\n- Kind: tool\n"
+                "- Path: tools/nope\n")
+        plan, notes, _ = m.gate_plan(c, 1)
+        self.assertEqual([g["component"] for g in plan], ["app-b", "lib-a"])
+        self.assertIn("does not merge", notes[0])
+
+    def test_gates_skip_missing_and_invalid_paths(self) -> None:
+        p, m = self.p, self.m
+        c = self.scoped("app-b")
+        # a tool this change adds in a later sprint: in scope as app-b's support, but no folder yet
+        p.write("specmaker/changes/x/system.md", "## ADDED Components\n\n### Component: tool-d\n- Kind: tool\n"
+                "- Path: tools/tool-d\n- Supports: app-b\n- Gates:\n  - test: `true`\n")
+        p.write("apps/app-b/main.go", "x\n")
+        plan, notes, _ = m.gate_plan(c, 1)
+        self.assertEqual([g["component"] for g in plan], [None, "app-b"])  # tool-c has no gates
+        self.assertTrue(any("skipped (path invalid or not a folder yet): tool-d" in n for n in notes))
+        p.run("gates", "x", "1")
+        # a hand-edited living map path outside the project is never used as a working folder
+        sm = p.tmp / "specmaker/system.md"
+        sm.write_text(sm.read_text().replace("- Path: apps/app-b", "- Path: /tmp/app-b"))
+        p.write("libs/lib-a/a.go", "x\n")                                   # app-b in scope as lib-a's dependent
+        plan, notes, _ = m.gate_plan(c, 1)
+        self.assertNotIn("app-b", [g["component"] for g in plan])
+        self.assertTrue(any("app-b" in n and "skipped" in n for n in notes))

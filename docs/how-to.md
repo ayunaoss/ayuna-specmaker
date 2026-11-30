@@ -621,7 +621,7 @@ deviation (see [§13](#13-handle-deviations-and-change-requests)).
 Then it collects evidence:
 
 ```bash
-S gates idle-session-timeout 1                                      # runs project.md Quality Gates
+S gates idle-session-timeout 1                                      # runs project.md Quality Gates (per component with a system map)
 S trace idle-session-timeout --out reviews/sprint-01-trace.md       # scenario -> story -> test
 ```
 
@@ -1213,6 +1213,8 @@ shared:
 - Path: libs/lib-a
 - Capabilities: area-x/core
 - Depends on: none
+- Gates:
+  - test: `go test ./...`
 
 ### Component: app-b
 - Kind: application
@@ -1256,6 +1258,26 @@ task file in the backlog and every file a sprint changes must lie in a
 component or a shared path, so a new folder needs its component first. Retro
 checks the paths exist, and `archive` merges the delta by component name and
 verifies it, all or nothing with the specs.
+
+**Gates per component.** `gates <id> N` runs the gates of the components the
+sprint touched (by its changed files and the change's `system.md`), of the
+components that depend on them, and of the tools and scripts that support
+them. A folder component's gates run inside its folder, so `go test ./...`
+tests only that component; a script's gates run from the project root. The
+`project.md` gates run as well when a shared path or a file outside every
+component changed, or a component in scope has no gates of its own. When the
+scope is unknown (no git base, or a map delta that does not merge), every
+gate runs. A component whose folder a later sprint creates is skipped until
+then:
+
+```text
+note: components in scope: app-b, lib-a, script-d
+note: project.md gates run too: no gates of their own: app-b, script-d
+--> test: make test
+--> lib-a/test: go test ./... (in libs/lib-a)
+```
+
+Sign-off needs a passing run of exactly these gates.
 
 A **single repo** works the same way: leave the map out, or list folders
 inside it as components when you want those boundaries checked.
@@ -1362,6 +1384,7 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `requirements it covered ... changed after sign-off` / `was rewound after this sign-off` | The sprint's signed sign-off no longer describes it: re-run the sprint and sign it off again |
 | `OpenSSH ... is too old` / `OpenSSH (ssh-keygen) is required` | Install OpenSSH 8.1+ (`openssh-client` on Linux/WSL2) |
 | `no gate run recorded` | Run `S gates <id> N` before sign-off |
+| `gate '<component>/<name>' was not run` / `ran ... but is now ...` | The sprint's scope or a gate command changed since the run (a shared file, a new component file, an edited gate): run `S gates <id> N` again |
 | `<file> changed but is outside the sprint's task files` | Revert it, or record it under `## Deviations` |
 | `scenarios with no test referencing their ID` | Add tests named with the IDs (§12), or the human accepts with `--accept-gaps "reason"` |
 | `sprint N is active and the sprint freeze is on` | Working as intended: park the request; triage it at the sprint boundary, or mark it `--blocker` only if continuing would build something wrong |
@@ -1411,7 +1434,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `amend --wording-only` | `S amend add-sso --wording-only --reason "typo"` | Human gate: meaning-neutral fix; no new reviews needed, no sprints reopened; refused if any requirement or scenario ID changes |
 | `approve-plan` | `S approve-plan add-sso --by alex@example.com` | Human gate: approve the complete backlog tree and sprint plan; required before `phase <id> sprint` and again after any plan change (per `Plan approval`) |
 | `sprint-start` | `S sprint-start add-sso 2 [--accept-prior "<reason>" --by <approver>]` | Previous sprints must be signed off and the plan approved; refuses code changed since the last checkpoint unless a person accepts it (`--accept-prior`, a human gate); records the git base |
-| `gates` | `S gates add-sso 2 --timeout 900` | Runs `project.md` Quality Gates; writes `reviews/sprint-NN-gates.json` |
+| `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); writes `reviews/sprint-NN-gates.json` |
 | `trace` | `S trace add-sso --out reviews/trace.md --strict` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them |
 | `signoff` | `S signoff add-sso 2 --by alex@example.com` | Human sign-off; re-checks all evidence; same signed, terminal and chat rules as `accredit` |
 | `export` | `S export add-sso --format csv` | Backlog for trackers |

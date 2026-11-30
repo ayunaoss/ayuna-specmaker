@@ -94,7 +94,8 @@ You may delegate a story to a subagent; review its diff before ticking.
 
 When every committed story is done:
 
-1. **Gates:** commit, then `gates <id> N`. Fix and re-run until they pass.
+1. **Gates:** commit, then `gates <id> N` (with a system map it runs the
+   touched components' gates). Fix and re-run until they pass.
    Code changes after `gates` need a new run; committing `specmaker/` files
    doesn't.
 2. **Trace:** `trace <id> --out reviews/sprint-NN-trace.md`. Every covered
