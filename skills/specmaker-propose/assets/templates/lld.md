@@ -26,7 +26,10 @@ flowchart TB
 
 ## 4. Interfaces and Contracts
 
-<!-- Every API, event, CLI or UI contract this change adds or alters: endpoint or topic, request, response, errors, versioning. Link contracts/ files. -->
+<!-- Every API, event, CLI or UI contract this change adds or alters: endpoint or topic, request, response, errors, versioning. Link contracts/ files.
+     With a system map, also declare each component contract this change alters, one bullet each:
+     - lib-a/api: compatible
+     - app-b/http: breaking (ADR 0003) -->
 
 ## 5. Behaviour and Error Handling
 

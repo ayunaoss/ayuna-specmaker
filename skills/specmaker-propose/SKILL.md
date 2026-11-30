@@ -126,7 +126,9 @@ Before leaving the phase, check the whole set yourself:
 - Nothing duplicates or contradicts a living spec that this change does not
   modify.
 - With a system map: every File Boundary path lies in a component (or the
-  delta adds one), and new capabilities name their owner.
+  delta adds one), new capabilities name their owner, and Interfaces declares
+  each contract the change alters (`- lib-a/api: compatible`, or
+  `breaking (ADR NNNN)`).
 - List every place where the LLD or an ADR decides differently from the HLD or
   a ledger decision, and every new external interface or dependency. The user
   decides each one; never silently change either side to make them agree.

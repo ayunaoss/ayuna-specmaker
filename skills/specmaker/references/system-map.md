@@ -23,6 +23,30 @@ Two relationships, kept apart on purpose:
   configure or deploy. A change to a supported component brings its tools and
   scripts into `impact`, so they are kept in step.
 
+## Contracts
+
+A component's **Contracts** are the files it exposes to others: a `.proto`,
+an OpenAPI or JSON Schema file, a header, an exports or types file, a CLI
+usage doc. specmaker does not read their format; it knows only their paths,
+which lie inside the component or under a shared path (`bufgen/`).
+
+- **Users** of a contract: components that list it under **Uses**
+  (`<component>/<contract>`, for use that is not a code dependency: HTTP,
+  events, a CLI), and, for a library, every component that depends on it.
+- **Declaring a change:** a change that alters a contract declares it in the
+  LLD's Interfaces section, `- lib-a/api: compatible` or
+  `- app-b/http: breaking (ADR 0003)`. A breaking one needs that ADR in the
+  change, and every user needs a backlog task that updates it in the same
+  change.
+- **Enforced:** a backlog task, or a sprint at sign-off, that changes an
+  existing contract the LLD does not declare fails (`amend` the design);
+  design checks fail when the system delta moves or removes an undeclared
+  contract. A contract the change adds has no users yet and needs no
+  declaration. Users of a changed
+  contract join the sprint's gate scope.
+- Whether a change is really compatible is judged by review, or by a
+  format-aware tool you add as a gate (for example `buf breaking`).
+
 ## Rules the script checks
 
 - Names are unique and kebab-case. Paths are relative and plain (no patterns).
@@ -32,9 +56,12 @@ Two relationships, kept apart on purpose:
 - Each capability has at most one owner. A capability no component lists is
   system-level, which is allowed. A listed capability must have a living spec,
   or a delta spec in the change.
-- Depends on and Supports name known components, with no cycles.
-- On disk (`retro`, `archive`, `doctor`, `system --lint`): every path exists;
-  folder kinds are folders and a script is one file.
+- Depends on and Supports name known components, with no cycles. Uses names
+  a contract that exists; a contract path lies in its component or a shared
+  path.
+- On disk (`retro`, `archive`, `doctor`, `system --lint`): every path,
+  contract paths included, exists; folder kinds are folders and a script is
+  one file.
 - Every file a sprint changes, and every task file in the backlog, lies in a
   component or a shared path.
 - A change answers only for the components its delta names: problems with
@@ -62,6 +89,8 @@ shared:
 - Path: libs/lib-a
 - Capabilities: area-x/core
 - Depends on: none
+- Contracts:
+  - api: `libs/lib-a/api`
 - Gates:
   - test: `<test command for lib-a>`
 
@@ -70,11 +99,14 @@ shared:
 - Path: apps/app-b
 - Capabilities: area-x/api
 - Depends on: lib-a
+- Contracts:
+  - http: `apps/app-b/openapi.yaml`
 
 ### Component: script-d
 - Kind: script
 - Path: scripts/seed-data.sh
 - Supports: app-b
+- Uses: app-b/http
 ```
 
 `shared` lists paths that belong to no component (root manifests, CI config,
@@ -137,5 +169,5 @@ map.
 - `system --owner <path>...`: which component owns each path.
 - `system --lint` (or `--lint --change <id>`): every rule above.
 - `check <id> system`, `impact <id>`: per change. `impact` lists touched
-  components, everything that depends on them, and the tools and scripts that
-  support them.
+  components, everything that depends on them, the tools and scripts that
+  support them, and each changed contract with its users.

@@ -1221,11 +1221,14 @@ shared:
 - Path: apps/app-b
 - Capabilities: area-x/api
 - Depends on: lib-a
+- Contracts:
+  - http: `apps/app-b/openapi.yaml`
 
 ### Component: script-d
 - Kind: script
 - Path: scripts/seed.sh
 - Supports: app-b
+- Uses: app-b/http
 ```
 
 ```bash
@@ -1260,8 +1263,8 @@ checks the paths exist, and `archive` merges the delta by component name and
 verifies it, all or nothing with the specs.
 
 **Gates per component.** `gates <id> N` runs the gates of the components the
-sprint touched (by its changed files and the change's `system.md`), of the
-components that depend on them, and of the tools and scripts that support
+sprint's changed files touch, of the users of any contract they change, of
+the components that depend on them, and of the tools and scripts that support
 them. A folder component's gates run inside its folder, so `go test ./...`
 tests only that component; a script's gates run from the project root. The
 `project.md` gates run as well when a shared path or a file outside every
@@ -1278,6 +1281,26 @@ note: project.md gates run too: no gates of their own: app-b, script-d
 ```
 
 Sign-off needs a passing run of exactly these gates.
+
+**Contracts.** `Contracts` lists the files a component exposes to others
+(an OpenAPI file, a `.proto`, a header, an exports file); specmaker knows only
+their paths. Its users are the components that list it under `Uses`, plus a
+library's code dependents. A change that alters a contract declares it in the
+LLD's Interfaces section:
+
+```markdown
+## 4. Interfaces and Contracts
+
+- app-b/http: breaking (ADR 0003)
+```
+
+A breaking contract needs that ADR in the change, and the backlog must update
+every user (here `script-d`) in the same change. A backlog task or a sprint
+that edits `apps/app-b/openapi.yaml` without that line fails its check (`amend`
+the design); a contract the change adds needs no declaration.
+`impact <id>` lists each changed contract with its users, and the users' gates
+run with the sprint's. Whether a "compatible" change really is compatible is
+for review to judge, or for a format-aware tool you add as a gate.
 
 A **single repo** works the same way: leave the map out, or list folders
 inside it as components when you want those boundaries checked.
@@ -1384,6 +1407,8 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `requirements it covered ... changed after sign-off` / `was rewound after this sign-off` | The sprint's signed sign-off no longer describes it: re-run the sprint and sign it off again |
 | `OpenSSH ... is too old` / `OpenSSH (ssh-keygen) is required` | Install OpenSSH 8.1+ (`openssh-client` on Linux/WSL2) |
 | `no gate run recorded` | Run `S gates <id> N` before sign-off |
+| `contract '<c>/<k>' changed, but lld.md does not declare it` / `S1 changes contract ...` | `amend` the design: add `- <c>/<k>: compatible` or `breaking (ADR NNNN)` under Interfaces |
+| `'<user>' uses '<contract>', which this change breaks, but no task changes '<user>'` | Add a story whose tasks update that component in this change |
 | `gate '<component>/<name>' was not run` / `ran ... but is now ...` | The sprint's scope or a gate command changed since the run (a shared file, a new component file, an edited gate): run `S gates <id> N` again |
 | `<file> changed but is outside the sprint's task files` | Revert it, or record it under `## Deviations` |
 | `scenarios with no test referencing their ID` | Add tests named with the IDs (§12), or the human accepts with `--accept-gaps "reason"` |

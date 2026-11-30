@@ -1286,10 +1286,12 @@ class Brevity(unittest.TestCase):
     Never delete a rule, a check or a needed explanation just to pass this test."""
 
     BUDGET = {"specmaker": 850,          # core skill: a route map; recipes live in references/recipes.md
-              # scrum holds the implementation trigger (complete tree + human plan approval): kept in full
-              "specmaker-scrum": 1150,
-              # EGM consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing)
-              "specmaker-propose": 1150,
+              # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
+              # +20 for the system-map rule that breaking-contract users are updated in the same change
+              "specmaker-scrum": 1170,
+              # EGM consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
+              # +20 for declaring contract changes, which propose alone can do
+              "specmaker-propose": 1170,
               # EGM triage discipline summarised in-skill (full rules in goldfish.md)
               "specmaker-accredit": 1100,
               # optional companion, loaded only for monorepo work; its generator commands must be verbatim
@@ -2461,6 +2463,107 @@ class SystemMap(unittest.TestCase):
         plan, notes, _ = m.gate_plan(c, 1)
         self.assertEqual([g["component"] for g in plan], ["app-b", "lib-a"])
         self.assertIn("does not merge", notes[0])
+
+    # ---- phase 3: contracts
+
+    def contract_repo(self, lld_lines: str = "") -> object:
+        """lib-a exposes api (used by its dependent app-b); app-b exposes http, used by tool-c."""
+        c = self.scoped("lib-a app-b tool-c")
+        p = self.p
+        p.write("libs/lib-a/api/types.go", "x\n")
+        p.write("apps/app-b/openapi.yaml", "x\n")
+        sm = p.tmp / "specmaker/system.md"
+        sm.write_text(sm.read_text()
+                      .replace("- Path: libs/lib-a\n", "- Path: libs/lib-a\n- Contracts:\n  - api: `libs/lib-a/api`\n")
+                      .replace("- Path: apps/app-b\n", "- Path: apps/app-b\n- Contracts:\n  - http: `apps/app-b/openapi.yaml`\n")
+                      .replace("- Supports: app-b\n", "- Supports: app-b\n- Uses: app-b/http\n"))
+        p.write("specmaker/changes/x/lld.md", "# LLD\n\n## 4. Interfaces and Contracts\n\n"
+                "- auth/login: prose about an endpoint, not a declaration\n" + lld_lines)
+        p.sh("git add -A && git commit -qm contracts")
+        st = p.state("x")
+        st["sprints"]["1"]["base_sha"] = p.sh("git rev-parse HEAD").strip()
+        (p.change("x") / "change.json").write_text(json.dumps(st))
+        return self.m.Workspace(p.tmp / "specmaker").change("x")
+
+    def test_contract_map_rules(self) -> None:
+        self.contract_repo()
+        p = self.p
+        out = p.run("system").stdout
+        self.assertIn("contract api: libs/lib-a/api (used by app-b)", out)
+        self.assertIn("contract http: apps/app-b/openapi.yaml (used by tool-c)", out)
+        js = json.loads(p.run("system", "--json").stdout)["components"]
+        self.assertEqual(js["tool-c"]["uses"], ["app-b/http"])
+        self.assertIn("PASS", p.run("system", "--lint").stdout)
+        text = (p.tmp / "specmaker/system.md").read_text()
+        for old, new, msg in (
+                ("  - api: `libs/lib-a/api`", "  - api: `apps/app-b/api`", "must lie inside the component"),
+                ("- Uses: app-b/http", "- Uses: app-b/grpc", "'app-b' has no contract named 'grpc'"),
+                ("- Uses: app-b/http", "- Uses: app-b", "must name a contract as <component>/<contract>"),
+                ("  - api: `libs/lib-a/api`", "  - api: `libs/lib-a/gone`", "contract 'api' (libs/lib-a/gone) does not exist"),
+                ("- Contracts:\n  - api: `libs/lib-a/api`", "- Contracts: libs/lib-a/api", "list contracts as nested bullets")):
+            self.assertIn(msg, self.lint(text.replace(old, new), ok=False), msg)
+
+    def test_contract_declarations(self) -> None:
+        p, m = self.p, self.m
+        c = self.contract_repo("- lib-a/api: compatible\n- app-b/http: breaking\n- app-b/nope: compatible\n")
+        errs = "\n".join(m.check_system(c).errors)
+        self.assertIn("breaking contract 'app-b/http' needs its ADR", errs)
+        self.assertIn("declares contract 'app-b/nope', which is in no component's Contracts", errs)
+        self.assertNotIn("auth/login", errs)
+        lld = p.change("x") / "lld.md"
+        lld.write_text(lld.read_text().replace("- app-b/http: breaking\n- app-b/nope: compatible\n",
+                                               "- app-b/http: breaking (ADR 0002)\n"))
+        self.assertIn("names ADR 0002, which is not in this change's adrs/", "\n".join(m.check_system(c).errors))
+        p.write("specmaker/changes/x/adrs/0002-new-http.md", ADR)
+        self.assertEqual([e for e in m.check_system(c).errors if "contract" in e], [])
+        # a delta that moves a contract must declare it
+        p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: lib-a\n- Kind: library\n"
+                "- Path: libs/lib-a\n- Capabilities: area-x/core\n- Contracts:\n  - api: `libs/lib-a/api/v2`\n")
+        lld.write_text(lld.read_text().replace("- lib-a/api: compatible\n", ""))
+        self.assertIn("the system delta moves or removes contract 'lib-a/api'", "\n".join(m.check_system(c).errors))
+
+    def test_breaking_contract_users_need_tasks(self) -> None:
+        p, m = self.p, self.m
+        c = self.contract_repo("- app-b/http: breaking (ADR 0001)\n")
+        p.write("specmaker/changes/x/adrs/0001-http-v2.md", ADR)
+        p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml")
+                .replace("src/session.py", "apps/app-b/main.go"))
+        errs = "\n".join(m.check_backlog(c)[0].errors)
+        self.assertIn("'tool-c' uses 'app-b/http', which this change breaks, but no task changes 'tool-c'", errs)
+        p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml")
+                .replace("src/session.py", "tools/tool-c/run.sh"))
+        self.assertNotIn("which this change breaks", "\n".join(m.check_backlog(c)[0].errors))
+        self.assertIn("app-b/http (breaking, ADR 0001): used by tool-c", p.run("impact", "x").stdout)
+
+    def test_changed_contract_must_be_declared(self) -> None:
+        p, m = self.p, self.m
+        c = self.contract_repo()
+        p.write("apps/app-b/openapi.yaml", "changed\n")
+        p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml"))
+        b = m.check_backlog(c)[1]
+        errs = "\n".join(m.check_boundary(c, 1, b).errors)
+        self.assertIn("contract 'app-b/http' changed, but lld.md does not declare it", errs)
+        self.assertEqual([g["component"] for g in m.gate_plan(c, 1)[0]], ["app-b", "tool-c"])  # its user joins
+        self.assertIn("S1 changes contract 'app-b/http', which lld.md does not declare",   # caught at scrum
+                      "\n".join(m.check_backlog(c)[0].errors))
+        lld = p.change("x") / "lld.md"
+        lld.write_text(lld.read_text() + "- **app-b/http**: compatible\n")                  # bold is fine
+        self.assertNotIn("does not declare", "\n".join(m.check_boundary(c, 1, b).errors))
+        self.assertNotIn("does not declare", "\n".join(m.check_backlog(c)[0].errors))
+
+    def test_new_contract_needs_no_declaration(self) -> None:
+        p, m = self.p, self.m
+        c = self.contract_repo()
+        p.write("specmaker/changes/x/system.md", "## ADDED Components\n\n### Component: app-c\n"
+                "- Kind: application\n- Path: apps/app-c\n- Capabilities: area-x/core2\n- Contracts:\n"
+                "  - http: `apps/app-c/openapi.yaml`\n")
+        p.write("apps/app-c/openapi.yaml", "x\n")
+        p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-c/openapi.yaml"))
+        b = m.check_backlog(c)[1]
+        self.assertNotIn("does not declare", "\n".join(m.check_boundary(c, 1, b).errors))
+        self.assertNotIn("does not declare", "\n".join(m.check_backlog(c)[0].errors))
+        impact = p.run("impact", "x").stdout                       # no requirement changes: task files count
+        self.assertIn("- Touched: app-c", impact)
 
     def test_gates_skip_missing_and_invalid_paths(self) -> None:
         p, m = self.p, self.m

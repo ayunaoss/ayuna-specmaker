@@ -145,7 +145,10 @@ together. Front matter holds only map-wide settings in a strict YAML subset
 deltas merge like requirements. `gates` runs the gates of the components a
 sprint touches, their dependents and the tools and scripts supporting them,
 each in its own folder, adds the `project.md` gates for shared files, and
-runs every gate when the scope is unknown. Without the file the project is one
+runs every gate when the scope is unknown. Components list their contracts
+(the files they expose, in any format) and who uses them; a change declares
+each contract it alters in the LLD, a breaking one with an ADR and an update
+of every user in the same change. Without the file the project is one
 component and no rule applies.
 
 ## 5. Harness portability
@@ -166,6 +169,4 @@ component and no rule applies.
 Roadmap:
 
 - Optional per-harness reviewer agent definitions with read-only permissions.
-- System map, phase 3: living interface contracts per component, with
-  consumer impact and an ADR for breaking changes.
 - System map, phase 4: an optional roadmap of milestones that group changes.

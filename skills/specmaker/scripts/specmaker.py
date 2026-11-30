@@ -1009,15 +1009,32 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
             for d in s.depends:
                 if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
                     rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
+    merged = True
     for sid, s in b.stories.items():
         stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws)], False)
         if stray is None:
             rep.err("backlog.md", f"task files not checked against the system map: it does not merge with "
                     f"this change (`check {change.id} system`)")
+            merged = False
             break
         for p in stray:
             rep.err("backlog.md", f"{sid}: '{p}' is in no component and no shared path; add the component "
                     f"to {change.id}'s system.md delta, or list the path under 'shared' in specmaker/system.md")
+    if merged:
+        for sid, s in b.stories.items():
+            for key in undeclared_contracts(change, [x for x in task_paths(s) if not skip_path(x, change.ws)]):
+                rep.err("backlog.md", f"{sid} changes contract '{key}', which lld.md does not declare: `amend` "
+                        f"the design with '- {key}: compatible' or 'breaking (ADR NNNN)' under Interfaces")
+    broken = breaking_users(change) if merged else {}
+    if broken:
+        m = effective_system(change)[0]
+        tasked = {owner_of(re.split(r"[*?\[]", x)[0].rstrip("/") or ".", m)
+                  for s in b.stories.values() for x in task_paths(s)} if m else set()
+        for key, users in sorted(broken.items()):
+            for u in users:
+                if u not in tasked:
+                    rep.err("backlog.md", f"'{u}' uses '{key}', which this change breaks, but no task changes "
+                            f"'{u}': add a story that updates it in this change")
     return rep, b
 
 
@@ -1348,10 +1365,12 @@ CAP_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*")
 COMP_LOOSE_RE = re.compile(r"^###\s+Component:")
 COMP_RE = re.compile(r"^###\s+Component:\s*`?([^`]*?)`?\s*$")
 COMP_SECTION_RE = re.compile(r"^##\s+(ADDED|MODIFIED|REMOVED)\s+Components\s*$", re.I)
-COMP_FIELD_RE = re.compile(r"^[-*]\s+\**(Kind|Path|Capabilities|Depends on|Supports|Gates|Reason)\**\s*:\s*(.*?)\s*$", re.I)
+COMP_FIELD_RE = re.compile(r"^[-*]\s+\**(Kind|Path|Capabilities|Depends on|Supports|Uses|Contracts|Gates|Reason)\**\s*:\s*(.*?)\s*$", re.I)
 NONE_VALUES = {"", "-", "—", "–", "none", "n/a"}
 FRONT_KEYS = {"schema": "scalar", "shared": "list"}
 GLOB_CHARS = "*?["
+NESTED_FIELDS = {"gates": "<name>: `<command>`", "contracts": "<name>: `<path>`"}
+CONTRACT_KEY_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 class Component:
@@ -1362,6 +1381,7 @@ class Component:
         self.lines: List[str] = []
         self.fields: Dict[str, str] = {}
         self.gates: List[Tuple[str, str]] = []
+        self.contracts: List[Tuple[str, str]] = []   # (name, path)
 
     def items(self, key: str) -> List[str]:
         v = strip_comments(self.fields.get(key, "")).strip()
@@ -1388,6 +1408,10 @@ class Component:
     @property
     def supports(self) -> List[str]:
         return self.items("supports")
+
+    @property
+    def uses(self) -> List[str]:
+        return self.items("uses")
 
     @property
     def text(self) -> str:
@@ -1540,20 +1564,23 @@ def parse_components(text: str, delta: bool) -> Tuple[List[Component], Report, D
             if field in cur.fields:
                 rep.err(f"line {i}", f"component '{cur.name}' sets '{m.group(1)}' twice")
             cur.fields[field] = m.group(2)
-            if field == "gates" and strip_comments(m.group(2)).strip().lower() not in NONE_VALUES:
-                rep.err(f"line {i}", "list gates as nested bullets under '- Gates:', e.g. '  - test: `<command>`'")
+            if field in NESTED_FIELDS and strip_comments(m.group(2)).strip().lower() not in NONE_VALUES:
+                rep.err(f"line {i}", f"list {field} as nested bullets under '- {m.group(1)}:', "
+                        f"e.g. '  - {NESTED_FIELDS[field]}'")
             continue
-        if re.match(r"^\s+[-*]\s+", line) and field == "gates":
+        if re.match(r"^\s+[-*]\s+", line) and field in NESTED_FIELDS:
             g = GATE_RE.match(line)
-            if g:
+            if not g:
+                rep.err(f"line {i}", f"{field[:-1]} in '{cur.name}' must read '  - {NESTED_FIELDS[field]}'")
+            elif field == "gates":
                 cur.gates.append((g.group(1).strip(), g.group(2).strip()))
             else:
-                rep.err(f"line {i}", f"gate in '{cur.name}' must read '  - <name>: `<command>`'")
+                cur.contracts.append((g.group(1).strip(), norm_path(g.group(2))))
             continue
         if re.match(r"^[-*]\s+", line):
             field = ""
             rep.warn(f"line {i}", f"'{line.strip()[:50]}' in component '{cur.name}' is not a component field "
-                     f"(Kind, Path, Capabilities, Depends on, Supports, Gates); it is kept but not checked")
+                     f"(Kind, Path, Capabilities, Depends on, Supports, Uses, Contracts, Gates); it is kept but not checked")
     if sk.fence:
         rep.err(f"line {fence_line}", "code block is never closed; everything after it is ignored")
     return comps, rep, settings, n_fm
@@ -1590,6 +1617,18 @@ def lint_component(c: Component, rep: Report, where: str) -> None:
     names = [g for g, _ in c.gates]
     for g in sorted({g for g in names if names.count(g) > 1}):
         rep.err(where, f"component '{c.name}' has more than one gate named '{g}'; give each gate its own name")
+    names = [n for n, _ in c.contracts]
+    for n in sorted({n for n in names if names.count(n) > 1}):
+        rep.err(where, f"component '{c.name}' has more than one contract named '{n}'")
+    for n, path in c.contracts:
+        if not COMP_NAME_RE.fullmatch(n):
+            rep.err(where, f"component '{c.name}': contract name '{n}' must be kebab-case (api, events)")
+        problem = path_problem(path)
+        if problem:
+            rep.err(where, f"component '{c.name}': contract '{n}' path {problem}")
+    for u in c.uses:
+        if not CONTRACT_KEY_RE.fullmatch(u):
+            rep.err(where, f"component '{c.name}': Uses '{u}' must name a contract as <component>/<contract>")
 
 
 OUTSIDE_CHANGE = " (not part of this change: fix it in specmaker/system.md; `system --lint`)"
@@ -1703,6 +1742,21 @@ def check_map(m: SystemMap, ws: Workspace, caps: set, where: str, disk: bool,
                 bad(f"component '{c.name}' supports itself", c.name)
             elif t not in comps:
                 bad(f"component '{c.name}' supports unknown component '{t}'", c.name, t)
+    for c in comps.values():
+        for n, cp in c.contracts:
+            if path_problem(cp):
+                continue
+            if not (c.path and not path_problem(c.path) and inside(cp, c.path)) and not shared_owns(cp, m.shared):
+                bad(f"component '{c.name}': contract '{n}' ({cp}) must lie inside the component or a shared path",
+                    c.name)
+        for u in c.uses:
+            t, _, n = u.partition("/")
+            if t == c.name:
+                bad(f"component '{c.name}' uses its own contract '{u}'", c.name)
+            elif t not in comps:
+                bad(f"component '{c.name}' uses '{u}' of unknown component '{t}'", c.name, t)
+            elif n not in dict(comps[t].contracts):
+                bad(f"component '{c.name}' uses '{u}', but '{t}' has no contract named '{n}'", c.name, t)
     for rel, label in (("depends", "Depends on"), ("supports", "Supports")):
         cyc = find_cycle({c.name: [x for x in getattr(c, rel) if x in comps] for c in comps.values()})
         if cyc:
@@ -1719,6 +1773,9 @@ def check_map(m: SystemMap, ws: Workspace, caps: set, where: str, disk: bool,
                 bad(f"{c.kind} '{c.name}': {c.path} must be a folder (a single-file component is a script)", c.name)
             elif want == "file" and not p.is_file():
                 bad(f"script '{c.name}': {c.path} must be one file (a folder of supporting code is a tool)", c.name)
+            for n, cp in c.contracts:
+                if not path_problem(cp) and not (ws.project / cp).exists():
+                    bad(f"component '{c.name}': contract '{n}' ({cp}) does not exist", c.name)
         for s in plain_shared:
             if not (ws.project / s).exists():
                 rep.warn(where, f"shared path '{s}' does not exist")
@@ -1907,7 +1964,132 @@ def check_system(change: Change, disk: bool = False) -> Report:
     for cap in sorted(new_caps - owned):
         rep.warn(where, f"new capability '{cap}' is owned by no component (system-level); "
                  f"list it under a component's Capabilities if one component delivers it")
+    rep.extend(check_contracts(change, m))
     return rep
+
+
+# ---- contracts: the files a component exposes to others (any format; specmaker only knows paths)
+
+CONTRACT_DECL_RE = re.compile(r"^\s*[-*]\s+[*_`]*([a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*)[*_`]*\s*:[*_`]*\s*(.*?)\s*$")
+CONTRACT_KIND_RE = re.compile(r"^[*_`]*(compatible|breaking)[*_`]*(?![\w-])(.*)$", re.I)
+ADR_REF_RE = re.compile(r"\bADR[\s-]*(\d{4})\b", re.I)
+
+
+def contract_paths(m: Optional[SystemMap]) -> Dict[str, str]:
+    """'<component>/<contract>' -> path."""
+    return {f"{c.name}/{n}": cp for c in m.comps.values() for n, cp in c.contracts} if m else {}
+
+
+def contract_users(m: SystemMap, key: str) -> List[str]:
+    """Components that use a contract: those listing it under Uses, and, for a library, its code dependents."""
+    owner = key.split("/")[0]
+    out = {c.name for c in m.comps.values() if key in c.uses}
+    if owner in m.comps and m.comps[owner].kind == "library":
+        out |= {c.name for c in m.comps.values() if owner in c.depends}
+    return sorted(out - {owner})
+
+
+def contracts_in(files: List[str], *maps: Optional[SystemMap]) -> set:
+    """Contracts with a file among `files` (a file inside a contract folder counts)."""
+    out = set()
+    for m in maps:
+        for key, cp in contract_paths(m).items():
+            if not path_problem(cp) and any(inside(f, cp) for f in files):
+                out.add(key)
+    return out
+
+
+def contract_decls(change: Change, known: set) -> Tuple[Dict[str, Tuple[str, Optional[str]]], Report]:
+    """Declarations in lld.md's Interfaces section: '- <component>/<contract>: compatible' or
+    '- <component>/<contract>: breaking (ADR NNNN)'. Returns key -> (kind, ADR number or None).
+    A bullet that names no known contract and no kind is ordinary prose and is ignored."""
+    rep = Report()
+    out: Dict[str, Tuple[str, Optional[str]]] = {}
+    f = change.p("lld.md")
+    body = find_section(sections(read(f), 2), "interfaces") if f.is_file() else None
+    for ln in strip_comments(body or "").splitlines():
+        m = CONTRACT_DECL_RE.match(ln)
+        if not m:
+            continue
+        key, rest = m.group(1), m.group(2)
+        k = CONTRACT_KIND_RE.match(rest)
+        if key not in known:
+            if k:
+                rep.err("lld.md", f"declares contract '{key}', which is in no component's Contracts")
+            continue
+        if not k:
+            rep.err("lld.md", f"contract '{key}' must be declared 'compatible' or 'breaking (ADR NNNN)'")
+            continue
+        if key in out:
+            rep.err("lld.md", f"contract '{key}' is declared more than once")
+        kind = k.group(1).lower()
+        adr = ADR_REF_RE.search(k.group(2)) if kind == "breaking" else None
+        out[key] = (kind, adr.group(1) if adr else None)
+    return out, rep
+
+
+def delta_contract_changes(change: Change, m: SystemMap) -> set:
+    """Living contracts the change's system delta moves or removes."""
+    living_m = living_system(change.ws)[0]
+    if not living_m or not change.p(SYSTEM_FILE).is_file():
+        return set()
+    names = {x.name for x in parse_components(read(change.p(SYSTEM_FILE)), delta=True)[0]}
+    before, after = contract_paths(living_m), contract_paths(m)
+    return {k for k, cp in before.items() if k.split("/")[0] in names and after.get(k) != cp}
+
+
+def change_contracts(change: Change) -> Tuple[Optional[SystemMap], Dict[str, Tuple[str, Optional[str]]], Report]:
+    """(map after the change, LLD contract declarations, report). No map: (None, {}, empty)."""
+    m = effective_system(change)[0]
+    if m is None:
+        return None, {}, Report()
+    known = set(contract_paths(m)) | set(contract_paths(living_system(change.ws)[0]))
+    decls, rep = contract_decls(change, known)
+    return m, decls, rep
+
+
+def check_contracts(change: Change, m: SystemMap) -> Report:
+    """Design rules: declarations name contracts, a breaking one names an ADR of this change, and every
+    contract the system delta moves or removes is declared."""
+    _, decls, rep = change_contracts(change)
+    adrs = {f.name[:4] for f in change.adrs()}
+    for key, (kind, adr) in sorted(decls.items()):
+        if kind == "breaking" and not adr:
+            rep.err("lld.md", f"breaking contract '{key}' needs its ADR: 'breaking (ADR NNNN)'")
+        elif kind == "breaking" and adr not in adrs:
+            rep.err("lld.md", f"breaking contract '{key}' names ADR {adr}, which is not in this change's adrs/")
+    for key in sorted(delta_contract_changes(change, m) - set(decls)):
+        rep.err("lld.md", f"the system delta moves or removes contract '{key}': declare it in the Interfaces "
+                f"section as '- {key}: compatible' or 'breaking (ADR NNNN)'")
+    return rep
+
+
+def undeclared_contracts(change: Change, files: List[str]) -> List[str]:
+    """Existing (living) contracts that `files` touch and lld.md does not declare. A contract this
+    change adds has no users yet, so it needs no declaration."""
+    living_m = living_system(change.ws)[0]
+    if living_m is None:
+        return []
+    _, decls, _ = change_contracts(change)
+    return sorted(contracts_in(files, living_m) - set(decls))
+
+
+def breaking_users(change: Change) -> Dict[str, List[str]]:
+    """Breaking contract -> components that use it and remain after the change (they must be updated
+    in this change)."""
+    m, decls, _ = change_contracts(change)
+    if m is None:
+        return {}
+    living_m = living_system(change.ws)[0]
+    out = {}
+    for key, (kind, _) in decls.items():
+        if kind != "breaking":
+            continue
+        users = set(contract_users(m, key))
+        if living_m:
+            users |= set(contract_users(living_m, key))
+        out[key] = sorted((users & set(m.comps)) - {key.split("/")[0]})
+    return out
 
 
 def shared_owns(path: str, shared: List[str]) -> bool:
@@ -3465,6 +3647,10 @@ def check_boundary(c: Change, n: int, b: Backlog) -> Report:
     for f in stray or []:
         rep.err("boundary", f"{f} changed but belongs to no component and no shared path in the system map; "
                 f"`amend` to add the component, or list the path under 'shared' in specmaker/system.md")
+    if stray is not None:
+        for key in undeclared_contracts(c, changed):
+            rep.err("boundary", f"contract '{key}' changed, but lld.md does not declare it: `amend` the design "
+                    f"with '- {key}: compatible' or 'breaking (ADR NNNN)' under Interfaces")
     return rep
 
 
@@ -3483,8 +3669,8 @@ def quality_gates(ws: Workspace) -> List[Tuple[str, str]]:
 def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
     """(the gates sprint n must pass, notes saying why, components in scope that no gate covers).
     Without a system map: the project.md gates. With one: the gates of every component the sprint's
-    changed files touch, of the components that depend on them, and of the tools and scripts that
-    support them. A folder component's gates run inside its folder; a script's from the project
+    changed files touch (and the users of contracts they change), of the components that depend on
+    them, and of the tools and scripts that support them. A folder component's gates run inside its folder; a script's from the project
     root. The project.md gates run as well when a shared path or a file outside every component
     changes, or a component in scope has no gates. When the scope is unknown (no git base, or a
     delta that does not merge), every gate runs."""
@@ -3509,6 +3695,8 @@ def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
                 whole.append(f)
             else:
                 touched.add(o)
+        for key in contracts_in(changed, m):
+            touched |= set(contract_users(m, key))
         deps, sup = system_dependents(m, touched)
         scope = sorted(touched | set(deps) | set(sup))
         notes = [f"components in scope: {', '.join(scope) or 'none'}"]
@@ -3855,7 +4043,8 @@ def impact_report(c: "Change", reqs_arg: Optional[List[str]]) -> str:
     scen = delta_scenarios(c)
     lines = [f"# Impact: {c.id}", "", f"Generated {now()} by specmaker.py impact. Basis: {basis}.", ""]
     if not changed:
-        return "\n".join(lines + ["No changed requirements."]) + "\n"
+        files = [x for st in (b.stories.values() if b else []) for x in task_paths(st)]
+        return "\n".join(lines + ["No changed requirements.", ""] + impact_components(c, [], files)).rstrip() + "\n"
     rows = ["| Requirement | Scenarios | Stories (sprint: status) | Files (from tasks) | Tests |", "|---|---|---|---|---|"]
     touched_sprints: Dict[int, str] = {}
     all_scn: List[str] = []
@@ -3916,10 +4105,17 @@ def impact_components(c: "Change", reqs: List[str], files: List[str]) -> List[st
     touched = {by_cap[cap_of[r]] for r in reqs if cap_of.get(r) in by_cap}
     touched |= {o for f in files if (o := owner_of(re.split(r"[*?\[]", f)[0].rstrip("/") or ".", m)) and o != "shared"}
     deps, sup = system_dependents(m, touched)
+    _, decls, _ = change_contracts(c)
+    contracts = []
+    for key in sorted(contracts_in(files, m) | set(decls)):
+        kind, adr = decls.get(key, ("undeclared", None))
+        users = contract_users(m, key)
+        contracts.append(f"  - {key} ({kind}{f', ADR {adr}' if adr else ''}): used by {', '.join(users) or 'nobody'}")
     return ["## Components", "",
-            f"- Touched: {', '.join(sorted(touched)) or 'none (system-level capabilities only)'}",
+            f"- Touched: {', '.join(sorted(touched)) or 'none'}",
             f"- Depend on them (re-run their gates, check their scenarios): {', '.join(deps) or 'none'}",
-            f"- Tools and scripts that support them: {', '.join(sup) or 'none'}", ""]
+            f"- Tools and scripts that support them: {', '.join(sup) or 'none'}",
+            "- Contracts changed:" + ("" if contracts else " none"), *contracts, ""]
 
 
 def cmd_impact(a: argparse.Namespace) -> int:
@@ -4447,14 +4643,20 @@ def cmd_system(a: argparse.Namespace) -> int:
     if a.json:
         print(json.dumps({"shared": m.shared, "components": {
             c.name: {"kind": c.kind, "path": c.path, "capabilities": c.capabilities, "depends_on": c.depends,
-                     "supports": c.supports,
+                     "supports": c.supports, "uses": c.uses,
+                     "contracts": [{"name": n, "path": cp, "users": contract_users(m, f"{c.name}/{n}")}
+                                   for n, cp in c.contracts],
                      "gates": [{"name": g, "command": cmd} for g, cmd in c.gates]} for c in m.comps.values()}}, indent=2))
         return 0
     for c in m.comps.values():
         print(f"{c.name}  ({c.kind or '?'}, {c.path or '?'})")
-        for label, vals in (("capabilities", c.capabilities), ("depends on", c.depends), ("supports", c.supports)):
+        for label, vals in (("capabilities", c.capabilities), ("depends on", c.depends), ("supports", c.supports),
+                            ("uses", c.uses)):
             if vals:
                 print(f"  {label}: {', '.join(vals)}")
+        for n, cp in c.contracts:
+            users = contract_users(m, f"{c.name}/{n}")
+            print(f"  contract {n}: {cp} (used by {', '.join(users) or 'nobody'})")
     if m.shared:
         print("shared: " + ", ".join(m.shared))
     if not rep.ok:

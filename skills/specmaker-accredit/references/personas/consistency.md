@@ -29,7 +29,10 @@ required behaviour lives in a spec, and the change fits the living specs.
   File Boundary paths outside every component, a new component the system
   delta lacks, a capability owned by the wrong component, a code dependency
   on something that is not a library, and tools or scripts that support a
-  changed component but are not updated.
+  changed component but are not updated. Contracts: every one the design
+  alters is declared under Interfaces, `compatible` really is (no removed or
+  renamed field, endpoint or argument; nothing newly required), and a
+  `breaking` one has an ADR and a story for each user.
 - **Design drift from the HLD and recorded decisions:** places where the LLD
   or an ADR decides differently from the HLD or a decision in `ledger.md`, and
   new external interfaces or dependencies the HLD does not mention.

@@ -71,7 +71,8 @@ Copy `assets/templates/backlog.md` to `changes/<id>/backlog.md`.
     scenarios. Every REMOVED requirement needs such a story.
 - **Tasks** (`- [ ] T<story>.<n> <imperative> - files: <paths>`) are concrete
   steps of a few hours each. The paths must come from the LLD File Boundary
-  (and lie in a component, if there is a system map).
+  (and lie in a component, if there is a system map). Every user of a
+  breaking contract gets a task that updates it in this change.
   Start each behaviour story with a task that writes the failing tests for its
   scenarios, named with their IDs.
 

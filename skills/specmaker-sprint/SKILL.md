@@ -95,7 +95,8 @@ You may delegate a story to a subagent; review its diff before ticking.
 When every committed story is done:
 
 1. **Gates:** commit, then `gates <id> N` (with a system map it runs the
-   touched components' gates). Fix and re-run until they pass.
+   touched components' gates). Fix and re-run until they pass. Changing a
+   contract file the LLD does not declare needs `amend`.
    Code changes after `gates` need a new run; committing `specmaker/` files
    doesn't.
 2. **Trace:** `trace <id> --out reviews/sprint-NN-trace.md`. Every covered
