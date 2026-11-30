@@ -1607,8 +1607,11 @@ def lint_component(c: Component, rep: Report, where: str) -> None:
             rep.err(where, f"component '{c.name}': Path {problem}")
         elif kind == "script" and c.path == ".":
             rep.err(where, f"script '{c.name}': Path must name the script file")
-    if kind in OWNS_CAPABILITY and not c.capabilities:
-        rep.err(where, f"{kind} '{c.name}' must own at least one capability (its behaviour lives in specs)")
+    # a library may instead be a contract library: shared definitions (a .proto set, a schema package)
+    # with no behaviour of its own, whose users are the components that depend on it
+    if kind in OWNS_CAPABILITY and not c.capabilities and not (kind == "library" and c.contracts):
+        rep.err(where, f"{kind} '{c.name}' must own at least one capability (its behaviour lives in specs)"
+                + (", or, as a library of shared definitions, list them under Contracts" if kind == "library" else ""))
     for cap in c.capabilities:
         if not CAP_RE.fullmatch(cap):
             rep.err(where, f"component '{c.name}': capability '{cap}' must be kebab-case segments (area/feature)")

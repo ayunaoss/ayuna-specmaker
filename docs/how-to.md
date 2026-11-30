@@ -1303,6 +1303,29 @@ the design); a contract the change adds needs no declaration.
 run with the sprint's. Whether a "compatible" change really is compatible is
 for review to judge, or for a format-aware tool you add as a gate.
 
+Shared definitions with no behaviour of their own, such as a folder of
+`.proto` files and the code generated from them, form a **contract library**:
+a library with `Capabilities: none` that lists each definition under
+`Contracts`. Components that import the generated code list it under
+`Depends on`, which makes them users of every contract in it:
+
+```markdown
+### Component: proto
+- Kind: library
+- Path: proto
+- Capabilities: none
+- Contracts:
+  - greeting: `proto/acme/v1/greeting.proto`
+- Gates:
+  - breaking: `buf breaking --against '../.git#branch=main,subdir=proto'`
+```
+
+The gate runs inside `proto/`, so the git input points one level up and
+names the module folder; use your default branch's name.
+
+A breaking edit to `greeting.proto` then needs an ADR and a backlog task for
+each importer, and the importers' gates run with the sprint's.
+
 A **single repo** works the same way: leave the map out, or list folders
 inside it as components when you want those boundaries checked.
 

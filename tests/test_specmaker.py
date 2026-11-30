@@ -1300,7 +1300,8 @@ class Brevity(unittest.TestCase):
               "specmaker-accredit": 1100,
               # optional companion, loaded only for monorepo work; its generator commands must be verbatim
               # and its configuration rules are project quality rules, so they stay in the skill
-              "specmaker-monorepo": 1250}
+              # +30 for registering bufgen as a contract library, which decides who reviews a .proto change
+              "specmaker-monorepo": 1280}
     DEFAULT = 1050                         # each phase skill
     CONVENTIONS = 900                      # read by every phase
 
@@ -2506,6 +2507,14 @@ class SystemMap(unittest.TestCase):
                 ("  - api: `libs/lib-a/api`", "  - api: `libs/lib-a/gone`", "contract 'api' (libs/lib-a/gone) does not exist"),
                 ("- Contracts:\n  - api: `libs/lib-a/api`", "- Contracts: libs/lib-a/api", "list contracts as nested bullets")):
             self.assertIn(msg, self.lint(text.replace(old, new), ok=False), msg)
+        # a contract library (a .proto set, say) owns no capability; its dependents are its users
+        lib = text.replace("- Capabilities: area-x/core\n", "- Capabilities: none\n", 1)
+        self.assertNotIn("must own at least one capability", self.lint(lib, ok=True))
+        self.assertIn("contract api: libs/lib-a/api (used by app-b)", p.run("system").stdout)
+        bare = lib.replace("- Contracts:\n  - api: `libs/lib-a/api`\n", "", 1)
+        self.assertIn("or, as a library of shared definitions, list them under Contracts", self.lint(bare, ok=False))
+        app = text.replace("- Capabilities: area-x/api\n", "- Capabilities: none\n", 1)
+        self.assertIn("application 'app-b' must own at least one capability", self.lint(app, ok=False))
 
     def test_contract_declarations(self) -> None:
         p, m = self.p, self.m

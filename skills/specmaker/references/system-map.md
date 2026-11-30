@@ -10,7 +10,7 @@ component and nothing on this page applies.
 
 | Kind | What it is | Path | Owns capabilities |
 |---|---|---|---|
-| `library` | Reusable code that other components import or link; not run on its own | folder | at least one |
+| `library` | Reusable code that other components import or link; not run on its own | folder | at least one, or none for a contract library |
 | `application` | A runnable or deployable product that delivers the system's behaviour to users or other systems | folder | at least one |
 | `tool` | A folder of supporting code for setting up, configuring, deploying or operating the system, not part of its product behaviour (a volume initializer, a licence gate) | folder | optional |
 | `script` | One file that does one supporting job (`.sh`, `.py`, `.mjs`, `.mts`, ...) | one file | optional |
@@ -46,6 +46,24 @@ which lie inside the component or under a shared path (`bufgen/`).
   contract join the sprint's gate scope.
 - Whether a change is really compatible is judged by review, or by a
   format-aware tool you add as a gate (for example `buf breaking`).
+- A **contract library** holds shared definitions with no behaviour of its
+  own (a folder of `.proto` files and their generated code, a schema
+  package). It owns no capability and lists its files under Contracts; every
+  component that depends on it is a user, so it needs no `Uses` lines.
+
+```markdown
+### Component: proto
+- Kind: library
+- Path: proto
+- Capabilities: none
+- Contracts:
+  - greeting: `proto/acme/v1/greeting.proto`
+- Gates:
+  - breaking: `buf breaking --against '../.git#branch=main,subdir=proto'`
+```
+
+Gates run in the component's folder, so the git input points one level up
+and names the module folder.
 
 ## Rules the script checks
 

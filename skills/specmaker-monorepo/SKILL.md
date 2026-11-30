@@ -175,7 +175,10 @@ When the repository also uses specmaker:
   sync commands will change in the File Boundary. With a system map
   (`specmaker/system.md`), each library or application a generator will
   create is an ADDED component in the change's `system.md`, and the
-  workspace files are `shared` paths.
+  workspace files are `shared` paths. Register `bufgen` as a library with
+  each `.proto` under `Contracts` and `buf lint` and `buf breaking --against
+  '../.git#branch=main,subdir=bufgen'` as its `Gates` (they run in `bufgen/`);
+  every component importing its generated code depends on it.
 - **project.md Quality Gates:** use the scoped check commands from the
   language guides (or the Nx targets), plus the Go guard when Go is used. With a
   system map, give each component its own check commands as `Gates` (they
