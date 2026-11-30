@@ -19,8 +19,9 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "skills" / "specmaker" / "scripts" / "specmaker.py"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPT.parent))
-from specmaker_core import backlog, gates, merge, phases, specs, workspace  # noqa: E402  (unit tests call internals)
+from specmaker_core import backlog, gates, merge, phases, roadmap, specs, util, workspace  # noqa: E402  (unit tests call internals)
 from specmaker_core.system import check as system_check  # noqa: E402
+from specmaker_core.system import contracts as system_contracts  # noqa: E402
 from specmaker_core.system import delta as system_delta  # noqa: E402
 from specmaker_core.system import map as system_map  # noqa: E402
 TPL = REPO / "skills"
@@ -519,6 +520,12 @@ class Example(unittest.TestCase):
         r = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.dir, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, f"{args}: {r.stdout}\n{r.stderr}")
         return r
+
+    def test_example_instruction_block_is_current(self) -> None:
+        rows = json.loads(subprocess.run([sys.executable, str(SCRIPT), "doctor", "--json"], cwd=self.dir,
+                                         capture_output=True, text=True).stdout)
+        self.assertIn("AGENTS.md has the current specmaker block",
+                      [r["message"] for r in rows if r["area"] == "instructions"])
 
     def test_example_is_valid_and_archives(self) -> None:
         out = self.run_s("check", "idle-session-timeout").stdout
@@ -1260,6 +1267,77 @@ class SignedGates(unittest.TestCase):
         self.s("set", "y", "human_gates", "chat", ok=False)
         self.s("set", "y", "human_gates", "chat", "--by", "alex@example.com")
         self.assertEqual(json.loads(self.s("status", "y", "--json").stdout)["human_gates"], "chat")
+
+
+class SystemWalkthrough(unittest.TestCase):
+    """docs/walkthrough-system.md shows map, delta and roadmap blocks: they must stay valid as the
+    formats evolve, and every command it shows must exist."""
+
+    DOC = REPO / "docs" / "walkthrough-system.md"
+
+    def blocks(self, lang: str) -> list:
+        return re.findall(r"```" + lang + r"\n(.*?)```", self.DOC.read_text(), re.S)
+
+    def test_blocks_parse_cleanly(self) -> None:
+        md = self.blocks("markdown")
+        roadmaps = [b for b in md if b.startswith("# Roadmap")]
+        maps = [b for b in md if b.startswith("---\nschema:")]
+        deltas = [b for b in md if "### Component:" in b and not b.startswith("---")]
+        self.assertTrue(roadmaps and maps and len(deltas) >= 3, "the walkthrough lost a map, delta or roadmap block")
+        for b in roadmaps:
+            ms, rep = roadmap.parse_roadmap(b)
+            self.assertEqual(rep.errors, [], b)
+            self.assertTrue(all(m.goal and m.changes for m in ms))
+        for b in maps:
+            self.assertEqual(system_map.build_map(b, "walkthrough")[1].errors, [], b)
+        for b in deltas:
+            text = b if b.startswith("## ") else "## ADDED Components\n\n" + b
+            comps, rep, _, _ = system_map.parse_components(text, delta=True)
+            self.assertEqual(rep.errors, [], b)
+            for c in comps:
+                one = util.Report()
+                system_map.lint_component(c, one, "walkthrough")
+                self.assertEqual(one.errors, [], b)
+        decls = re.findall(r"`(- [a-z0-9-]+/[a-z0-9-]+: (?:compatible|breaking[^`]*))`", self.DOC.read_text())
+        self.assertTrue(decls)
+        for d in decls:
+            self.assertRegex(d, system_contracts.CONTRACT_DECL_RE)
+
+    def test_outputs_match_a_replay(self) -> None:
+        """Every output block is found, in order, in a fresh replay of the story (dates normalised)."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("walkthrough_system", REPO / "tests" / "walkthrough_system.py")
+        story = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(story)
+        tmp = Path(tempfile.mkdtemp(prefix="specmaker-walkthrough-"))
+        try:
+            transcript = story.replay(tmp / "acme-notes")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        norm = lambda t: re.sub(r"\d{4}-\d{2}-\d{2}", "DATE", t)
+        lines = norm(transcript).splitlines()
+        stale = []
+        for block in self.blocks("text"):
+            want = [ln for ln in norm(block).splitlines() if ln.strip() and ln.strip() != "..."]
+            self.assertTrue(want[0].startswith("$ S "), f"output blocks start with the command: {want[0]}")
+            found = False
+            for start in (i for i, ln in enumerate(lines) if ln == want[0]):
+                rest = iter(lines[start + 1:])
+                if all(any(ln == w for ln in rest) for w in want[1:]):
+                    found = True
+                    break
+            if not found:
+                stale.append(want[0])
+        self.assertEqual(stale, [], "these output blocks no longer match the replay: update the walkthrough "
+                                    "from tests/walkthrough_system.py, or fix the regression")
+
+    def test_commands_exist(self) -> None:
+        sub = subprocess.run([sys.executable, str(SCRIPT), "-h"], capture_output=True, text=True).stdout
+        known = set(re.search(r"\{([a-z,\-]+)\}", sub).group(1).split(","))
+        used = set(re.findall(r"^\$ S ([a-z-]+)", self.DOC.read_text(), re.M))
+        used |= set(re.findall(r"`S ([a-z-]+) ", self.DOC.read_text()))
+        self.assertTrue(used)
+        self.assertEqual(sorted(used - known), [])
 
 
 class DocsInSync(unittest.TestCase):
@@ -2618,6 +2696,10 @@ class SystemMap(unittest.TestCase):
         self.assertNotIn("does not declare", "\n".join(backlog.check_backlog(c)[0].errors))
         impact = p.run("impact", "x").stdout                       # no requirement changes: task files count
         self.assertIn("- Touched: app-c", impact)
+        self.assertIn("  - app-c/http (new): used by nobody", impact)          # not "undeclared"
+        p.write("apps/app-b/openapi.yaml", "y\n")                                 # an existing one is
+        p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml"))
+        self.assertIn("  - app-b/http (undeclared): used by tool-c", p.run("impact", "x").stdout)
 
     def test_gates_skip_missing_and_invalid_paths(self) -> None:
         p = self.p

@@ -238,3 +238,6 @@ to sessions starts from there.
 - **Specs accumulate.** Each change merges its delta into living specs, so the
   source of truth grows with the system instead of being thrown away with the
   change.
+
+Next, [Acme Notes grows into a system](walkthrough-system.md): a roadmap of
+milestones, and a system map that grows from one service to five parts.

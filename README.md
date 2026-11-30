@@ -165,6 +165,7 @@ To pick up later, in any new session:
 | Read | For |
 |---|---|
 | [docs/walkthrough.md](docs/walkthrough.md) | A real change, "idle session timeout", told as a story from idea to archive |
+| [docs/walkthrough-system.md](docs/walkthrough-system.md) | The same project grows into a library, a contract library, two applications and a tool, planned with a roadmap |
 | [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests; run the final archive step yourself |
 | [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |
 | [docs/design.md](docs/design.md) | Architecture, provenance, and the user feedback behind each decision |
@@ -186,7 +187,7 @@ skills/
   specmaker-monorepo/   optional companion: SKILL.md, references/ (Go, Python, TypeScript),
                         assets/ (go_guard tool, Containerfiles, licence templates)
 examples/acme-notes/    worked example project
-docs/                   how-to, walkthrough, design
+docs/                   how-to, walkthroughs, design
 tests/                  script tests, including checks that the example stays valid
 .claude-plugin/          Claude Code plugin and marketplace manifests
 .codex-plugin/          Codex plugin manifest (marketplace: .agents/plugins/marketplace.json)

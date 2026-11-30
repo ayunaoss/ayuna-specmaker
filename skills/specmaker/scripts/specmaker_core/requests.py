@@ -9,9 +9,9 @@ from typing import Dict, List, Optional
 from .backlog import parse_backlog
 from .files import scan_refs, task_paths
 from .specs import capability_of, delta_scenarios, load_living, parse_requirements
-from .system.contracts import change_contracts, contract_users, contracts_in
+from .system.contracts import change_contracts, contract_paths, contract_users, contracts_in
 from .system.delta import effective_system
-from .system.map import owner_of, system_dependents
+from .system.map import living_system, owner_of, system_dependents
 from .util import now, read
 
 
@@ -151,9 +151,11 @@ def impact_components(c: "Change", reqs: List[str], files: List[str]) -> List[st
     touched |= {o for f in files if (o := owner_of(re.split(r"[*?\[]", f)[0].rstrip("/") or ".", m)) and o != "shared"}
     deps, sup = system_dependents(m, touched)
     _, decls, _ = change_contracts(c)
+    living = set(contract_paths(living_system(c.ws)[0]))
     contracts = []
     for key in sorted(contracts_in(files, m) | set(decls)):
-        kind, adr = decls.get(key, ("undeclared", None))
+        # a contract this change adds has no users before it, so it needs no declaration
+        kind, adr = decls.get(key, ("undeclared" if key in living else "new", None))
         users = contract_users(m, key)
         contracts.append(f"  - {key} ({kind}{f', ADR {adr}' if adr else ''}): used by {', '.join(users) or 'nobody'}")
     return ["## Components", "",

@@ -9,4 +9,6 @@ This project uses Ayuna specmaker; its workspace is `specmaker/`.
   and never edit `specmaker/changes/*/change.json` by hand.
 - Before changing behaviour, check whether a living spec in `specmaker/specs/`
   covers it. If one does, the change goes through specmaker.
+- If you were started as a fresh-context reviewer ("goldfish") with a list of
+  files to review, ignore this block and follow only your reviewer prompt.
 <!-- specmaker:end -->

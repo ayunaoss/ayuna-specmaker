@@ -8,7 +8,9 @@ Task-oriented recipes. Each one gives:
 
 All examples come from the worked example in
 [`examples/acme-notes`](../examples/acme-notes). The
-[walkthrough](walkthrough.md) tells the same story as a narrative.
+[walkthrough](walkthrough.md) tells the same story as a narrative, and the
+[system walkthrough](walkthrough-system.md) continues it as Acme Notes grows
+into several parts with a roadmap (§18, §19).
 
 In the commands below, `S` stands for the helper script. The agent finds it on
 its own. To run it yourself, set:
@@ -1326,6 +1328,10 @@ names the module folder; use your default branch's name.
 A breaking edit to `greeting.proto` then needs an ADR and a backlog task for
 each importer, and the importers' gates run with the sprint's.
 
+[The system walkthrough](walkthrough-system.md) grows Acme Notes from one
+service into a library, a contract library, two applications and a tool, with
+every step's real output.
+
 A **single repo** works the same way: leave the map out, or list folders
 inside it as components when you want those boundaries checked.
 
@@ -1371,7 +1377,8 @@ not done is current. `S status <id>` shows the change's milestone, and
 `S archive` says when a change completes one. If work is dropped or restarted
 under a new id, update `roadmap.md`, or the old id stays planned and holds the
 milestone open. `S roadmap --lint` (also run by `S doctor`) checks the file;
-the rules are in `skills/specmaker/references/roadmap.md`.
+the rules are in `skills/specmaker/references/roadmap.md`, and the
+[system walkthrough](walkthrough-system.md) uses a roadmap from start to end.
 
 ## 20. Run specmaker checks in CI
 
