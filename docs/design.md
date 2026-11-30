@@ -75,9 +75,9 @@ each project's GitHub repository.
 | No implementation or verification phase after the spec | EGM #367, #436 | Sprint phase with recorded git base, script-run quality gates, a scenario→test trace, a fresh verifier and a human sign-off |
 | Reviewer isolation leaks (AGENTS.md injected, parent context visible) | EGM #237, #146 | Isolation probe before the first dispatch; partial isolation is recorded in each report; cold-read fallback in a new session instead of a fake review |
 | Same model drafts and reviews, sharing blind spots | EGM #358 | Optional reviewer model or agent in `project.md`; the model is recorded in each report |
-| Long, rule-heavy prompts; resource paths failing on some harnesses | EGM #371, #455, #477 | Shared rules in one `conventions.md`; each SKILL.md is small; plain relative paths to the sibling `../specmaker/`; few "CRITICAL" markers |
+| Long, rule-heavy prompts; resource paths failing on some harnesses | EGM #371, #455, #477 | Shared rules in one `conventions.md`; each SKILL.md is small; a one-line locate command that finds the core skill (`$SM`) on every harness; few "CRITICAL" markers |
 | Too heavy for small changes | EGM #460, #258; OpenSpec bake-off (D#1159) | Triage: skip / lite / full; lite track skips HLD and epics and uses the quick preset |
-| Gates block automation, yet some users want hands-on control | EGM #288, Herd spike | `Autonomy: guided \| autopilot`; only the four human gates are absolute (verdict, sprint sign-off, change-request decision, rewind) |
+| Gates block automation, yet some users want hands-on control | EGM #288, Herd spike | `Autonomy: guided \| autopilot`; only the human gates in conventions §4 are absolute (verdict, plan approval, accepting prior code, sprint sign-off, change-request decision, rewind, amending over budget or wording only, loosening the gate mode) |
 | Merge by header text is fragile: renames, dropped scenarios, conflicting changes | OpenSpec #1112, #1246, #1697, #2033 | Stable requirement and scenario IDs; merge by ID; no RENAMED (renames are MODIFIED); independent post-merge verification; base-hash check against concurrent changes; `depends_on` |
 | Parser and archive gaps: fences, hidden headings, text that never merges, stray files, removals nobody traces, half-written archives | Our logic review against OpenSpec (2026-11-26) | CommonMark fences (``` and ~~~, unclosed is an error); non-scenario headings inside a requirement are errors; unmerged delta text warns; only `specs/<capability>/spec.md` is read; Purpose rules; `spec --lint` and a lint of the merge result; REMOVED requirements need a `**Removes**` story and retired scenario IDs may not stay in tests or code; archive writes all files or none |
 | Ticked checkboxes are not evidence; archive with zero tasks done | OpenSpec #1652, #1142 | Gates run by the script and recorded with a commit SHA; sign-off re-checks everything; archive requires all sprints signed off |
@@ -86,7 +86,7 @@ each project's GitHub repository.
 | No traceability between requirements, tests and code | OpenSpec D#743, #2167 | `trace` and `coverage` find scenario IDs in test files |
 | Skills fire in projects that never set them up; users want explicit-only | OpenSpec #1645, #2156 | Workspace guard in every skill; installer `--explicit-only` |
 | A gate that relies on "no terminal" can be faked with a pty wrapper, and a sandbox doesn't help | Our own audit (2026-11-25) | `Human gates: signed` (default): every human decision is a statement bound to what was approved (design lock digest, sprint run and evidence digests, request decision), SSH-signed (`ssh-keygen -Y`, namespace `specmaker`) and verified against an allowed-signers file outside the repository. Statements form a hash-linked, gap-free chain bound to the change's unique ID and the repository's root commit; every record must match its statement field for field and every statement must belong to a record; sign-offs are re-checked against current evidence, approved requirement text and later rewinds; request statuses must follow from signed decisions (all found necessary by a second independent review, which forged approvals against a field-subset design); hardware (sk) keys need a touch; `verify --require-signed` in CI, with a signer list from CI configuration, is the enforcement point an agent cannot fake. OpenSSH 8.1+ is a hard requirement. For the weaker `terminal` mode: Each decision records its terminal and parent processes; `status` flags decisions recorded inside an agent's process tree; the gate mode fails closed and is fixed per change; conventions forbid terminal wrappers. `change.json` is not tamper-proof either; it is committed, so git history is the audit trail |
-| An agent that cannot ask approves on its own | Our OpenCode 2.4.1 test: in a non-interactive run, the question tool was cancelled with "make reasonable assumptions", and the agent recorded an accreditation under the approver named in `project.md` | `Human gates: terminal` (default): `accredit` and `signoff` record only when a person types a name at an interactive terminal (agent shells have none). Skills also say that not being able to ask is never a reason to pass a gate |
+| An agent that cannot ask approves on its own | Our OpenCode 2.4.1 test: in a non-interactive run, the question tool was cancelled with "make reasonable assumptions", and the agent recorded an accreditation under the approver named in `project.md` | `Human gates: terminal` (opt-in, weaker than the `signed` default): `accredit` and `signoff` record only when a person types a name at an interactive terminal (agent shells have none). Skills also say that not being able to ask is never a reason to pass a gate |
 | Agents ignore installed skills and improvise from the files | Our own OpenCode 2.4.1 test: "where are we?" was answered without loading the skill | `init` writes a managed block into `AGENTS.md` telling agents to load `specmaker` first |
 | Need to fix plans after apply | OpenSpec #821, #618 | `amend` reopens the design deliberately; the lock makes accidental edits visible |
 | Random change requests mid-implementation create noise and erode the specs | The user's experience with OpenSpec; the same issues lack any intake control | Change requests are recorded and parked (`cr add`); a sprint freeze admits only blockers; parked requests are triaged in batches at sprint boundaries by a human (`cr decide`); class 0–3 decides where a request re-enters; `impact` traces changed requirements to stories, tests and sprints; `rewind` discards code with a backup and a new commit; re-approval reopens affected signed-off sprints, which must produce fresh evidence; an amendment budget flags a design that no longer fits |
@@ -94,7 +94,7 @@ each project's GitHub repository.
 | Large or hierarchical specs, configurable root | OpenSpec #662, #697 | Nested capability paths (`billing/invoices`); `--root` and `SPECMAKER_ROOT`; spec hygiene guidance in retro |
 | Change wording leaks into living specs | OpenSpec #678 | Deltas are written in end-state, present tense from the start; retro checks the wording |
 | Tickets for teams | EGM #415 | `export --format csv\|json` |
-| Docs become unreadable to humans | EGM D#563, #214 | TL;DR block required; word budgets; plain-English rules |
+| Docs become unreadable to humans | EGM D#563, #214 | A TL;DR block expected at the top of each document (lint warns when it is missing; review enforces it); word budgets; plain-English rules |
 
 What both communities praised, and specmaker keeps:
 
@@ -138,14 +138,17 @@ tools and applications or a single repo; specmaker does not span several
 repositories. `specmaker/system.md` lists components of four kinds
 (library, application, tool, script) with their paths, owned capabilities,
 code dependencies (only on libraries) and, for tools and scripts, what they
-support. A change edits it through a system delta with the same ADDED,
+support. A contract library (shared definitions such as `.proto` files) owns
+no capability; every component that depends on it uses its contracts. A change edits it through a system delta with the same ADDED,
 MODIFIED and REMOVED model as specs, so the map, the specs and the code move
 together. Front matter holds only map-wide settings in a strict YAML subset
 (the script stays standard-library only); components stay Markdown so their
 deltas merge like requirements. `gates` runs the gates of the components a
-sprint touches, their dependents and the tools and scripts supporting them,
-each in its own folder, adds the `project.md` gates for shared files, and
-runs every gate when the scope is unknown. Components list their contracts
+sprint touches, their dependents, the users of any contract it changed, and
+the tools and scripts supporting them, each in its own folder. It adds the
+`project.md` gates when a shared or unowned file changed, a component in
+scope has no gates, or no component changed, and runs every gate when the
+scope is unknown. Components list their contracts
 (the files they expose, in any format) and who uses them; a change declares
 each contract it alters in the LLD, a breaking one with an ADR and an update
 of every user in the same change. Without the file the project is one
@@ -168,9 +171,9 @@ reviewed, and linted strictly so a typo cannot drop a change from the plan.
 | No subagents | Cold-read mode via a new session |
 | Script | Python 3.8+ standard library only; no network; git optional; OpenSSH 8.1+ required for signed human gates. Supported: Linux, macOS, WSL2 |
 | Distribution | `skills/` is discovered by the `npx skills` CLI, which copies whole folders, keeps them as siblings and keeps the executable bit. The repository root is also a Claude Code plugin and a one-plugin marketplace (`.claude-plugin/plugin.json`, `marketplace.json`; `claude plugin validate .` passes), a Codex plugin (`.codex-plugin/plugin.json`, marketplace `.agents/plugins/marketplace.json`) and an Antigravity plugin (`.antigravity-plugin/plugin.json`, which takes precedence over a root `plugin.json`). Each harness has its own manifest folder because Antigravity's schema rejects unknown keys, so no shared root `plugin.json` exists. All three point at the same `skills/` folders. `install.sh` covers setups without Node (`--agent antigravity` for `~/.gemini/config/skills`) |
-| Install check | `doctor`: requirements, all seven skills side by side at one version, other installed copies an agent may load instead, workspace setup (approvers, instruction-file block, Quality Gates placeholder) |
+| Install check | `doctor`: requirements, all seven skills side by side at one version, other installed copies an agent may load instead, workspace setup (approvers, instruction-file block, Quality Gates placeholder, Plan approval setting), and a lint of `system.md` and `roadmap.md` when they exist |
 | Reviewer isolation | `doctor --isolation start` prints a canary into the parent agent's context and a probe prompt without it; `check` reads the probe's answer: canary present means the subagent sees the parent conversation (`none`, use cold-read mode); instruction files named means `partial`; otherwise `full`. Only the canary's hash is kept, outside the repository |
-| Claude Code locate | `${CLAUDE_SKILL_DIR}` is substituted in the skill text, so the locate command's first candidate is exact in plugin and plain-skills modes. The plugin cache (`~/.claude/plugins/cache/*/specmaker/*/`) is a fallback |
+| Claude Code locate | `${CLAUDE_SKILL_DIR}` is substituted in the skill text, so the locate command's first candidate after `$SPECMAKER_HOME` is exact in plugin and plain-skills modes. The plugin cache (`~/.claude/plugins/cache/*/specmaker/*/`) is a fallback |
 | Project instructions | `init` writes the managed block to `AGENTS.md`, and also to `CLAUDE.md` when one exists, because Claude Code reads `AGENTS.md` only when there is no `CLAUDE.md` |
 
 Roadmap:
