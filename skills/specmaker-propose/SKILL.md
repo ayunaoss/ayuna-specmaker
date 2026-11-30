@@ -38,6 +38,7 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 | `specs/<capability>/spec.md` | `assets/templates/spec.md` | What it must do (delta specs) |
 | `adrs/NNNN-<title>.md` | `assets/templates/adr.md` | Why each significant choice was made |
 | `contracts/*` | none | Machine-readable interfaces (OpenAPI, JSON Schema, proto, SQL DDL), where they apply |
+| `system.md` | `assets/templates/system.md` | Components added, changed or removed, when the project has a system map |
 
 ## Steps
 
@@ -45,7 +46,8 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 
 Run `status`. Read `hld.md` (full track), `ledger.md`, `project.md`, and the
 living specs this change touches (`spec`, then `spec <REQ-ID>` for the
-details). Read the code areas named in the HLD.
+details), and the system map if there is one (`system`; `$SM/references/system-map.md`).
+Read the code areas named in the HLD.
 
 On the **lite track** there is no HLD. Run a short version of the ideate
 conversation instead: problem, goal, non-goals and the chosen approach, in a
@@ -123,6 +125,8 @@ Before leaving the phase, check the whole set yourself:
   codes and limits.
 - Nothing duplicates or contradicts a living spec that this change does not
   modify.
+- With a system map: every File Boundary path lies in a component (or the
+  delta adds one), and new capabilities name their owner.
 - List every place where the LLD or an ADR decides differently from the HLD or
   a ledger decision, and every new external interface or dependency. The user
   decides each one; never silently change either side to make them agree.

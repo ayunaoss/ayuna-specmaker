@@ -25,6 +25,11 @@ required behaviour lives in a spec, and the change fits the living specs.
   living version had.
 - **Boundary fit:** files listed in the LLD File Boundary that no phase uses,
   or phases that need files not in the boundary.
+- **System fit** (when `specmaker/system.md` exists; run `system --change <id>`):
+  File Boundary paths outside every component, a new component the system
+  delta lacks, a capability owned by the wrong component, a code dependency
+  on something that is not a library, and tools or scripts that support a
+  changed component but are not updated.
 - **Design drift from the HLD and recorded decisions:** places where the LLD
   or an ADR decides differently from the HLD or a decision in `ledger.md`, and
   new external interfaces or dependencies the HLD does not mention.

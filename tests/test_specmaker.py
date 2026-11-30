@@ -1257,7 +1257,7 @@ class DocsInSync(unittest.TestCase):
 
     def test_every_command_and_option_is_documented(self) -> None:
         howto = (REPO / "docs/how-to.md").read_text()
-        ref = howto[howto.index("## 21. Command reference"):]
+        ref = howto[howto.index("## 22. Command reference"):]
         top = subprocess.run([sys.executable, str(SCRIPT), "-h"], capture_output=True, text=True).stdout
         cmds = re.search(r"\{([a-z,\-]+)\}", top).group(1).split(",")
         missing = []
@@ -2017,3 +2017,373 @@ class Doctor(unittest.TestCase):
         answer.write_text("Nothing visible. no tokens\n")
         self.assertIn("isolation: full", self.doctor("--isolation", "check").stdout)
         self.assertIn("last probe", self.doctor().stdout)
+
+
+MAP_DELTA = """\
+---
+schema: 1
+shared:
+  - tests/
+  - README.md
+---
+## ADDED Components
+
+### Component: app-s
+- Kind: application
+- Path: src
+- Capabilities: identity/session
+- Depends on: none
+- Gates:
+  - test: `true`
+
+### Component: script-d
+- Kind: script
+- Path: setup.sh
+- Supports: app-s
+"""
+
+LIVING_MAP = """\
+---
+schema: 1
+shared:
+  - README.md
+---
+# System map
+
+Intro text that archive keeps.
+
+## Components
+
+### Component: lib-a
+- Kind: library
+- Path: libs/lib-a
+- Capabilities: area-x/core
+- Depends on: none
+
+### Component: app-b
+- Kind: application
+- Path: apps/app-b
+- Capabilities: area-x/api
+- Depends on: lib-a
+
+### Component: tool-c
+- Kind: tool
+- Path: tools/tool-c
+- Supports: app-b
+
+## Notes
+
+Trailer text that archive keeps.
+"""
+
+
+def living_spec(cap: str, prefix: str) -> str:
+    return (f"# {cap}\n\n## Purpose\n\nBehaviour of {cap}, described for every part that relies on it.\n\n"
+            f"## Requirements\n\n### Requirement: [{prefix}-01] Works\nThe system SHALL work.\n\n"
+            f"#### Scenario: [{prefix}-01.1] It works\n- **WHEN** called\n- **THEN** it works\n")
+
+
+class SystemMap(unittest.TestCase):
+    """The optional system map: component kinds, map rules, system deltas, ownership and archive."""
+
+    def setUp(self) -> None:
+        self.p = Project()
+        self.p.run("init")
+        chat_gates(self.p)
+        self.m = load_module()
+
+    def tearDown(self) -> None:
+        self.p.cleanup()
+
+    def living_repo(self) -> None:
+        p = self.p
+        for d in ("libs/lib-a", "apps/app-b", "tools/tool-c"):
+            p.write(f"{d}/README", "x\n")
+        p.write("README.md", "# r\n")
+        p.write("specmaker/specs/area-x/core/spec.md", living_spec("area-x/core", "AXC"))
+        p.write("specmaker/specs/area-x/api/spec.md", living_spec("area-x/api", "AXA"))
+        p.write("specmaker/system.md", LIVING_MAP)
+
+    def lint(self, text: str, ok: bool) -> str:
+        self.p.write("specmaker/system.md", text)
+        return self.p.run("system", "--lint", ok=ok).stdout
+
+    # ---- format and kinds
+
+    def test_front_matter_subset(self) -> None:
+        parse = self.m.parse_front_matter
+        s, rep, n = parse("---\nschema: 1\nshared:\n  - a/\n  - 'b c'\n---\n# x\n")
+        self.assertEqual((s, rep.ok, n), ({"schema": "1", "shared": ["a/", "b c"]}, True, 6))
+        for bad, msg in (("shared: [a, b]", "is a list"), ("owner: me", "unknown front matter key"),
+                         ("shared:\n  - &x a", "YAML syntax"), ("schema:\n  nested: 1", "only 'key: value'")):
+            rep = parse(f"---\n{bad}\n---\n")[1]
+            self.assertTrue(any(msg in e for e in rep.errors), (bad, rep.errors))
+        self.assertIn("never closed", parse("---\nschema: 1\n")[1].errors[0])
+        self.assertEqual(parse("# no front matter\n")[2], 0)
+
+    def test_no_map_changes_nothing(self) -> None:
+        p = self.p
+        self.assertIn("one component", p.run("system").stdout)
+        self.assertIn("no system map", p.run("doctor").stdout)
+        p.run("new", "x", "--track", "lite")
+        self.assertEqual(self.m.check_system(self.m.Workspace(p.tmp / "specmaker").change("x")).errors, [])
+
+    def test_kind_rules(self) -> None:
+        self.living_repo()
+        self.assertIn("PASS", self.p.run("system", "--lint").stdout)
+        p = self.p
+        p.write("tools/tool-c/run.sh", "x\n")
+        cases = [
+            ("- Kind: library\n- Path: libs/lib-a\n- Capabilities: area-x/core",
+             "- Kind: library\n- Path: libs/lib-a\n- Capabilities: none", "must own at least one capability"),
+            ("- Kind: library\n- Path: libs/lib-a", "- Kind: service\n- Path: libs/lib-a", "must be library, application"),
+            ("- Depends on: lib-a", "- Depends on: tool-c", "only libraries can be code dependencies"),
+            ("- Kind: library\n- Path: libs/lib-a\n- Capabilities: area-x/core\n- Depends on: none",
+             "- Kind: library\n- Path: libs/lib-a\n- Capabilities: area-x/core\n- Depends on: none\n- Supports: app-b",
+             "only tools and scripts support"),
+            ("- Kind: tool\n- Path: tools/tool-c", "- Kind: script\n- Path: tools/tool-c", "must be one file"),
+            ("- Kind: tool\n- Path: tools/tool-c", "- Kind: tool\n- Path: tools/tool-c/run.sh", "must be a folder"),
+            ("- Path: apps/app-b", "- Path: apps/app-b/../x", "must not contain '..'"),
+            ("- Path: apps/app-b", "- Path: libs/lib-a/sub", "overlap"),
+            ("- Capabilities: area-x/api", "- Capabilities: area-x/core", "owned by both"),
+            ("- Capabilities: area-x/api", "- Capabilities: area-x/nope", "has no living spec"),
+            ("- Path: tools/tool-c", "- Path: tools/missing", "does not exist"),
+            ("- Supports: app-b", "- Supports: ghost", "unknown component 'ghost'"),
+            ("### Component: tool-c", "### Component: Tool_C", "kebab-case"),
+            ("- Supports: app-b", "- Supports: app-b\n- Gates: `true`", "nested bullets"),
+        ]
+        for old, new, msg in cases:
+            self.assertEqual(LIVING_MAP.count(old), 1, old)
+            out = self.lint(LIVING_MAP.replace(old, new), ok=False)
+            self.assertIn(msg, out, (new, out))
+        self.assertIn("needs front matter", self.lint(LIVING_MAP.split("---\n", 2)[2], ok=False))
+        self.assertIn("belongs in a change's system delta",
+                      self.lint(LIVING_MAP.replace("## Components", "## ADDED Components"), ok=False))
+        self.assertIn("is not a component field", self.lint(LIVING_MAP.replace(
+            "- Supports: app-b", "- Supports: app-b\n- Owner: team"), ok=True))
+
+    def test_cycles(self) -> None:
+        self.living_repo()
+        self.p.write("libs/lib-z/x", "x\n")
+        self.p.write("specmaker/specs/area-x/z/spec.md", living_spec("area-x/z", "AXZ"))
+        lib_z = ("### Component: lib-z\n- Kind: library\n- Path: libs/lib-z\n- Capabilities: area-x/z\n"
+                 "- Depends on: lib-a\n\n## Notes")
+        text = LIVING_MAP.replace("## Notes", lib_z)
+        self.lint(text, ok=True)
+        out = self.lint(text.replace("- Depends on: none", "- Depends on: lib-z", 1), ok=False)
+        self.assertIn("Depends on cycle: lib-a -> lib-z -> lib-a", out)
+        out = self.lint(text.replace("- Supports: app-b", "- Supports: tool-c"), ok=False)
+        self.assertIn("supports itself", out)
+
+    def test_owner_lookup(self) -> None:
+        self.living_repo()
+        out = self.p.run("system", "--owner", "libs/lib-a/x.go", "README.md", "docs/x.md", ok=False).stdout
+        self.assertIn("libs/lib-a/x.go: lib-a", out)
+        self.assertIn("README.md: shared", out)
+        self.assertIn("docs/x.md: UNOWNED", out)
+        rows = json.loads(self.p.run("system", "--json").stdout)
+        self.assertEqual(rows["components"]["app-b"]["depends_on"], ["lib-a"])
+
+    # ---- deltas
+
+    def delta(self, text: str, ok: bool) -> str:
+        p = self.p
+        if not (p.change("x") / "change.json").is_file():
+            p.run("new", "x", "--track", "lite")
+        p.write("specmaker/changes/x/system.md", text)
+        return p.run("check", "x", "system", ok=ok).stdout
+
+    def test_delta_rules(self) -> None:
+        self.living_repo()
+        add = "## ADDED Components\n\n### Component: script-d\n- Kind: script\n- Path: seed.sh\n- Supports: app-b\n"
+        self.delta(add, ok=True)
+        self.assertIn("script-d", self.p.run("system", "--change", "x").stdout)
+        self.assertIn("already exists", self.delta(add.replace("script-d", "lib-a"), ok=False))
+        self.assertIn("not in the system map", self.delta(add.replace("ADDED", "MODIFIED"), ok=False))
+        self.assertIn("needs a '- Reason: ...'", self.delta(
+            "## REMOVED Components\n\n### Component: tool-c\n", ok=False))
+        self.assertIn("only for the change that creates the map", self.delta("---\nschema: 1\n---\n" + add, ok=False))
+        self.assertIn("outside an ADDED, MODIFIED or REMOVED", self.delta(
+            "## Components\n\n### Component: z\n- Kind: tool\n- Path: z\n", ok=False))
+        # removing a component leaves its capability's requirements behind
+        out = self.delta("## REMOVED Components\n\n### Component: app-b\n- Reason: merged into lib-a\n", ok=False)
+        self.assertIn("leaves capability 'area-x/api' with requirements AXA-01", out)
+        self.assertIn("unknown component 'app-b'", out)      # tool-c still supports it
+        # a new capability nobody owns is system-level: allowed, with a warning
+        self.p.write("specmaker/changes/x/specs/area-y/spec.md", AuditRegressions.ADD.replace(
+            "identity/session", "area-y").replace("AUTH-04", "AY-01").replace(
+            "## ADDED", "## Purpose\n\nCross-cutting behaviour that no single component delivers on its own.\n\n## ADDED"))
+        self.assertIn("owned by no component (system-level)", self.delta(add, ok=True))
+
+    def test_delta_locked_and_base_drift(self) -> None:
+        self.living_repo()
+        m = self.m
+        p = self.p
+        p.run("new", "x", "--track", "lite")
+        p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n"
+                "- Path: tools/tool-c\n- Supports: app-b, lib-a\n")
+        c = m.Workspace(p.tmp / "specmaker").change("x")
+        self.assertIn(c.p("system.md"), c.design_files())
+        self.assertIn("component:tool-c", m.base_hashes(c))
+
+    # ---- ownership and the lifecycle
+
+    def test_lifecycle_creates_map(self) -> None:
+        p = self.p
+        set_gates(p)
+        p.write("setup.sh", "echo setup\n")
+        p.run("new", "session-expiry")
+        design(p)
+        p.write("specmaker/changes/session-expiry/system.md", MAP_DELTA)
+        p.run("phase", "session-expiry", "propose")
+        p.run("check", "session-expiry", "design")
+        p.run("phase", "session-expiry", "accredit")
+        reviews(p)
+        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
+        self.assertIn("system.md", p.state()["accreditation"]["lock"])
+        sm = p.change() / "system.md"
+        sm.write_text(MAP_DELTA + "\n### Component: late\n- Kind: tool\n- Path: late\n")
+        self.assertIn("system.md (modified)", p.run("phase", "session-expiry", "scrum", ok=False).stdout)
+        sm.write_text(MAP_DELTA)
+        p.run("phase", "session-expiry", "scrum")
+        # a task file outside every component is refused
+        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG.replace(
+            "files: src/session.py", "files: src/session.py, lib/helper.py"))
+        self.assertIn("'lib/helper.py' is in no component", p.run("check", "session-expiry", "backlog",
+                                                                  ok=False).stdout)
+        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
+        p.run("approve-plan", "session-expiry", "--by", "Ravi")
+        p.run("phase", "session-expiry", "sprint")
+        p.write("src/app.py", "print('hi')\n")
+        p.sh("git add -A && git commit -qm base")
+        p.run("sprint-start", "session-expiry", "1")
+        p.write("specmaker/changes/session-expiry/sprints/sprint-01.md", SPRINT.replace(
+            "## Deviations\n", "## Deviations\n- [x] `other/x.py` - needed (L-001)\n"))
+        p.write("src/session.py", "def idle_ok(m):\n    return m < 30\n")
+        p.write("tests/test_session.py", "# covers: AUTH-01.1\n# covers: AUTH-01.2\ndef test():\n    pass\n")
+        p.write("other/x.py", "x = 1\n")
+        bl = p.change() / "backlog.md"
+        bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
+        p.sh("git add -A && git commit -qm build")
+        p.run("gates", "session-expiry", "1")
+        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", "# v\n\nVerdict: PASS\n")
+        out = p.run("signoff", "session-expiry", "1", "--by", "Ravi", ok=False).stdout
+        self.assertIn("other/x.py changed but belongs to no component", out)
+        p.sh("git rm -q other/x.py && git commit -qm drop")
+        p.run("gates", "session-expiry", "1")
+        p.run("signoff", "session-expiry", "1", "--by", "Ravi")
+        impact = p.run("impact", "session-expiry").stdout
+        self.assertIn("- Touched: app-s", impact)
+        self.assertIn("Tools and scripts that support them: script-d", impact)
+        # retro checks the paths on disk
+        os.rename(p.tmp / "setup.sh", p.tmp / "setup.txt")
+        self.assertIn("setup.sh does not exist", p.run("phase", "session-expiry", "retro", ok=False).stdout)
+        os.rename(p.tmp / "setup.txt", p.tmp / "setup.sh")
+        p.run("phase", "session-expiry", "retro")
+        p.write("specmaker/changes/session-expiry/retro.md", "# Retro\n")
+        out = p.run("archive", "session-expiry").stdout
+        self.assertIn("add     component app-s", out)
+        self.assertIn("verified: system map has 2 component(s)", out)
+        living = (p.tmp / "specmaker/system.md").read_text()
+        self.assertTrue(living.startswith("---\nschema: 1\nshared:\n  - tests/"))
+        self.assertIn("### Component: script-d", living)
+        self.assertNotIn("ADDED", living)
+        self.assertIn("PASS", p.run("system", "--lint").stdout)
+        self.assertIn("2 component(s)", p.run("doctor").stdout)
+
+    def test_archive_merge_keeps_untouched_text(self) -> None:
+        self.living_repo()
+        p = self.p
+        m = self.m
+        p.run("new", "x", "--track", "lite")
+        p.write("specmaker/changes/x/system.md",
+                "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n- Path: tools/tool-c\n"
+                "- Supports: app-b, lib-a\n\n## REMOVED Components\n\n### Component: script-q\n- Reason: x\n")
+        self.assertIn("'script-q' is not in the system map", p.run("check", "x", "system", ok=False).stdout)
+        p.write("specmaker/changes/x/system.md",
+                "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n- Path: tools/tool-c\n"
+                "- Supports: app-b, lib-a\n")
+        c = m.Workspace(p.tmp / "specmaker").change("x")
+        plan = {}
+        log = m.system_plan(c, plan)
+        text = plan[p.tmp / "specmaker/system.md"]
+        self.assertIn("modify  component tool-c", log)
+        self.assertIn("Intro text that archive keeps.", text)
+        self.assertIn("## Notes\n\nTrailer text that archive keeps.", text)
+        self.assertIn("- Supports: app-b, lib-a", text)
+        self.assertEqual(text.split("### Component: tool-c")[0], LIVING_MAP.split("### Component: tool-c")[0])
+
+    def test_removed_component_files_may_be_deleted(self) -> None:
+        self.living_repo()
+        p, m = self.p, self.m
+        p.run("new", "x", "--track", "lite")
+        p.write("specmaker/changes/x/system.md", "## REMOVED Components\n\n### Component: tool-c\n- Reason: unused\n")
+        c = m.Workspace(p.tmp / "specmaker").change("x")
+        self.assertEqual(m.change_unowned(c, ["tools/tool-c/README"], must_be_gone=False), [])   # backlog task
+        self.assertEqual(m.change_unowned(c, ["tools/tool-c/README"], must_be_gone=True),         # still on disk
+                         ["tools/tool-c/README"])
+        self.assertIn("still exists at tools/tool-c", "\n".join(m.check_system(c, disk=True).errors))
+        shutil.rmtree(p.tmp / "tools")
+        self.assertEqual(m.change_unowned(c, ["tools/tool-c/README"], must_be_gone=True), [])
+        self.assertEqual(m.check_system(c, disk=True).errors, [])
+
+    # ---- review fixes
+
+    def test_change_answers_only_for_its_components(self) -> None:
+        self.living_repo()
+        p, m = self.p, self.m
+        shutil.rmtree(p.tmp / "tools")                                   # living-map drift nobody planned
+        self.assertIn("tools/tool-c does not exist", p.run("system", "--lint", ok=False).stdout)
+        p.run("new", "x", "--track", "lite")
+        c = m.Workspace(p.tmp / "specmaker").change("x")
+        rep = m.check_system(c, disk=True)                               # no delta: a warning only
+        self.assertEqual(rep.errors, [])
+        self.assertTrue(any("does not exist" in w and "not part of this change" in w for w in rep.warnings))
+        # a delta that touches tool-c answers for it
+        p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n"
+                "- Path: tools/tool-c\n- Supports: app-b\n")
+        self.assertIn("tools/tool-c does not exist", "\n".join(m.check_system(c, disk=True).errors))
+        # removing a library others depend on is the change's problem, though app-b is untouched
+        p.write("specmaker/changes/x/system.md", "## REMOVED Components\n\n### Component: lib-a\n- Reason: x\n")
+        self.assertIn("depends on unknown component 'lib-a'", "\n".join(m.check_system(c).errors))
+
+    def test_shared_patterns_match_one_level(self) -> None:
+        so = self.m.shared_owns
+        self.assertTrue(so("README.md", ["*.md"]))
+        self.assertFalse(so("docs/new/guide.md", ["*.md"]))
+        self.assertTrue(so("docs/guide.md", ["docs/*.md"]))
+        self.assertTrue(so(".github/workflows/ci.yml", [".github"]))
+        self.assertTrue(so("docs/a/b.md", ["d*"]))                      # a matching folder covers its contents
+
+    def test_broken_delta_skips_ownership(self) -> None:
+        self.living_repo()
+        p, m = self.p, self.m
+        p.run("new", "x", "--track", "lite")
+        p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: tool-x\n- Kind: tool\n"
+                "- Path: tools/tool-x\n")
+        c = m.Workspace(p.tmp / "specmaker").change("x")
+        self.assertIsNone(m.change_unowned(c, ["tools/tool-x/run.sh"], must_be_gone=False))
+        p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("files: src/session.py", "files: tools/tool-x/run.sh"))
+        out = p.run("check", "x", "backlog", ok=False).stdout
+        self.assertIn("not checked against the system map", out)
+        self.assertNotIn("'tools/tool-x/run.sh' is in no component", out)
+
+    def test_root_component_and_shared(self) -> None:
+        p, m = self.p, self.m
+        p.write("specmaker/specs/area-x/core/spec.md", living_spec("area-x/core", "AXC"))
+        p.write("README.md", "# r\n")
+        p.write("specmaker/system.md", "---\nschema: 1\nshared:\n  - README.md\n---\n# System map\n\n## Components\n\n"
+                "### Component: app\n- Kind: application\n- Path: .\n- Capabilities: area-x/core\n")
+        p.run("system", "--lint")
+        self.assertIn("README.md: shared", p.run("system", "--owner", "README.md", "src/x.go").stdout)
+        self.assertIn("src/x.go: app", p.run("system", "--owner", "src/x.go").stdout)
+        template = (REPO / "skills/specmaker/assets/templates/system.md").read_text()
+        self.assertIn("  - AGENTS.md", template)
+
+    def test_gate_names_and_json(self) -> None:
+        self.living_repo()
+        text = LIVING_MAP.replace("- Supports: app-b", "- Supports: app-b\n- Gates:\n  - test: `true`\n  - lint: `true`")
+        self.lint(text, ok=True)
+        gates = json.loads(self.p.run("system", "--json").stdout)["components"]["tool-c"]["gates"]
+        self.assertEqual(gates, [{"name": "test", "command": "true"}, {"name": "lint", "command": "true"}])
+        self.assertIn("more than one gate named 'test'", self.lint(text.replace("- lint:", "- test:"), ok=False))

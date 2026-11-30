@@ -38,6 +38,7 @@ phase). Read the others when they apply:
 - `goldfish.md`: reviewers
 - `change-requests.md`: someone asks to change a change in flight
 - `recipes.md`: repair paths, adopting an existing codebase
+- `system-map.md`: a repository of many libraries, tools and applications
 
 For Nx polyglot monorepos, the optional `specmaker-monorepo` skill (if
 installed) supplies the scaffolding commands and per-language check rules.
@@ -66,6 +67,7 @@ Phase skills are installed next to this one, in `$SM/../specmaker-<phase>/`.
 ```text
 specmaker/
   project.md                  charter: stack, conventions, quality gates, gate mode
+  system.md                   optional system map of components (`system-map.md`)
   specs/<capability>/spec.md  living specs (changed only by `archive`)
   adrs/                       project-wide decision log
   changes/<id>/               change.json (script-owned), ledger.md, hld.md, lld.md, specs/,

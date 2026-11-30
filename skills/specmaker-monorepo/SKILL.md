@@ -172,7 +172,10 @@ When the repository also uses specmaker:
 
 - **propose:** record the shared-types choice (bufgen or typegen) and any
   new language or framework as an ADR. List the workspace files that the
-  sync commands will change in the File Boundary.
+  sync commands will change in the File Boundary. With a system map
+  (`specmaker/system.md`), each library or application a generator will
+  create is an ADDED component in the change's `system.md`, and the
+  workspace files are `shared` paths.
 - **project.md Quality Gates:** use the scoped check commands from the
   language guides (or the Nx targets), plus the Go guard when Go is used.
 - **sprint:** scaffold with the generators above; never hand-write what a

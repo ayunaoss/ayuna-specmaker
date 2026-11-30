@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import fnmatch
 import hashlib
 import json
 import os
@@ -214,6 +215,7 @@ class Workspace:
         self.specs = root / "specs"
         self.changes = root / "changes"
         self.archive = root / "archive"
+        self.system = root / "system.md"   # optional system map
 
     @classmethod
     def locate(cls, arg: Optional[str], must_exist: bool = True) -> "Workspace":
@@ -284,6 +286,8 @@ class Change:
         """Files frozen by accreditation."""
         files = [self.p(n) for n in ("hld.md", "lld.md") if self.p(n).is_file()]
         files += self.adrs()
+        if self.p("system.md").is_file():
+            files.append(self.p("system.md"))
         for sub in ("specs", "contracts"):   # every file, not only spec.md: nothing in the design escapes the lock
             d = self.p(sub)
             if d.is_dir():
@@ -639,6 +643,12 @@ def base_hashes(change: Change) -> Dict[str, str]:
     for rid, sec in delta_req_ids(change).items():
         if sec in ("MODIFIED", "REMOVED") and rid in living:
             out[rid] = hashlib.sha256(living[rid][1].text.encode()).hexdigest()
+    living_m = living_system(change.ws)[0]
+    if living_m and change.p("system.md").is_file():
+        for c in parse_components(read(change.p("system.md")), delta=True)[0]:
+            old = living_m.comps.get(c.name)
+            if c.section in ("MODIFIED", "REMOVED") and old:
+                out[f"component:{c.name}"] = hashlib.sha256(old.text.encode()).hexdigest()
     return out
 
 
@@ -999,6 +1009,15 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
             for d in s.depends:
                 if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
                     rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
+    for sid, s in b.stories.items():
+        stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws)], False)
+        if stray is None:
+            rep.err("backlog.md", f"task files not checked against the system map: it does not merge with "
+                    f"this change (`check {change.id} system`)")
+            break
+        for p in stray:
+            rep.err("backlog.md", f"{sid}: '{p}' is in no component and no shared path; add the component "
+                    f"to {change.id}'s system.md delta, or list the path under 'shared' in specmaker/system.md")
     return rep, b
 
 
@@ -1078,7 +1097,6 @@ def task_paths(story: "Story") -> List[str]:
 
 
 def path_allowed(path: str, allowed: List[str]) -> bool:
-    import fnmatch
     for a in allowed:
         a = a.rstrip("/")
         if path == a or path.startswith(a + "/") or fnmatch.fnmatch(path, a):
@@ -1313,6 +1331,683 @@ def promote_adrs(change: Change, plan: Dict[Path, str]) -> List[str]:
     return log
 
 
+# --------------------------------------------------------------------------- system map
+#
+# Optional layer for a repository that grows into many parts (see references/system-map.md).
+# specmaker/system.md lists components; a change edits it through changes/<id>/system.md
+# (ADDED / MODIFIED / REMOVED Components), merged at archive like spec deltas. Without the
+# file the project is one implicit component and none of this applies.
+
+SYSTEM_FILE = "system.md"
+SCHEMA_VERSION = "1"
+KIND_PATH = {"library": "folder", "application": "folder", "tool": "folder", "script": "file"}
+OWNS_CAPABILITY = ("library", "application")
+SUPPORT_KINDS = ("tool", "script")
+COMP_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+CAP_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*")
+COMP_LOOSE_RE = re.compile(r"^###\s+Component:")
+COMP_RE = re.compile(r"^###\s+Component:\s*`?([^`]*?)`?\s*$")
+COMP_SECTION_RE = re.compile(r"^##\s+(ADDED|MODIFIED|REMOVED)\s+Components\s*$", re.I)
+COMP_FIELD_RE = re.compile(r"^[-*]\s+\**(Kind|Path|Capabilities|Depends on|Supports|Gates|Reason)\**\s*:\s*(.*?)\s*$", re.I)
+NONE_VALUES = {"", "-", "—", "–", "none", "n/a"}
+FRONT_KEYS = {"schema": "scalar", "shared": "list"}
+GLOB_CHARS = "*?["
+
+
+class Component:
+    def __init__(self, name: str, section: str, line_no: int) -> None:
+        self.name = name
+        self.section = section    # ADDED | MODIFIED | REMOVED | LIVING
+        self.line_no = line_no
+        self.lines: List[str] = []
+        self.fields: Dict[str, str] = {}
+        self.gates: List[Tuple[str, str]] = []
+
+    def items(self, key: str) -> List[str]:
+        v = strip_comments(self.fields.get(key, "")).strip()
+        if v.lower() in NONE_VALUES:
+            return []
+        return [x.strip(" `") for x in v.split(",") if x.strip(" `")]
+
+    @property
+    def kind(self) -> str:
+        return strip_comments(self.fields.get("kind", "")).strip(" `").lower()
+
+    @property
+    def path(self) -> str:
+        return norm_path(self.fields.get("path", ""))
+
+    @property
+    def capabilities(self) -> List[str]:
+        return self.items("capabilities")
+
+    @property
+    def depends(self) -> List[str]:
+        return self.items("depends on")
+
+    @property
+    def supports(self) -> List[str]:
+        return self.items("supports")
+
+    @property
+    def text(self) -> str:
+        return "\n".join(self.lines).rstrip() + "\n"
+
+
+class SystemMap:
+    def __init__(self, settings: Dict[str, object], comps: List[Component]) -> None:
+        self.settings = settings
+        self.comps: Dict[str, Component] = {}
+        for c in comps:
+            self.comps.setdefault(c.name, c)
+
+    @property
+    def shared(self) -> List[str]:
+        return [norm_path(s) for s in self.settings.get("shared", []) or []]  # type: ignore[union-attr]
+
+
+def norm_path(p: str) -> str:
+    p = strip_comments(p).strip().strip("`'\"").strip()
+    while p.startswith("./"):
+        p = p[2:]
+    return p.rstrip("/") if p != "/" else p
+
+
+def path_problem(p: str, globs: bool = False) -> Optional[str]:
+    if not p:
+        return "is empty"
+    if p.startswith("/") or re.match(r"^[A-Za-z]:", p):
+        return f"'{p}' must be relative to the project root"
+    if ".." in p.split("/"):
+        return f"'{p}' must not contain '..'"
+    if not globs and any(ch in p for ch in GLOB_CHARS):
+        return f"'{p}' must be a plain path, not a pattern"
+    return None
+
+
+def inside(path: str, base: str) -> bool:
+    """True if path is base itself or lies under it ('.' is the project root)."""
+    return base == "." or path == base or path.startswith(base + "/")
+
+
+def parse_front_matter(text: str) -> Tuple[Dict[str, object], Report, int]:
+    """A strict YAML subset: 'key: value' scalars and '  - item' lists of plain strings.
+    Returns (settings, report, number of lines the front matter takes, 0 if none)."""
+    rep = Report()
+    settings: Dict[str, object] = {}
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return settings, rep, 0
+    end = next((k for k in range(1, len(lines)) if lines[k].strip() == "---"), None)
+    if end is None:
+        rep.err("line 1", "front matter is never closed with '---'")
+        return settings, rep, len(lines)
+
+    def scalar(v: str, i: int) -> Optional[str]:
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+            return v[1:-1]
+        if v and (v[0] in "[]{}&*!|>%@`" or " #" in v):
+            rep.err(f"line {i}", f"'{v}' uses YAML syntax specmaker does not read; write a plain or quoted string")
+            return None
+        return v
+
+    key: Optional[str] = None
+    for i in range(1, end):
+        ln, no = lines[i], i + 1
+        if not ln.strip() or ln.lstrip().startswith("#"):
+            continue
+        m = re.match(r"^([A-Za-z][\w-]*):(?:\s+(.*?))?\s*$", ln)
+        if m:
+            key, val = m.group(1), (m.group(2) or "")
+            if key not in FRONT_KEYS:
+                rep.err(f"line {no}", f"unknown front matter key '{key}' (allowed: {', '.join(FRONT_KEYS)})")
+                key = None
+            elif key in settings:
+                rep.err(f"line {no}", f"'{key}' is set twice")
+                key = None
+            elif FRONT_KEYS[key] == "list":
+                if val in ("", "[]"):
+                    settings[key] = []
+                else:
+                    rep.err(f"line {no}", f"'{key}' is a list: put one '  - item' per line under '{key}:'")
+                    key = None
+            else:
+                s = scalar(val, no) if val else None
+                if val and s is not None:
+                    settings[key] = s
+                elif not val:
+                    rep.err(f"line {no}", f"'{key}' needs a value")
+            continue
+        m = re.match(r"^\s+-\s+(.+?)\s*$", ln)
+        if m and key and isinstance(settings.get(key), list):
+            s = scalar(m.group(1), no)
+            if s is not None:
+                settings[key].append(s)  # type: ignore[union-attr]
+            continue
+        rep.err(f"line {no}", "front matter takes only 'key: value' lines and '  - item' lists "
+                "(no nesting, anchors or multi-line strings)")
+    return settings, rep, end + 1
+
+
+def parse_components(text: str, delta: bool) -> Tuple[List[Component], Report, Dict[str, object], int]:
+    """Parse component blocks. Returns (components, report, front matter settings, front matter lines)."""
+    settings, rep, n_fm = parse_front_matter(text)
+    comps: List[Component] = []
+    section = "OTHER"
+    cur: Optional[Component] = None
+    field = ""
+    sk = Skipper()
+    fence_line = 0
+    for i, line in enumerate(text.splitlines(), 1):
+        if i <= n_fm:
+            continue
+        was_fenced = bool(sk.fence)
+        if sk.skip(line):
+            if sk.fence and not was_fenced:
+                fence_line = i
+            if cur:
+                cur.lines.append(line)
+            continue
+        if re.match(r"^#{1,2}\s", line):
+            cur, field = None, ""
+            m = COMP_SECTION_RE.match(line)
+            if m and not delta:
+                rep.err(f"line {i}", f"'{line.strip()}' belongs in a change's system delta, not the living map")
+            section = (m.group(1).upper() if (m and delta) else
+                       "LIVING" if (not delta and re.match(r"^##\s+Components\s*$", line, re.I)) else "OTHER")
+            continue
+        if COMP_LOOSE_RE.match(line):
+            m = COMP_RE.match(line)
+            name = m.group(1).strip() if m else ""
+            if section == "OTHER":
+                rep.err(f"line {i}", f"component '{name}' is outside "
+                        + ("an ADDED, MODIFIED or REMOVED Components section" if delta else "'## Components'"))
+            cur, field = Component(name, section, i), ""
+            cur.lines.append(line)
+            comps.append(cur)
+            continue
+        if not cur:
+            continue
+        cur.lines.append(line)
+        if re.match(r"^#{3,6}\s", line):
+            rep.err(f"line {i}", f"heading '{line.strip()[:60]}' inside component '{cur.name}' would be hidden "
+                    f"from checks; use '- Field: value' bullets")
+            continue
+        m = COMP_FIELD_RE.match(line)
+        if m:
+            field = m.group(1).lower()
+            if field in cur.fields:
+                rep.err(f"line {i}", f"component '{cur.name}' sets '{m.group(1)}' twice")
+            cur.fields[field] = m.group(2)
+            if field == "gates" and strip_comments(m.group(2)).strip().lower() not in NONE_VALUES:
+                rep.err(f"line {i}", "list gates as nested bullets under '- Gates:', e.g. '  - test: `<command>`'")
+            continue
+        if re.match(r"^\s+[-*]\s+", line) and field == "gates":
+            g = GATE_RE.match(line)
+            if g:
+                cur.gates.append((g.group(1).strip(), g.group(2).strip()))
+            else:
+                rep.err(f"line {i}", f"gate in '{cur.name}' must read '  - <name>: `<command>`'")
+            continue
+        if re.match(r"^[-*]\s+", line):
+            field = ""
+            rep.warn(f"line {i}", f"'{line.strip()[:50]}' in component '{cur.name}' is not a component field "
+                     f"(Kind, Path, Capabilities, Depends on, Supports, Gates); it is kept but not checked")
+    if sk.fence:
+        rep.err(f"line {fence_line}", "code block is never closed; everything after it is ignored")
+    return comps, rep, settings, n_fm
+
+
+def lint_component(c: Component, rep: Report, where: str) -> None:
+    if not COMP_NAME_RE.fullmatch(c.name):
+        rep.err(where, f"component name '{c.name}' must be kebab-case (lib-a, app-b)")
+    if c.section == "REMOVED":
+        if strip_comments(c.fields.get("reason", "")).strip().lower() in NONE_VALUES:
+            rep.err(where, f"REMOVED component '{c.name}' needs a '- Reason: ...' line")
+        return
+    kind = c.kind
+    if not kind:
+        rep.err(where, f"component '{c.name}' needs '- Kind: library | application | tool | script'")
+    elif kind not in KIND_PATH:
+        rep.err(where, f"component '{c.name}': Kind '{kind}' must be library, application, tool or script")
+    if "path" not in c.fields:
+        rep.err(where, f"component '{c.name}' needs '- Path: <folder>' (or the file, for a script)")
+    else:
+        problem = path_problem(c.path)
+        if problem:
+            rep.err(where, f"component '{c.name}': Path {problem}")
+        elif kind == "script" and c.path == ".":
+            rep.err(where, f"script '{c.name}': Path must name the script file")
+    if kind in OWNS_CAPABILITY and not c.capabilities:
+        rep.err(where, f"{kind} '{c.name}' must own at least one capability (its behaviour lives in specs)")
+    for cap in c.capabilities:
+        if not CAP_RE.fullmatch(cap):
+            rep.err(where, f"component '{c.name}': capability '{cap}' must be kebab-case segments (area/feature)")
+    if c.supports and kind and kind not in SUPPORT_KINDS:
+        rep.err(where, f"{kind} '{c.name}' cannot have Supports: only tools and scripts support other components "
+                f"(a code dependency goes under Depends on)")
+    names = [g for g, _ in c.gates]
+    for g in sorted({g for g in names if names.count(g) > 1}):
+        rep.err(where, f"component '{c.name}' has more than one gate named '{g}'; give each gate its own name")
+
+
+OUTSIDE_CHANGE = " (not part of this change: fix it in specmaker/system.md; `system --lint`)"
+
+
+def flag(rep: Report, where: str, msg: str, names: List[str], focus: Optional[set]) -> None:
+    """Error when the problem involves a component in `focus` (None: every component counts),
+    otherwise a warning: a change is not blocked by map problems it did not cause."""
+    if focus is None or set(names) & focus:
+        rep.err(where, msg)
+    else:
+        rep.warn(where, msg + OUTSIDE_CHANGE)
+
+
+def build_map(text: str, where: str, focus: Optional[set] = None) -> Tuple[SystemMap, Report]:
+    """Parse and lint a whole (living or merged) map text. With `focus`, problems that involve
+    no component in it are warnings (see `flag`)."""
+    rep = Report()
+    comps, prep, settings, n_fm = parse_components(text, delta=False)
+    for e in prep.errors:
+        flag(rep, where, e, [], focus)
+    for w in prep.warnings:
+        rep.warn(where, w)
+    if not n_fm:
+        flag(rep, where, "needs front matter: '---', 'schema: 1', 'shared:' (list), '---' at the top", [], focus)
+    elif settings.get("schema") != SCHEMA_VERSION:
+        flag(rep, where, f"front matter needs 'schema: {SCHEMA_VERSION}' (got '{settings.get('schema', '')}')",
+             [], focus)
+    seen = set()
+    for c in comps:
+        if c.name in seen:
+            flag(rep, where, f"component '{c.name}' is defined more than once", [c.name], focus)
+        seen.add(c.name)
+        one = Report()
+        lint_component(c, one, where)
+        for e in one.errors:
+            flag(rep, where, e.split(": ", 1)[1], [c.name], focus)
+    return SystemMap(settings, comps), rep
+
+
+def find_cycle(graph: Dict[str, List[str]]) -> Optional[List[str]]:
+    state: Dict[str, int] = {}
+
+    def visit(n: str, path: List[str]) -> Optional[List[str]]:
+        state[n] = 1
+        for d in graph.get(n, []):
+            if state.get(d) == 1:
+                return path[path.index(d):] + [d]   # the cycle itself, without the way in
+            if d in graph and not state.get(d):
+                hit = visit(d, path + [d])
+                if hit:
+                    return hit
+        state[n] = 2
+        return None
+
+    for n in sorted(graph):
+        if not state.get(n):
+            hit = visit(n, [n])
+            if hit:
+                return hit
+    return None
+
+
+def check_map(m: SystemMap, ws: Workspace, caps: set, where: str, disk: bool,
+              focus: Optional[set] = None) -> Report:
+    """Rules between components: paths, capability owners, relationships and (with disk) the files.
+    With `focus`, problems that involve no component in it are warnings (see `flag`)."""
+    rep = Report()
+    comps = m.comps
+
+    def bad(msg: str, *names: str) -> None:
+        flag(rep, where, msg, list(names), focus)
+
+    def label(name: str, path: str) -> str:
+        return f"component '{name}'" if name else f"shared path '{path}'"
+
+    for s in m.shared:
+        problem = path_problem(s, globs=True)
+        if problem:
+            bad(f"shared path {problem}")
+    plain_shared = [s for s in m.shared if not any(ch in s for ch in GLOB_CHARS) and not path_problem(s)]
+    named = [(c.path, c.name) for c in comps.values() if c.path and not path_problem(c.path)]
+    named += [(s, "") for s in plain_shared]
+    for k, (pa, na) in enumerate(named):
+        for pb, nb in named[k + 1:]:
+            if "." in (pa, pb) and not (na and nb):
+                continue        # a root component owns what no shared path claims (see owner_of)
+            if inside(pa, pb) or inside(pb, pa):
+                bad(f"{label(na, pa)} ({pa}) and {label(nb, pb)} ({pb}) overlap: a path belongs to exactly "
+                    f"one component", *[x for x in (na, nb) if x])
+    owner: Dict[str, str] = {}
+    for c in comps.values():
+        for cap in c.capabilities:
+            if cap in owner:
+                bad(f"capability '{cap}' is owned by both '{owner[cap]}' and '{c.name}'", owner[cap], c.name)
+            owner.setdefault(cap, c.name)
+            if CAP_RE.fullmatch(cap) and cap not in caps:
+                bad(f"component '{c.name}' owns capability '{cap}', which has no living spec "
+                    f"and no delta spec in this change", c.name)
+    for c in comps.values():
+        for d in c.depends:
+            if d == c.name:
+                bad(f"component '{c.name}' depends on itself", c.name)
+            elif d not in comps:
+                bad(f"component '{c.name}' depends on unknown component '{d}'", c.name, d)
+            elif comps[d].kind != "library":
+                bad(f"component '{c.name}' depends on {comps[d].kind or 'component'} '{d}': "
+                    f"only libraries can be code dependencies", c.name, d)
+        for t in c.supports:
+            if t == c.name:
+                bad(f"component '{c.name}' supports itself", c.name)
+            elif t not in comps:
+                bad(f"component '{c.name}' supports unknown component '{t}'", c.name, t)
+    for rel, label in (("depends", "Depends on"), ("supports", "Supports")):
+        cyc = find_cycle({c.name: [x for x in getattr(c, rel) if x in comps] for c in comps.values()})
+        if cyc:
+            bad(f"{label} cycle: {' -> '.join(cyc)}", *cyc)
+    if disk:
+        for c in comps.values():
+            if not c.path or path_problem(c.path) or c.kind not in KIND_PATH:
+                continue
+            p = ws.project / c.path
+            want = KIND_PATH[c.kind]
+            if not p.exists():
+                bad(f"component '{c.name}': {c.path} does not exist", c.name)
+            elif want == "folder" and not p.is_dir():
+                bad(f"{c.kind} '{c.name}': {c.path} must be a folder (a single-file component is a script)", c.name)
+            elif want == "file" and not p.is_file():
+                bad(f"script '{c.name}': {c.path} must be one file (a folder of supporting code is a tool)", c.name)
+        for s in plain_shared:
+            if not (ws.project / s).exists():
+                rep.warn(where, f"shared path '{s}' does not exist")
+    return rep
+
+
+def split_map(text: str) -> Tuple[str, List[Component], str]:
+    """(front matter + text up to the first component, components, text after '## Components')."""
+    n_fm = parse_front_matter(text)[2]
+    lines = text.splitlines()
+    sk = Skipper()
+    start = end = first = None
+    for i, ln in enumerate(lines):
+        if i < n_fm or sk.skip(ln):
+            continue
+        if start is None:
+            if re.match(r"^##\s+Components\s*$", ln, re.I):
+                start = i
+            continue
+        if first is None and COMP_LOOSE_RE.match(ln):
+            first = i
+        if re.match(r"^#{1,2}\s", ln):
+            end = i
+            break
+    if start is None:
+        return text.rstrip() + "\n\n## Components\n", [], ""
+    end = len(lines) if end is None else end
+    first = end if first is None or first > end else first
+    comps = [c for c in parse_components(text, delta=False)[0] if c.section == "LIVING"]
+    return "\n".join(lines[:first]).rstrip() + "\n", comps, "\n".join(lines[end:])
+
+
+NEW_MAP_FRONT = "---\nschema: 1\nshared: []\n---\n"
+
+
+def merge_system(living: Optional[str], delta: str, where: str) -> Tuple[str, List[str], Report]:
+    """Apply a system delta to the living map text (None: the change creates the map)."""
+    rep = Report()
+    dcomps, drep, _, n_fm = parse_components(delta, delta=True)
+    for e in drep.errors:
+        rep.err(where, e)
+    for w in drep.warnings:
+        rep.warn(where, w)
+    if not dcomps:
+        rep.err(where, "no components: use '## ADDED Components' / '## MODIFIED Components' / "
+                "'## REMOVED Components' with '### Component: <name>' blocks")
+    log: List[str] = []
+    if living is None:
+        front = "\n".join(delta.splitlines()[:n_fm]) + "\n" if n_fm else NEW_MAP_FRONT
+        if not n_fm:
+            rep.warn(where, "creates the system map without front matter: no shared paths, so root files "
+                     "(README, CI, workspace manifests) are owned by no component")
+        pre, comps, trailer = front + "\n# System map\n\n## Components\n", [], ""
+        log.append(f"create  {SYSTEM_FILE}")
+    else:
+        if n_fm:
+            rep.err(where, "front matter is only for the change that creates the map; edit "
+                    "specmaker/system.md directly (a reviewed commit) to change settings")
+        pre, comps, trailer = split_map(living)
+    index = {c.name: k for k, c in enumerate(comps)}
+    seen = set()
+    for c in dcomps:
+        if c.section == "REMOVED":       # the others are linted in the merged map
+            lint_component(c, rep, where)
+        if c.name in seen:
+            rep.err(where, f"component '{c.name}' appears more than once in the delta")
+            continue
+        seen.add(c.name)
+        k = index.get(c.name)
+        if c.section == "ADDED":
+            if k is not None:
+                rep.err(where, f"ADDED component '{c.name}' already exists; use MODIFIED")
+                continue
+            index[c.name] = len(comps)
+            comps.append(c)
+            log.append(f"add     component {c.name}")
+        elif k is None:
+            rep.err(where, f"{c.section} component '{c.name}' is not in the system map")
+        elif c.section == "MODIFIED":
+            comps[k] = c
+            log.append(f"modify  component {c.name}")
+        else:
+            comps[k] = None  # type: ignore[call-overload]
+            log.append(f"remove  component {c.name}")
+    blocks = "\n".join(c.text for c in comps if c is not None)
+    out = pre.rstrip() + "\n\n" + blocks
+    if trailer.strip():
+        out = out.rstrip() + "\n\n" + trailer.strip() + "\n"
+    return out.rstrip() + "\n", log, rep
+
+
+def living_capabilities(ws: Workspace) -> set:
+    return {f.parent.relative_to(ws.specs).as_posix() for f in ws.specs.rglob("spec.md")} if ws.specs.is_dir() else set()
+
+
+def living_system(ws: Workspace) -> Tuple[Optional[SystemMap], Report]:
+    if not ws.system.is_file():
+        return None, Report()
+    return build_map(read(ws.system), SYSTEM_FILE)
+
+
+def check_living_system(ws: Workspace, disk: bool = True) -> Report:
+    m, rep = living_system(ws)
+    if m is not None:
+        rep.extend(check_map(m, ws, living_capabilities(ws), SYSTEM_FILE, disk))
+    return rep
+
+
+def change_focus(change: Change) -> Optional[set]:
+    """Components a change is answerable for: those its system delta names. None (all of them)
+    when the change creates the map."""
+    delta = change.p(SYSTEM_FILE)
+    if not change.ws.system.is_file():
+        return None
+    return {c.name for c in parse_components(read(delta), delta=True)[0]} if delta.is_file() else set()
+
+
+def effective_system(change: Change) -> Tuple[Optional[SystemMap], Report, List[str], Optional[str]]:
+    """The map as it will be after this change: living map + the change's system delta.
+    Returns (map or None when no map is in use, report, merge log, merged text). Problems with
+    components the change does not name are warnings: they are the living map's to fix."""
+    ws = change.ws
+    delta = change.p(SYSTEM_FILE)
+    living = read(ws.system) if ws.system.is_file() else None
+    focus = change_focus(change)
+    if not delta.is_file():
+        if living is None:
+            return None, Report(), [], None
+        m, rep = build_map(living, SYSTEM_FILE, focus)
+        return m, rep, [], living
+    text, log, rep = merge_system(living, read(delta), change.rel(delta))
+    if living is not None:   # line-level problems are reported against the file that has them
+        lrep = parse_components(living, delta=False)[1]
+        for e in lrep.errors:
+            rep.warn(SYSTEM_FILE, e + OUTSIDE_CHANGE)
+        for w in lrep.warnings:
+            rep.warn(SYSTEM_FILE, w)
+    m, mrep = build_map(text, f"{SYSTEM_FILE} after this change", focus)
+    rep.errors += [e for e in mrep.errors if not re.search(r": line \d+: ", e)]
+    rep.warnings += [w for w in mrep.warnings if not re.search(r": line \d+: ", w)]
+    return m, rep, log, text
+
+
+def change_capabilities(change: Change) -> Dict[str, set]:
+    """capability -> requirement IDs it will hold after this change."""
+    out: Dict[str, set] = {}
+    for rid, (cap, _) in load_living(change.ws).items():
+        out.setdefault(cap, set()).add(rid)
+    for f in change.delta_specs():
+        cap = capability_of(change, f)
+        out.setdefault(cap, set())
+        for r in parse_requirements(read(f), delta=True)[0]:
+            (out[cap].discard if r.section == "REMOVED" else out[cap].add)(r.id)
+    return out
+
+
+def check_system(change: Change, disk: bool = False) -> Report:
+    """System map checks for a change: the delta applies, the resulting map holds, and (disk) the
+    files match it. No living map and no delta: nothing to check."""
+    m, rep, _, _ = effective_system(change)
+    if m is None:
+        return rep
+    if change.state.get("docs_only") and change.p(SYSTEM_FILE).is_file():
+        rep.err(change.rel(change.p(SYSTEM_FILE)), "a docs-only change builds nothing, so it cannot change the "
+                "system map: use a lite change")
+    where = f"{SYSTEM_FILE} after this change" if change.p(SYSTEM_FILE).is_file() else SYSTEM_FILE
+    caps = change_capabilities(change)
+    rep.extend(check_map(m, change.ws, set(caps), where, disk, change_focus(change)))
+    owned = {cap for c in m.comps.values() for cap in c.capabilities}
+    living_m, _ = living_system(change.ws)
+    removed = [c for c in parse_components(read(change.p(SYSTEM_FILE)), delta=True)[0] if c.section == "REMOVED"] \
+        if change.p(SYSTEM_FILE).is_file() else []
+    for rc in removed:
+        old = living_m.comps.get(rc.name) if living_m else None
+        if not old:
+            continue
+        for cap in old.capabilities:
+            if cap not in owned and caps.get(cap):
+                rep.err(where, f"REMOVED component '{rc.name}' leaves capability '{cap}' with requirements "
+                        f"{', '.join(sorted(caps[cap]))}: REMOVE them in a delta spec, or give the capability "
+                        f"to another component")
+        if disk and old.path and not path_problem(old.path) and (change.ws.project / old.path).exists() \
+                and not any(inside(old.path, c.path) for c in m.comps.values()):
+            rep.err(where, f"REMOVED component '{rc.name}' still exists at {old.path}: delete it in a sprint")
+    new_caps = set(change_capabilities(change)) - living_capabilities(change.ws)
+    for cap in sorted(new_caps - owned):
+        rep.warn(where, f"new capability '{cap}' is owned by no component (system-level); "
+                 f"list it under a component's Capabilities if one component delivers it")
+    return rep
+
+
+def shared_owns(path: str, shared: List[str]) -> bool:
+    """A shared entry owns a path when it is the path or one of its folders. Patterns match one
+    folder level per segment: '*.md' is Markdown at the root, not in every folder."""
+    parts = path.split("/")
+    for s in shared:
+        if not any(ch in s for ch in GLOB_CHARS):
+            if inside(path, s):
+                return True
+            continue
+        pat = s.split("/")
+        if len(parts) >= len(pat) and all(fnmatch.fnmatchcase(a, b) for a, b in zip(parts, pat)):
+            return True
+    return False
+
+
+def owner_of(path: str, m: SystemMap) -> Optional[str]:
+    """The component that owns a project path, 'shared' for shared paths, or None. A root
+    component (Path: .) owns only what no shared path claims."""
+    root = None
+    for c in m.comps.values():
+        if c.path == ".":
+            root = c.name
+        elif c.path and inside(path, c.path):
+            return c.name
+    if shared_owns(path, m.shared):
+        return "shared"
+    return root
+
+
+def unowned(paths: List[str], m: SystemMap) -> List[str]:
+    out = []
+    for p in paths:
+        prefix = re.split(r"[*?\[]", p)[0].rstrip("/")
+        if prefix and owner_of(prefix, m) is None and not shared_owns(p, m.shared):
+            out.append(p)
+    return out
+
+
+def change_unowned(change: Change, paths: List[str], must_be_gone: bool) -> Optional[List[str]]:
+    """Paths owned by no component once this change is done, or None when the map does not merge
+    with this change (ownership cannot be judged; `check <id> system` says why). A path the living
+    map still owns is allowed when it is removed (a REMOVED component's files are deleted): in
+    the backlog always, in a sprint's diff only if the file is gone."""
+    m, rep, _, _ = effective_system(change)
+    if m is None:
+        return []
+    if not rep.ok:
+        return None
+    living_m = living_system(change.ws)[0] if change.p(SYSTEM_FILE).is_file() else None
+    out = []
+    for p in unowned(paths, m):
+        if living_m and not unowned([p], living_m) and not (must_be_gone and (change.ws.project / p).exists()):
+            continue
+        out.append(p)
+    return out
+
+
+def system_dependents(m: SystemMap, names: set) -> Tuple[List[str], List[str]]:
+    """(components that depend on `names`, directly or not; tools and scripts supporting any of them)."""
+    deps: set = set()
+    frontier = set(names)
+    while frontier:
+        nxt = {c.name for c in m.comps.values() if set(c.depends) & frontier} - deps - names
+        deps |= nxt
+        frontier = nxt
+    reach = names | deps
+    sup = {c.name for c in m.comps.values() if set(c.supports) & reach} - reach
+    return sorted(deps), sorted(sup)
+
+
+def system_plan(change: Change, plan: Dict[Path, str]) -> List[str]:
+    """Plan the merged map for archive and verify it in memory (nothing is written here)."""
+    delta = change.p(SYSTEM_FILE)
+    if not delta.is_file():
+        return []
+    m, rep, log, text = effective_system(change)
+    if not rep.ok or m is None or text is None:
+        die("system map merge failed; nothing was written:\n  " + "\n  ".join(rep.errors))
+    before = living_system(change.ws)[0]
+    dcomps = parse_components(read(delta), delta=True)[0]
+    touched = {c.name: c for c in dcomps}
+    problems = []
+    for c in dcomps:
+        hit = m.comps.get(c.name)
+        if c.section == "REMOVED":
+            if hit:
+                problems.append(f"component '{c.name}' still present after REMOVED")
+        elif not hit or hit.text != c.text:
+            problems.append(f"component '{c.name}' differs from the delta after merge")
+    for name, c in (before.comps.items() if before else []):
+        if name not in touched and (name not in m.comps or m.comps[name].text != c.text):
+            problems.append(f"component '{name}' was not part of this change but changed during merge")
+    if problems:
+        die("system map verification failed; nothing was written:\n  " + "\n  ".join(problems))
+    plan[change.ws.system] = text
+    return log + [f"verified: system map has {len(m.comps)} component(s)"]
+
+
 # --------------------------------------------------------------------------- gates
 
 
@@ -1324,6 +2019,7 @@ def design_report(change: Change) -> Report:
     rep.extend(lint_doc(change, "lld.md", LLD_REQUIRED[track]))
     rep.extend(check_specs(change))
     rep.extend(check_adrs(change))
+    rep.extend(check_system(change))
     if track == "full" and not change.adrs():
         rep.warn("adrs/", "no ADRs; record framework, data, and deployment decisions unless project.md already settles them")
     return rep
@@ -1497,6 +2193,7 @@ def gate(change: Change, target: str) -> Report:
                     rep.err("sprints", f"sprint {n} is not signed off"
                             + (f" (it is {sprints[str(n)]['status']})" if str(n) in sprints else ""))
         rep.extend(check_removals(change))
+        rep.extend(check_system(change, disk=True))
 
     return rep
 
@@ -2092,6 +2789,8 @@ def cmd_check(a: argparse.Namespace) -> int:
             what.append("hld")
         if c.phase not in ("ideate",):
             what += ["lld", "specs", "adrs"]
+            if c.p(SYSTEM_FILE).is_file() or ws.system.is_file():
+                what.append("system")
         if c.p("backlog.md").is_file() or PHASES.index(c.phase) >= PHASES.index("sprint"):
             what.append("backlog")
         for n in sorted(c.state.get("sprints", {}), key=int):
@@ -2105,6 +2804,8 @@ def cmd_check(a: argparse.Namespace) -> int:
             r = check_specs(c)
         elif w == "adrs":
             r = check_adrs(c)
+        elif w == "system":
+            r = check_system(c)
         elif w == "design":
             r = design_report(c)
         elif w == "backlog":
@@ -2114,7 +2815,7 @@ def cmd_check(a: argparse.Namespace) -> int:
                 die(f"'{w}': use sprint:<number>, e.g. sprint:2")
             r = check_sprint(c, int(w.split(":", 1)[1]), for_signoff=False)
         else:
-            die(f"unknown check '{w}' (hld, lld, specs, adrs, design, backlog, sprint:N, all)")
+            die(f"unknown check '{w}' (hld, lld, specs, adrs, system, design, backlog, sprint:N, all)")
         runs.append((w, r))
         total.extend(r)
     if a.json:
@@ -2757,6 +3458,13 @@ def check_boundary(c: Change, n: int, b: Backlog) -> Report:
         if not path_allowed(f, allowed) and not path_allowed(f, declared):
             rep.err("boundary", f"{f} changed but is outside the sprint's task files; "
                     f"revert it or record it under '## Deviations' in {c.rel(c.sprint_file(n))}")
+    stray = change_unowned(c, changed, True)
+    if stray is None:
+        rep.err("boundary", f"changed files not checked against the system map: it does not merge with this "
+                f"change (`check {c.id} system`)")
+    for f in stray or []:
+        rep.err("boundary", f"{f} changed but belongs to no component and no shared path in the system map; "
+                f"`amend` to add the component, or list the path under 'shared' in specmaker/system.md")
     return rep
 
 
@@ -3066,6 +3774,7 @@ def impact_report(c: "Change", reqs_arg: Optional[List[str]]) -> str:
     rows = ["| Requirement | Scenarios | Stories (sprint: status) | Files (from tasks) | Tests |", "|---|---|---|---|---|"]
     touched_sprints: Dict[int, str] = {}
     all_scn: List[str] = []
+    all_files: List[str] = []
     for rid in changed:
         scns = sorted(s for s in scen if s.rsplit(".", 1)[0] == rid)
         stories = []
@@ -3081,6 +3790,7 @@ def impact_report(c: "Change", reqs_arg: Optional[List[str]]) -> str:
                     if n:
                         touched_sprints[n] = status
         all_scn += scns
+        all_files += files
         rows.append(f"| {rid}{'' if rid in now_h else ' (removed)'} | {', '.join(scns) or '-'} | "
                     f"{'<br>'.join(stories) or '-'} | {'<br>'.join(sorted(set(files))) or '-'} | {{tests:{rid}}} |")
     refs = scan_refs(c.ws, sorted(set(all_scn)))
@@ -3090,6 +3800,7 @@ def impact_report(c: "Change", reqs_arg: Optional[List[str]]) -> str:
         text = text.replace(f"{{tests:{rid}}}", "<br>".join(tests) or "-")
     lines.append(text)
     lines.append("")
+    lines += impact_components(c, changed, all_files)
     done = sorted(n for n, st in touched_sprints.items() if st == "signed-off")
     live = sorted(n for n, st in touched_sprints.items() if st in ("active", "interrupted"))
     lines.append("## Summary")
@@ -3105,6 +3816,25 @@ def impact_report(c: "Change", reqs_arg: Optional[List[str]]) -> str:
     else:
         lines.append("- No implemented work is affected; no rewind needed")
     return "\n".join(lines) + "\n"
+
+
+def impact_components(c: "Change", reqs: List[str], files: List[str]) -> List[str]:
+    """'## Components' lines for impact: owners of the changed requirements and files, what depends on
+    them, and the tools and scripts that support them. Empty without a system map."""
+    m = effective_system(c)[0]
+    if m is None:
+        return []
+    cap_of = {rid: cap for rid, (cap, _) in load_living(c.ws).items()}
+    for f in c.delta_specs():
+        cap_of.update({r.id: capability_of(c, f) for r in parse_requirements(read(f), delta=True)[0]})
+    by_cap = {cap: comp.name for comp in m.comps.values() for cap in comp.capabilities}
+    touched = {by_cap[cap_of[r]] for r in reqs if cap_of.get(r) in by_cap}
+    touched |= {o for f in files if (o := owner_of(re.split(r"[*?\[]", f)[0].rstrip("/") or ".", m)) and o != "shared"}
+    deps, sup = system_dependents(m, touched)
+    return ["## Components", "",
+            f"- Touched: {', '.join(sorted(touched)) or 'none (system-level capabilities only)'}",
+            f"- Depend on them (re-run their gates, check their scenarios): {', '.join(deps) or 'none'}",
+            f"- Tools and scripts that support them: {', '.join(sup) or 'none'}", ""]
 
 
 def cmd_impact(a: argparse.Namespace) -> int:
@@ -3497,6 +4227,7 @@ def cmd_archive(a: argparse.Namespace) -> int:
     rep = check_specs(c)
     rep.extend(check_approvals(c))
     rep.extend(check_removals(c))
+    rep.extend(check_system(c, disk=True))
     drift = c.lock_drift()
     if drift:
         rep.err("lock", "design changed after accreditation: " + ", ".join(drift) + "; `amend` and re-accredit first")
@@ -3515,13 +4246,15 @@ def cmd_archive(a: argparse.Namespace) -> int:
     now_base = base_hashes(c)
     for rid, digest in base.items():
         if now_base.get(rid) != digest:
-            rep.err("base drift", f"living [{rid}] changed since accreditation (another change archived?); "
+            what = (f"component '{rid.split(':', 1)[1]}' in system.md" if rid.startswith("component:")
+                    else f"living [{rid}]")
+            rep.err("base drift", f"{what} changed since accreditation (another change archived?); "
                     f"re-check the delta against the current spec, then `amend` and re-accredit")
     if not rep.ok:
         print(rep.render("archive preconditions"))
         return 1
     plan: Dict[Path, str] = {}
-    log = merge_change(c, plan) + promote_adrs(c, plan)
+    log = merge_change(c, plan) + system_plan(c, plan) + promote_adrs(c, plan)
     print("\n".join(log) or "no spec changes")
     if a.dry_run:
         print("dry run: nothing written")
@@ -3571,6 +4304,10 @@ def cmd_spec(a: argparse.Namespace) -> int:
     if a.lint:
         rep = check_living(ws)
         print(rep.render("living specs"))
+        if ws.system.is_file():
+            srep = check_living_system(ws)
+            print(srep.render("system map"))
+            rep.extend(srep)
         return 0 if rep.ok else 1
     living = load_living(ws)
     if a.req:
@@ -3592,6 +4329,51 @@ def cmd_spec(a: argparse.Namespace) -> int:
         print(f"{cap}  ({len(reqs)} requirement(s))")
         for r in reqs:
             print(f"  [{r.id}] {r.title}  - {len(r.scenarios)} scenario(s)")
+    return 0
+
+def cmd_system(a: argparse.Namespace) -> int:
+    """Show the system map (living, or as a change will leave it), lint it, or resolve path owners."""
+    ws = Workspace.locate(a.root)
+    if a.lint:
+        if a.change:
+            rep = check_system(ws.change(a.change))
+        elif ws.system.is_file():
+            rep = check_living_system(ws)
+        else:
+            print("no system map: the project is one component")
+            return 0
+        print(rep.render("system map"))
+        return 0 if rep.ok else 1
+    if a.change:
+        m, rep, _, _ = effective_system(ws.change(a.change))
+    else:
+        m, rep = living_system(ws)
+    if m is None:
+        print("no system map: the project is one component")
+        return 0
+    if a.owner:
+        owners = {norm_path(x): owner_of(norm_path(x), m) for x in a.owner}
+        if a.json:
+            print(json.dumps(owners, indent=2))
+        else:
+            for path, who in owners.items():
+                print(f"{path}: {who or 'UNOWNED'}")
+        return 0 if all(owners.values()) else 1
+    if a.json:
+        print(json.dumps({"shared": m.shared, "components": {
+            c.name: {"kind": c.kind, "path": c.path, "capabilities": c.capabilities, "depends_on": c.depends,
+                     "supports": c.supports,
+                     "gates": [{"name": g, "command": cmd} for g, cmd in c.gates]} for c in m.comps.values()}}, indent=2))
+        return 0
+    for c in m.comps.values():
+        print(f"{c.name}  ({c.kind or '?'}, {c.path or '?'})")
+        for label, vals in (("capabilities", c.capabilities), ("depends on", c.depends), ("supports", c.supports)):
+            if vals:
+                print(f"  {label}: {', '.join(vals)}")
+    if m.shared:
+        print("shared: " + ", ".join(m.shared))
+    if not rep.ok:
+        print(f"({len(rep.errors)} error(s): run `system --lint`)")
     return 0
 
 # --------------------------------------------------------------------------- doctor
@@ -3705,6 +4487,15 @@ def doctor_checks(ws: Workspace) -> List[Tuple[str, str, str]]:
     plan = (project_setting(ws, "Plan approval") or "full").lower().split()
     if plan and plan[0] not in ("full", "all", "always", "required", "yes", "on", "off", "no", "false", "never"):
         add(("WARN", "plan", f"Plan approval '{plan[0]}' is not recognised; treated as 'full'"))
+    if ws.system.is_file():
+        srep = check_living_system(ws)
+        n = len(living_system(ws)[0].comps)  # type: ignore[union-attr]
+        add(("PASS", "system", f"{SYSTEM_FILE}: {n} component(s)") if srep.ok else
+            ("FAIL", "system", f"{SYSTEM_FILE}: {len(srep.errors)} error(s), first: {srep.errors[0].split(": ", 1)[-1]} (`system --lint`)"))
+        for w in srep.warnings[:3]:
+            add(("WARN", "system", w))
+    else:
+        add(("PASS", "system", "no system map: the project is one component (references/system-map.md to add one)"))
     pm = read(ws.root / "project.md")
     if "replace with your test command" in pm:
         add(("WARN", "quality gates", "project.md still has the placeholder test command"))
@@ -3808,7 +4599,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("id", nargs="?")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_status)
-    s = sub.add_parser("check", help="lint artifacts: hld lld specs adrs design backlog sprint:N all")
+    s = sub.add_parser("check", help="lint artifacts: hld lld specs adrs system design backlog sprint:N all")
     s.add_argument("id")
     s.add_argument("what", nargs="*")
     s.add_argument("--json", action="store_true")
@@ -3942,6 +4733,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--json", action="store_true")
     s.add_argument("--lint", action="store_true", help="lint all living specs; exit 1 on errors")
     s.set_defaults(fn=cmd_spec)
+    s = sub.add_parser("system", help="show the system map, lint it (--lint), or name the owner of paths (--owner)")
+    s.add_argument("--change", help="show the map as it will be after this change's system delta")
+    s.add_argument("--owner", nargs="+", metavar="PATH", help="print the component that owns each path")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--lint", action="store_true", help="lint the living map against the specs and files; exit 1 on errors")
+    s.set_defaults(fn=cmd_system)
     s = sub.add_parser("doctor", help="check the installation, workspace setup and reviewer isolation")
     s.add_argument("--json", action="store_true")
     s.add_argument("--isolation", choices=["start", "check"],

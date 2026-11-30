@@ -124,14 +124,26 @@ flowchart LR
 | Gate | Enforced by | Human needed |
 |---|---|---|
 | ideate → propose | HLD lint | Agreement (guided mode) |
-| propose → accredit | Design lint (HLD, LLD, specs, ADRs) | Agreement (guided mode) |
+| propose → accredit | Design lint (HLD, LLD, specs, ADRs, system delta) | Agreement (guided mode) |
 | verdict | Lint + minimum lenses with complete reports + every Blocker re-reviewed or settled in the ledger (never declined) + accreditation record | **Yes, SSH-signed** (or typed at a terminal, or named in chat, if configured) |
 | accredit → scrum | Verdict approved or conditional, lock intact | No |
-| scrum → sprint | Backlog lint (complete epic → feature → story → task tree, coverage, files, dependencies, plan) and a current plan approval | **Yes, plan approval** (`approve-plan`; signed in signed mode; `Plan approval: full \| all \| off`) |
+| scrum → sprint | Backlog lint (complete epic → feature → story → task tree, coverage, files in known components, dependencies, plan) and a current plan approval | **Yes, plan approval** (`approve-plan`; signed in signed mode; `Plan approval: full \| all \| off`) |
 | sprint-start | Plan unchanged since approval; no code changed since the last checkpoint (design approval, sign-off, rewind) | Only to accept prior code (`--accept-prior`) |
-| sprint sign-off | Tasks, deviations, gates at HEAD, verifier verdict, lock, boundary, trace | **Yes, SSH-signed** (or typed at a terminal, or named in chat, if configured) |
-| sprint → retro | All planned sprints signed off; no test or code names a retired scenario | No |
-| archive | Dependencies archived, no base drift, no references to retired scenarios, merge verified and linted, written all-or-nothing | Agreement |
+| sprint sign-off | Tasks, deviations, gates at HEAD, verifier verdict, lock, boundary (task files and component ownership), trace | **Yes, SSH-signed** (or typed at a terminal, or named in chat, if configured) |
+| sprint → retro | All planned sprints signed off; no test or code names a retired scenario; component paths match the system map | No |
+| archive | Dependencies archived, no base drift (requirements and components), no references to retired scenarios, spec and system merges verified and linted, written all-or-nothing | Agreement |
+
+**System map (optional).** A repository is either a monorepo of libraries,
+tools and applications or a single repo; specmaker does not span several
+repositories. `specmaker/system.md` lists components of four kinds
+(library, application, tool, script) with their paths, owned capabilities,
+code dependencies (only on libraries) and, for tools and scripts, what they
+support. A change edits it through a system delta with the same ADDED,
+MODIFIED and REMOVED model as specs, so the map, the specs and the code move
+together. Front matter holds only map-wide settings in a strict YAML subset
+(the script stays standard-library only); components stay Markdown so their
+deltas merge like requirements. Without the file the project is one
+component and no rule applies.
 
 ## 5. Harness portability
 
@@ -151,4 +163,8 @@ flowchart LR
 Roadmap:
 
 - Optional per-harness reviewer agent definitions with read-only permissions.
-- Spec stores shared across repositories.
+- System map, phase 2: quality gates scoped to the components a sprint
+  touches and their dependents.
+- System map, phase 3: living interface contracts per component, with
+  consumer impact and an ADR for breaking changes.
+- System map, phase 4: an optional roadmap of milestones that group changes.

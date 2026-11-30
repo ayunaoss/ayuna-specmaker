@@ -37,7 +37,7 @@
 
 ## 7. Solution Overview
 
-<!-- The shape of the solution in plain words: main parts and what each is responsible for, and how data or control flows between them. No libraries, schemas or APIs yet. -->
+<!-- The shape of the solution in plain words: main parts and what each is responsible for, and how data or control flows between them. No libraries, schemas or APIs yet. If specmaker/system.md exists, name the components this adds, changes or relies on. -->
 
 ```mermaid
 flowchart LR

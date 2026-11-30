@@ -91,6 +91,7 @@ rewording. If they want it fixed before merging:
    - refuses if a requirement this change modifies was changed in the living
      specs since accreditation (base drift)
    - merges by requirement ID, then verifies the result independently
+   - merges the system delta (`system.md`), if any, by component name
    - copies the ADRs into `specmaker/adrs/` with project-wide numbers
    - moves the change to `specmaker/archive/YYYY-MM-DD-<id>/`
 3. Suggest committing the archive move and the living-spec changes together, so

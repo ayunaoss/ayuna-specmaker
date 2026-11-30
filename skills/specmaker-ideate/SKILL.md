@@ -37,8 +37,8 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 
 - Run `status`. If no change exists, follow the triage step in the `specmaker`
   skill first: a full-track change starts here; a lite change skips this phase.
-- Read `project.md`, `ledger.md` if present, and the living-spec inventory
-  (`spec`). In an existing codebase, look at the code areas the idea touches
+- Read `project.md`, `ledger.md` if present, the living-spec inventory
+  (`spec`) and, if `specmaker/system.md` exists, the system map (`system`). In an existing codebase, look at the code areas the idea touches
   before asking questions, so your questions are informed.
 
 ### 2. Converse (most of the phase)

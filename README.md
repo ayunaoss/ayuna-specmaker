@@ -62,6 +62,7 @@ It adapts the best of two projects, and fixes what their users complain about.
   - a design lock
   - quality gates that the script runs and records against a commit
   - file-boundary enforcement during sprints
+  - an optional system map of components that changes keep in step with the code
   - scenario→test traceability
   - an agile planning layer
   - ADRs that outlive the change
@@ -200,6 +201,7 @@ LICENSE                 MIT
 specmaker/
   project.md                  charter: stack, conventions, quality gates, review policy, approvers
   specs/<capability>/spec.md  living specs (source of truth; written only by archive)
+  system.md                   optional system map: libraries, applications, tools, scripts
   adrs/                       project-wide decision log
   changes/<change-id>/        one folder per change in flight
   archive/YYYY-MM-DD-<id>/    finished changes

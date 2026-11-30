@@ -34,10 +34,11 @@ S="python3 .agents/skills/specmaker/scripts/specmaker.py"   # default project in
 - [15. Export the backlog to Jira, GitHub or Linear](#15-export-the-backlog-to-jira-github-or-linear)
 - [16. Check specs against code (drift)](#16-check-specs-against-code-drift)
 - [17. Two changes touching the same requirement](#17-two-changes-touching-the-same-requirement)
-- [18. Run specmaker checks in CI](#18-run-specmaker-checks-in-ci)
-- [19. Autopilot mode](#19-autopilot-mode)
-- [20. Troubleshooting](#20-troubleshooting)
-- [21. Command reference](#21-command-reference)
+- [18. Grow into a system: the system map](#18-grow-into-a-system-the-system-map)
+- [19. Run specmaker checks in CI](#19-run-specmaker-checks-in-ci)
+- [20. Autopilot mode](#20-autopilot-mode)
+- [21. Troubleshooting](#21-troubleshooting)
+- [22. Command reference](#22-command-reference)
 
 ---
 
@@ -304,7 +305,7 @@ protect it: sudo install -d -m 755 /etc/specmaker && sudo install -m 644 ... /et
 
 A signer list your user can write is a list an agent running as you could add
 its own key to. `/etc/specmaker/allowed_signers`, owned by root, is the
-protected location. CI should verify against its own copy (§18).
+protected location. CI should verify against its own copy (§19).
 `SPECMAKER_ALLOWED_SIGNERS` overrides the search, and
 `SPECMAKER_SIGNING_KEY` (or `git config user.signingkey`) selects the private
 key used to sign.
@@ -471,7 +472,7 @@ locked 5 design file(s). Any later edit breaks the lock and requires `amend`.
 
 `001-accredit.json.sig` is your signature over that statement. Every later
 gate verifies it before trusting the verdict. So does `S status`, and so does
-CI (§18).
+CI (§19).
 
 Statements form a **chain**. Each one carries a sequence number, the hash of
 the previous statement, the change's unique ID and the repository's identity.
@@ -1172,7 +1173,94 @@ modifies changed underneath it. The agent then re-bases the delta on the
 current living text, runs `amend`, and gets it re-accredited. Nothing is lost
 silently.
 
-## 18. Run specmaker checks in CI
+## 18. Grow into a system: the system map
+
+A repository often starts as one library and grows into many libraries,
+tools and applications that together make one system. The optional
+**system map**, `specmaker/system.md`, names those parts (**components**), so
+every change shows which parts it touches and no code lands outside a known
+part. Without the file, the whole project is one component and nothing in this
+section applies. The full rules are in
+`skills/specmaker/references/system-map.md`.
+
+| Kind | What it is | Path |
+|---|---|---|
+| `library` | Reusable code that others import or link | folder |
+| `application` | A runnable or deployable product | folder |
+| `tool` | A folder of supporting code: setup, configuration, deployment, operation | folder |
+| `script` | One file that does one supporting job (`.sh`, `.py`, `.mjs`, `.mts`) | file |
+
+Libraries and applications own at least one capability. Only libraries can
+be under **Depends on** (code dependencies). Tools and scripts list the
+components they set up or deploy under **Supports**.
+
+**Start a map** in an existing repository: describe what exists, then check
+it and commit it.
+
+```markdown
+---
+schema: 1
+shared:
+  - README.md
+  - .github/
+---
+# System map
+
+## Components
+
+### Component: lib-a
+- Kind: library
+- Path: libs/lib-a
+- Capabilities: area-x/core
+- Depends on: none
+
+### Component: app-b
+- Kind: application
+- Path: apps/app-b
+- Capabilities: area-x/api
+- Depends on: lib-a
+
+### Component: script-d
+- Kind: script
+- Path: scripts/seed.sh
+- Supports: app-b
+```
+
+```bash
+S system --lint
+S system --owner libs/lib-a/client.go docs/guide.md
+```
+
+```text
+== system map: PASS (0 error(s), 0 warning(s))
+libs/lib-a/client.go: lib-a
+docs/guide.md: UNOWNED
+```
+
+**Add a part through a change.** In propose, the agent writes
+`changes/<id>/system.md` next to the delta specs:
+
+```markdown
+## ADDED Components
+
+### Component: tool-c
+- Kind: tool
+- Path: tools/tool-c
+- Supports: app-b
+```
+
+Accreditation locks it with the design. `check <id> system` shows the map as
+it will be; `impact <id>` adds a Components section (touched components,
+those that depend on them, and the tools and scripts supporting them). Every
+task file in the backlog and every file a sprint changes must lie in a
+component or a shared path, so a new folder needs its component first. Retro
+checks the paths exist, and `archive` merges the delta by component name and
+verifies it, all or nothing with the specs.
+
+A **single repo** works the same way: leave the map out, or list folders
+inside it as components when you want those boundaries checked.
+
+## 19. Run specmaker checks in CI
 
 The script needs only Python. Copy `skills/specmaker/scripts/specmaker.py` into
 the repository (or use the installed skill) and add a job:
@@ -1222,7 +1310,7 @@ Run the job on the main branch, or let work-in-progress designs live on their
 own branches until they pass. Start without `--strict` on `coverage` if you are
 adopting specmaker gradually.
 
-## 19. Autopilot mode
+## 20. Autopilot mode
 
 In `project.md`:
 
@@ -1244,11 +1332,14 @@ on within the phase. At any guided-mode phase gate, human gate, or
 irreversible step, it ends the run with its question written out. Continue
 with `opencode run -s <session-id> "<your answer>"`.
 
-## 20. Troubleshooting
+## 21. Troubleshooting
 
 | Message | Meaning and fix |
 |---|---|
 | `no workspace found` | Run `S init` in the project root, or pass `--root path/to/specmaker` |
+| `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to the change's `system.md`; if it belongs to no part (docs, CI), list it under `shared` in `specmaker/system.md` |
+| `(not part of this change: fix it in specmaker/system.md ...)` | A warning: the living map has a problem with a component this change does not touch, so the change is not blocked. Fix the map (a reviewed edit, or a change that MODIFIES or REMOVES that component); `doctor` and `system --lint` report it as an error until then |
+| `only libraries can be code dependencies` | **Depends on** names an application, tool or script. Move the shared code into a library, or use **Supports** for a tool or script |
 | `requirement header needs an ID` | Write `### Requirement: [AREA-01] Title`. IDs are required |
 | `still uses the template prefix AREA` | Replace `AREA` with the capability's prefix from `project.md` Spec Areas |
 | `ADDED [X-01] already exists in living spec` | Use MODIFIED for existing behaviour, or pick a new ID |
@@ -1290,7 +1381,7 @@ with `opencode run -s <session-id> "<your answer>"`.
 | Skills don't trigger | Check they are side by side in a scanned folder (§1); name them explicitly (`@specmaker`) |
 | Agent says it cannot find `scripts/specmaker.py` | Install to a standard location (§1), or set `SPECMAKER_HOME` to the installed `specmaker` skill folder before starting the agent |
 
-## 21. Command reference
+## 22. Command reference
 
 Every command accepts `--root <dir>`, written **before** the command name:
 `S --root path/to/specmaker status`. Without it the workspace is
@@ -1303,7 +1394,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose |
 | `list` | `S list --json` | Active changes, plus the latest archived |
 | `status` | `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step** |
-| `check` | `S check add-sso specs backlog` | `hld lld specs adrs design backlog sprint:N`, or nothing for automatic; exit 1 on errors |
+| `check` | `S check add-sso specs backlog` | `hld lld specs adrs system design backlog sprint:N`, or nothing for automatic; exit 1 on errors |
 | `set` | `S set add-sso depends_on other` | Keys: `skip_specs`, `docs_only`, `title`, `track`, `depends_on`, `human_gates` (`signed`/`terminal`/`chat`; loosening is a human gate, `--by` names the approver) |
 | `approvers add` | `S approvers add --principal alex@example.com --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file |
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
@@ -1314,7 +1405,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `cr add` | `S cr add add-sso --title "..." --by "Support" [--blocker]` | Record a request; it is parked |
 | `cr list` | `S cr list add-sso` | Requests and their status |
 | `cr decide` | `S cr decide add-sso CR-001 CR-002 --outcome reject --reason "..."` | Human decision: reject, defer, backlog or amend; the freeze applies |
-| `impact` | `S impact add-sso [--reqs AUTH-01]` | Changed requirements → scenarios, stories, files, tests, sprints |
+| `impact` | `S impact add-sso [--reqs AUTH-01]` | Changed requirements → scenarios, stories, files, tests, sprints; with a system map, also the touched and dependent components |
 | `rewind` | `S rewind add-sso --to sprint:2 --cr CR-001` | Human gate: discard code with a backup branch and stash; records a new commit |
 | `amend` | `S amend add-sso --cr CR-001 --to ideate\|propose --reason "..."` | Reopen the design for decided requests; re-accreditation needs new review reports; budget applies (`--over-budget` is a human gate) |
 | `amend --wording-only` | `S amend add-sso --wording-only --reason "typo"` | Human gate: meaning-neutral fix; no new reviews needed, no sprints reopened; refused if any requirement or scenario ID changes |
@@ -1326,5 +1417,6 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `export` | `S export add-sso --format csv` | Backlog for trackers |
 | `coverage` | `S coverage --capability billing --strict` | Living-scenario test coverage |
 | `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
-| `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint all living specs (duplicate IDs across capabilities included; exit 1 on errors) |
-| `archive` | `S archive add-sso --dry-run` | Merge, verify, lint, promote ADRs, move to `archive/`; all or nothing (a failure restores every file) |
+| `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (living, or after a change's delta), name the owner of paths (exit 1 if one is unowned), or lint it against the specs and the files (exit 1 on errors) |
+| `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint all living specs (duplicate IDs across capabilities included) and the system map, if any; exit 1 on errors |
+| `archive` | `S archive add-sso --dry-run` | Merge specs and the system delta, verify, lint, promote ADRs, move to `archive/`; all or nothing (a failure restores every file) |
