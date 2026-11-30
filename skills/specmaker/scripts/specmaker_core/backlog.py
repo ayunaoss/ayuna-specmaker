@@ -1,0 +1,325 @@
+"""Backlog parsing and checks, and the plan approval digest."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from typing import Dict, List, Optional, Tuple
+
+from .files import SCENARIO_ID_RE, skip_path, task_paths
+from .specs import delta_scenarios, H2_RE, removed_reqs
+from .system.contracts import breaking_users, undeclared_contracts
+from .system.delta import change_unowned, effective_system
+from .system.map import owner_of
+from .util import ID_RE, read, Report, Skipper, strip_comments
+from .workspace import Change, project_setting
+
+
+EPIC_RE = re.compile(r"^##\s+(E\d+)\s*[-:—–]\s*(.+?)\s*$")
+FEAT_RE = re.compile(r"^###\s+(F\d+)\s*[-:—–]\s*(.+?)\s*$")
+STORY_RE = re.compile(r"^####\s+(S\d+)\s*[-:—–]\s*(.+?)\s*$")
+TASK_RE = re.compile(r"^\s*[-*]\s+\[([ xX~])\]\s+(T(\d+)\.(\d+))\b\s*(.*)$")
+FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type)\*\*\s*:\s*(.*)$", re.I)
+FIB = {1, 2, 3, 5, 8, 13}
+PRIORITIES = {"must", "should", "could", "won't", "wont"}
+
+
+class Story:
+    def __init__(self, sid: str, title: str, line: int, epic: Optional[str], feature: Optional[str]) -> None:
+        self.id = sid
+        self.title = title
+        self.line = line
+        self.epic = epic
+        self.feature = feature
+        self.fields: Dict[str, str] = {}
+        self.tasks: List[Tuple[str, bool, str, int]] = []  # (id, done, text, line)
+
+    @property
+    def covers(self) -> List[str]:
+        return SCENARIO_ID_RE.findall(self.fields.get("covers", ""))
+
+    @property
+    def removes(self) -> List[str]:
+        return re.findall(r"\b(" + ID_RE + r")\b(?!\.\d)", self.fields.get("removes", ""))
+
+    @property
+    def depends(self) -> List[str]:
+        return re.findall(r"\bS\d+\b", self.fields.get("depends", ""))
+
+    @property
+    def done(self) -> bool:
+        return bool(self.tasks) and all(t[1] for t in self.tasks)
+
+
+class Backlog:
+    def __init__(self) -> None:
+        self.epics: Dict[str, str] = {}
+        self.features: Dict[str, Tuple[str, Optional[str]]] = {}
+        self.stories: Dict[str, Story] = {}
+        self.plan: Dict[int, List[str]] = {}
+        self.plan_goals: Dict[int, str] = {}
+
+
+def parse_backlog(text: str) -> Tuple[Backlog, Report]:
+    rep = Report()
+    b = Backlog()
+    epic = feat = None
+    story: Optional[Story] = None
+    in_plan = False
+    sk = Skipper()
+    task_ids = set()
+    for i, line in enumerate(text.splitlines(), 1):
+        if sk.skip(line):
+            continue
+        if re.match(r"^##\s+Sprint Plan\b", line, re.I):
+            in_plan, story = True, None
+            continue
+        if in_plan:
+            if H2_RE.match(line):
+                in_plan = False
+            else:
+                cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else []
+                if cells and re.fullmatch(r"\d+", cells[0]):
+                    n = int(cells[0])
+                    ids = []
+                    for c in cells[1:]:
+                        found = re.findall(r"\bS\d+\b", c)
+                        if found:
+                            ids = found
+                    if n in b.plan:
+                        rep.err(f"line {i}", f"sprint {n} listed twice in the Sprint Plan")
+                    b.plan[n] = ids
+                    b.plan_goals[n] = cells[1] if len(cells) > 1 else ""
+                continue
+        m = EPIC_RE.match(line)
+        if m:
+            epic, feat, story = m.group(1), None, None
+            if epic in b.epics:
+                rep.err(f"line {i}", f"duplicate epic {epic}")
+            b.epics[epic] = m.group(2)
+            continue
+        m = FEAT_RE.match(line)
+        if m:
+            feat, story = m.group(1), None
+            if feat in b.features:
+                rep.err(f"line {i}", f"duplicate feature {feat}")
+            b.features[feat] = (m.group(2), epic)
+            continue
+        m = STORY_RE.match(line)
+        if m:
+            sid = m.group(1)
+            if sid in b.stories:
+                rep.err(f"line {i}", f"duplicate story {sid}")
+            story = Story(sid, m.group(2), i, epic, feat)
+            b.stories[sid] = story
+            continue
+        if H2_RE.match(line) or re.match(r"^###\s", line):
+            story = None
+            continue
+        if story is None:
+            continue
+        m = FIELD_RE.match(line)
+        if m:
+            story.fields[m.group(1).lower()] = strip_comments(m.group(2)).strip()
+            continue
+        m = TASK_RE.match(line)
+        if m:
+            tid = m.group(2)
+            if tid in task_ids:
+                rep.err(f"line {i}", f"duplicate task {tid}")
+            task_ids.add(tid)
+            if f"S{m.group(3)}" != story.id:
+                rep.err(f"line {i}", f"task {tid} sits under story {story.id}; number it T{story.id[1:]}.n")
+            story.tasks.append((tid, m.group(1).lower() == "x", strip_comments(m.group(5)).strip(), i))
+    return b, rep
+
+
+def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
+    rep = Report()
+    f = change.p("backlog.md")
+    if not f.is_file():
+        rep.err("backlog.md", "missing")
+        return rep, None
+    b, prep = parse_backlog(read(f))
+    for e in prep.errors:
+        rep.err("backlog.md", e)
+    full = change.track == "full"
+    if not b.stories:
+        rep.err("backlog.md", "no stories found ('#### S1 - <story>')")
+    if full:
+        if not b.epics:
+            rep.err("backlog.md", "full track needs at least one epic ('## E1 - <epic>')")
+        for fid, (_, eid) in b.features.items():
+            if not eid:
+                rep.err("backlog.md", f"feature {fid} is not under an epic")
+    # the tree must be complete: no empty epic or feature (on any track)
+    for eid, title in b.epics.items():
+        has_feature = any(e == eid for _, e in b.features.values())
+        has_story = any(st.epic == eid for st in b.stories.values())
+        if full and not has_feature:
+            rep.err("backlog.md", f"epic {eid} ({title}) has no features")
+        elif not has_story:
+            rep.err("backlog.md", f"epic {eid} ({title}) has no stories")
+    for fid, (title, _) in b.features.items():
+        if not any(st.feature == fid for st in b.stories.values()):
+            rep.err("backlog.md", f"feature {fid} ({title}) has no stories")
+    scen = delta_scenarios(change)
+    removed = removed_reqs(change)
+    removing: Dict[str, List[str]] = {}
+    covered: Dict[str, List[str]] = {}
+    wont_only: Dict[str, List[str]] = {}
+    for s in b.stories.values():
+        where = f"backlog.md:{s.line} {s.id}"
+        if full and not s.feature:
+            rep.err(where, "story is not under a feature")
+        pts = s.fields.get("points", "")
+        if not pts:
+            rep.err(where, "missing **Points**")
+        elif not (pts.isdigit() and int(pts) in FIB):
+            rep.err(where, f"points '{pts}' must be one of 1,2,3,5,8,13")
+        elif int(pts) == 13:
+            rep.warn(where, "13 points: consider splitting the story")
+        pri = s.fields.get("priority", "").lower()
+        if pri and pri not in PRIORITIES:
+            rep.warn(where, f"priority '{pri}' is not MoSCoW (Must/Should/Could/Won't)")
+        wont = s.fields.get("priority", "").lower() in ("won't", "wont")
+        stype = s.fields.get("type", "story").lower()
+        if not s.covers and not s.removes and stype not in ("enabler", "spike", "chore"):
+            rep.err(where, "**Covers** lists no scenario IDs (mark **Type**: enabler|spike|chore if it covers none, "
+                    "or list **Removes** for a story that deletes a requirement)")
+        for rid in s.removes:
+            if rid not in removed:
+                rep.err(where, f"**Removes** [{rid}], which no delta spec lists under REMOVED")
+            elif not wont:
+                removing.setdefault(rid, []).append(s.id)
+        for sc in s.covers:
+            if sc not in scen:
+                rep.err(where, f"covers unknown scenario {sc}")
+            if not wont:
+                covered.setdefault(sc, []).append(s.id)
+            else:
+                wont_only.setdefault(sc, []).append(s.id)
+        for d in s.depends:
+            if d not in b.stories:
+                rep.err(where, f"depends on unknown story {d}")
+            if d == s.id:
+                rep.err(where, "depends on itself")
+        if not s.tasks:
+            rep.err(where, "no tasks ('- [ ] T<story>.<n> <imperative> - files: <paths>')")
+        for tid, _, text, line in s.tasks:
+            if not re.search(r"\bfiles?\s*:\s*[^\s-]", text, re.I):
+                rep.err(f"backlog.md:{line} {tid}", "task has no 'files:' boundary")
+    for sc, (rid, title) in sorted(scen.items()):
+        if sc in covered:
+            continue
+        if sc in wont_only:
+            rep.err("backlog.md", f"scenario {sc} of [{rid}] is covered only by Won't stories "
+                    f"({', '.join(wont_only[sc])}): plan a story for it, or remove the scenario from the delta spec "
+                    f"(a design change: `amend`)")
+        else:
+            rep.err("backlog.md", f"scenario {sc} ({title}) of [{rid}] is not covered by any story")
+    for rid, cap in sorted(removed.items()):
+        if rid not in removing:
+            rep.err("backlog.md", f"REMOVED [{rid}] ({cap}) has no story that deletes its code and tests: "
+                    f"add one with '**Removes**: {rid}'")
+    # dependency cycles
+    state: Dict[str, int] = {}
+
+    def visit(n: str, path: List[str]) -> None:
+        state[n] = 1
+        for d in b.stories[n].depends:
+            if d not in b.stories:
+                continue
+            if state.get(d) == 1:
+                rep.err("backlog.md", "dependency cycle: " + " -> ".join(path + [d]))
+            elif not state.get(d):
+                visit(d, path + [d])
+        state[n] = 2
+
+    for sid in b.stories:
+        if not state.get(sid):
+            visit(sid, [sid])
+    # sprint plan
+    if not b.plan:
+        rep.err("backlog.md", "no '## Sprint Plan' table with rows '| 1 | <goal> | S1, S2 |'")
+    else:
+        where_planned: Dict[str, int] = {}
+        for n, ids in sorted(b.plan.items()):
+            if not ids:
+                rep.err("backlog.md", f"sprint {n} has no stories")
+            for sid in ids:
+                if sid not in b.stories:
+                    rep.err("backlog.md", f"sprint {n} lists unknown story {sid}")
+                elif sid in where_planned:
+                    rep.err("backlog.md", f"{sid} planned in sprints {where_planned[sid]} and {n}")
+                else:
+                    where_planned[sid] = n
+        expected = list(range(1, len(b.plan) + 1))
+        if sorted(b.plan) != expected:
+            rep.err("backlog.md", f"sprints must be numbered 1..{len(b.plan)} without gaps")
+        for sid, s in b.stories.items():
+            won = s.fields.get("priority", "").lower() in ("won't", "wont")
+            if sid not in where_planned and not won:
+                rep.err("backlog.md", f"{sid} is not in any sprint (or mark **Priority**: Won't)")
+            for d in s.depends:
+                if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
+                    rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
+    merged = True
+    for sid, s in b.stories.items():
+        stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws)], False)
+        if stray is None:
+            rep.err("backlog.md", f"task files not checked against the system map: it does not merge with "
+                    f"this change (`check {change.id} system`)")
+            merged = False
+            break
+        for p in stray:
+            rep.err("backlog.md", f"{sid}: '{p}' is in no component and no shared path; add the component "
+                    f"to {change.id}'s system.md delta, or list the path under 'shared' in specmaker/system.md")
+    if merged:
+        for sid, s in b.stories.items():
+            for key in undeclared_contracts(change, [x for x in task_paths(s) if not skip_path(x, change.ws)]):
+                rep.err("backlog.md", f"{sid} changes contract '{key}', which lld.md does not declare: `amend` "
+                        f"the design with '- {key}: compatible' or 'breaking (ADR NNNN)' under Interfaces")
+    broken = breaking_users(change) if merged else {}
+    if broken:
+        m = effective_system(change)[0]
+        tasked = {owner_of(re.split(r"[*?\[]", x)[0].rstrip("/") or ".", m)
+                  for s in b.stories.values() for x in task_paths(s)} if m else set()
+        for key, users in sorted(broken.items()):
+            for u in users:
+                if u not in tasked:
+                    rep.err("backlog.md", f"'{u}' uses '{key}', which this change breaks, but no task changes "
+                            f"'{u}': add a story that updates it in this change")
+    return rep, b
+
+
+def plan_required(c: "Change") -> bool:
+    """project.md `Plan approval: full|all|off`. full (default): required on the full track only;
+    all: every change; off: never. An unreadable value falls back to the default."""
+    words = re.findall(r"[a-z]+", (project_setting(c.ws, "Plan approval") or "full").lower())
+    v = words[0] if words else "full"
+    if v in ("off", "no", "false", "never"):
+        return False
+    if v in ("all", "always", "required", "yes", "on"):
+        return True
+    return c.track == "full"  # "full", or anything unreadable: the safe default
+
+
+def plan_digest(c: "Change") -> Optional[str]:
+    """Digest of backlog.md with task ticks ignored: progress is not a plan change."""
+    f = c.p("backlog.md")
+    if not f.is_file():
+        return None
+    text = re.sub(r"(?m)^(\s*[-*]\s+)\[[xX~]\]", r"\1[ ]", read(f))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def plan_approval_problem(c: "Change") -> Optional[str]:
+    if not plan_required(c):
+        return None
+    approvals = c.state.get("plan_approvals", [])
+    if not approvals:
+        return "the backlog and sprint plan are not approved: a person runs `approve-plan <id>`"
+    if approvals[-1].get("backlog_digest") != plan_digest(c):
+        return "the backlog changed since the plan was approved: a person runs `approve-plan <id>` again"
+    return None

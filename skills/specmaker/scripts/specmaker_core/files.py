@@ -1,0 +1,137 @@
+"""Project files: changed files, task boundaries, scenario references in code and tests."""
+
+from __future__ import annotations
+
+import fnmatch
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from .util import ID_RE, now
+from .workspace import git, git_z, Workspace
+
+
+SCENARIO_ID_RE = re.compile(r"\b(" + ID_RE + r"\.\d{1,3})\b")
+
+
+TEST_PATH_RE = re.compile(
+    r"(^|/)(tests?|__tests__|specs?|e2e|it|integration)/"
+    r"|(^|/)test_[^/]+$"
+    r"|[._-](test|spec|tests|steps)\.[A-Za-z0-9]+$"
+    r"|Tests?\.[A-Za-z0-9]+$"
+    r"|\.feature$"
+)
+
+
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build",
+             "target", ".next", ".tox", ".mypy_cache", ".pytest_cache", "vendor", ".opencode",
+             ".claude", ".agents", "coverage"}
+
+
+def project_files(ws: Workspace) -> List[Path]:
+    root = ws.project
+    files: List[Path] = []
+    try:
+        out = subprocess.run(["git", "-c", "core.quotePath=false", "ls-files", "-co", "--exclude-standard", "-z"],
+                             cwd=root, capture_output=True, text=True, encoding="utf-8", errors="surrogateescape",
+                             check=True, timeout=60).stdout
+        files = [root / ln for ln in out.split("\0") if ln]
+    except (OSError, subprocess.SubprocessError):
+        for d, dirs, names in os.walk(root):
+            dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith(".")]
+            files += [Path(d) / n for n in names]
+    ws_root = ws.root.resolve()
+    keep = []
+    for f in files:
+        try:
+            rf = f.resolve()
+        except OSError:
+            continue
+        if ws_root == rf or ws_root in rf.parents:
+            continue
+        if any(part in SKIP_DIRS for part in f.relative_to(root).parts[:-1]):
+            continue
+        keep.append(f)
+    return keep
+
+
+def ws_rel(ws: Workspace) -> str:
+    return ws.root.relative_to(ws.project).as_posix()
+
+
+def skip_path(path: str, ws: Workspace) -> bool:
+    w = ws_rel(ws)
+    return path == w or path.startswith(w + "/") or any(part in SKIP_DIRS for part in path.split("/")[:-1])
+
+
+def changed_files(ws: Workspace, base: str) -> Optional[List[str]]:
+    """Files changed since base (committed, staged, unstaged and untracked), relative to the project directory."""
+    diff = git_z(ws, "diff", "--name-only", "-z", "--relative", base)
+    if diff is None:
+        return None
+    untracked = git_z(ws, "ls-files", "--others", "--exclude-standard", "-z") or []
+    return sorted(f for f in set(diff) | set(untracked) if not skip_path(f, ws))
+
+
+def task_paths(story: "Story") -> List[str]:
+    out = []
+    for _, _, text, _ in story.tasks:
+        m = re.search(r"\bfiles?\s*:\s*(.+?)(?:\s+[\u2014-]\s+owner\s*:.*)?$", text, re.I)
+        if m:
+            out += [x.strip(" `'\"") for x in re.split(r"[,\s]+", m.group(1)) if x.strip(" `'\"")]
+    return out
+
+
+def path_allowed(path: str, allowed: List[str]) -> bool:
+    for a in allowed:
+        a = a.rstrip("/")
+        if path == a or path.startswith(a + "/") or fnmatch.fnmatch(path, a):
+            return True
+    return False
+
+
+def scan_refs(ws: Workspace, ids: List[str]) -> Dict[str, Dict[str, List[str]]]:
+    """id -> {'tests': [paths], 'code': [paths]}"""
+    wanted = set(ids)
+    out: Dict[str, Dict[str, List[str]]] = {i: {"tests": [], "code": []} for i in ids}
+    if not wanted:
+        return out
+    for f in project_files(ws):
+        try:
+            if not f.is_file() or f.stat().st_size > 2_000_000:
+                continue
+            data = f.read_bytes()
+        except OSError:
+            continue
+        if b"\0" in data[:2048]:
+            continue
+        text = data.decode("utf-8", "ignore")
+        found = wanted.intersection(SCENARIO_ID_RE.findall(text))
+        if not found:
+            continue
+        rel = f.relative_to(ws.project).as_posix()
+        if TEST_PATH_RE.search(rel):
+            kind = "tests"
+        elif rel.lower().endswith((".md", ".rst", ".txt", ".adoc")):
+            continue  # documentation mentioning an ID is neither code nor a test
+        else:
+            kind = "code"
+        for i in found:
+            out[i][kind].append(rel)
+    return out
+
+
+def set_checkpoint(c: "Change", event: str) -> None:
+    """Record the commit at which code is known to be approved (design approval, sign-off, rewind)."""
+    sha = git(c.ws, "rev-parse", "HEAD")
+    if sha:
+        c.state["checkpoint"] = {"sha": sha, "event": event, "at": now()}
+
+
+def code_since_checkpoint(c: "Change") -> List[str]:
+    cp = (c.state.get("checkpoint") or {}).get("sha")
+    if not cp:
+        return []
+    return changed_files(c.ws, cp) or []

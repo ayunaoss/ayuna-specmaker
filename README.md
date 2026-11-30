@@ -166,7 +166,7 @@ To pick up later, in any new session:
 |---|---|
 | [docs/walkthrough.md](docs/walkthrough.md) | A real change, "idle session timeout", told as a story from idea to archive |
 | [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests; run the final archive step yourself |
-| [docs/how-to.md](docs/how-to.md) | 21 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |
+| [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |
 | [docs/design.md](docs/design.md) | Architecture, provenance, and the user feedback behind each decision |
 
 ## Repository layout
@@ -174,7 +174,8 @@ To pick up later, in any new session:
 ```text
 skills/
   specmaker/            core: triage, routing, conventions, spec format, goldfish protocol
-    scripts/specmaker.py  deterministic helper (gates, lint, lock, trace, merge, gates runner)
+    scripts/specmaker.py  entry file of the deterministic helper (python3 specmaker.py -h)
+    scripts/specmaker_core/  its modules: lint, lock, gates, trace, merge, signed approvals
     references/  assets/templates/project.md
   specmaker-ideate/     SKILL.md, references/lenses.md, assets/templates/hld.md
   specmaker-propose/    SKILL.md, references/adr-guide.md, assets/templates/{lld,spec,adr}.md

@@ -1375,8 +1375,9 @@ the rules are in `skills/specmaker/references/roadmap.md`.
 
 ## 20. Run specmaker checks in CI
 
-The script needs only Python. Copy `skills/specmaker/scripts/specmaker.py` into
-the repository (or use the installed skill) and add a job:
+The script needs only Python. Copy the `skills/specmaker/scripts/` folder (the
+`specmaker.py` entry file and its `specmaker_core/` package) into the
+repository, or use the installed skill, and add a job:
 
 ```yaml
 # .github/workflows/specmaker.yml
@@ -1449,6 +1450,7 @@ with `opencode run -s <session-id> "<your answer>"`.
 
 | Message | Meaning and fix |
 |---|---|
+| `cannot load specmaker_core next to specmaker.py` | Only the entry file was copied. Install or copy the whole `specmaker` skill folder (`scripts/` holds the entry file and its `specmaker_core/` package) |
 | `no workspace found` | Run `S init` in the project root, or pass `--root path/to/specmaker` |
 | `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to the change's `system.md`; if it belongs to no part (docs, CI), list it under `shared` in `specmaker/system.md` |
 | `(not part of this change: fix it in specmaker/system.md ...)` | A warning: the living map has a problem with a component this change does not touch, so the change is not blocked. Fix the map (a reviewed edit, or a change that MODIFIES or REMOVES that component); `doctor` and `system --lint` report it as an error until then |

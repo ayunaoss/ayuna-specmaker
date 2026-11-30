@@ -17,6 +17,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "skills" / "specmaker" / "scripts" / "specmaker.py"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(SCRIPT.parent))
+from specmaker_core import backlog, gates, merge, phases, specs, workspace  # noqa: E402  (unit tests call internals)
+from specmaker_core.system import check as system_check  # noqa: E402
+from specmaker_core.system import delta as system_delta  # noqa: E402
+from specmaker_core.system import map as system_map  # noqa: E402
 TPL = REPO / "skills"
 REPORT_PASS = "# Review\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n"
 
@@ -1319,6 +1325,56 @@ class Brevity(unittest.TestCase):
                                    "raise the budget with a reason (see this class's docstring). Never cut guidance to pass.")
 
 
+class CodeLayout(unittest.TestCase):
+    """The script is a thin entry file over the specmaker_core package. Like the word budgets, the
+    size limits are a REVIEW TRIGGER: split a module along a real seam, or raise its limit here
+    with a reason. The layer order keeps imports one-way, so there are no import cycles."""
+
+    CORE = SCRIPT.parent / "specmaker_core"
+    MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
+    ENTRY_LINES = 40
+    # lower layers never import higher ones
+    LAYERS = ["util", "workspace", "files", "specs", "documents", "system.map", "system.delta",
+              "system.contracts", "system.check", "backlog", "trace", "roadmap", "merge", "gates", "approvals", "phases",
+              "requests", "doctor", "commands.setup", "commands.lifecycle", "commands.sprint",
+              "commands.changes", "commands.records", "cli"]
+
+    def modules(self) -> dict:
+        return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f
+                for f in sorted(self.CORE.rglob("*.py")) if f.name != "__init__.py"}
+
+    def test_sizes(self) -> None:
+        self.assertLessEqual(len(SCRIPT.read_text().splitlines()), self.ENTRY_LINES, "keep specmaker.py an entry file")
+        over = [f"{name}: {len(f.read_text().splitlines())} lines" for name, f in self.modules().items()
+                if len(f.read_text().splitlines()) > self.MODULE_LINES]
+        self.assertEqual(over, [], "review: split the module along a real seam, or raise the limit with a reason")
+
+    def test_imports_follow_the_layers(self) -> None:
+        import ast
+        mods = self.modules()
+        self.assertEqual(sorted(mods), sorted(self.LAYERS), "add the new module to LAYERS")
+        rank = {m: i for i, m in enumerate(self.LAYERS)}
+        upward = []
+        for name, f in mods.items():
+            pkg = name.split(".")[:-1]
+            for node in ast.walk(ast.parse(f.read_text())):
+                targets = []
+                if isinstance(node, ast.Import):          # import specmaker_core.x
+                    targets = [a.name for a in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    if node.level:                        # from .x import y / from . import x
+                        base = ["specmaker_core"] + pkg[:len(pkg) - (node.level - 1)]
+                    else:                                 # from specmaker_core.x import y
+                        base = []
+                    mod = base + (node.module.split(".") if node.module else [])
+                    targets = [".".join(mod)] + [".".join(mod + [a.name]) for a in node.names]
+                for t in targets:
+                    t = t[len("specmaker_core."):] if t.startswith("specmaker_core.") else None
+                    if t in rank and rank[t] >= rank[name]:
+                        upward.append(f"{name} imports {t}")
+        self.assertEqual(upward, [])
+
+
 class Tidiness(unittest.TestCase):
     """Markdown stays tidy and every skill can locate the shared script."""
 
@@ -1586,12 +1642,12 @@ class PlanBeforeImplementation(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("specmaker_mod", SCRIPT)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        ws = mod.Workspace(p.tmp / "specmaker")
+        ws = workspace.Workspace(p.tmp / "specmaker")
         for value, full_needs, lite_needs in [("full", True, False), ("all", True, True), ("off", False, False),
                                               ("nonsense", True, False)]:
             pm.write_text(re.sub(r"(?m)^- Plan approval: .*$", f"- Plan approval: {value}", pm.read_text()))
-            self.assertEqual(mod.plan_required(ws.change("session-expiry")), full_needs, value)
-            self.assertEqual(mod.plan_required(ws.change("small")), lite_needs, value)
+            self.assertEqual(backlog.plan_required(ws.change("session-expiry")), full_needs, value)
+            self.assertEqual(backlog.plan_required(ws.change("small")), lite_needs, value)
         pm.write_text(re.sub(r"(?m)^- Plan approval: .*$", "- Plan approval: off", pm.read_text()))
         p.run("phase", "session-expiry", "sprint")                      # off: no approval needed
 
@@ -1628,14 +1684,6 @@ class SignedPlanApproval(SignedGates):
         st["plan_approvals"][-1]["backlog_digest"] = "0" * 64
         cj.write_text(json.dumps(st))
         self.assertIn("plan approval #1: the record differs", self.s("verify", ok=False).stdout)
-
-
-def load_module():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("specmaker_mod", SCRIPT)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 class LogicReview(unittest.TestCase):
@@ -1705,8 +1753,7 @@ class LogicReview(unittest.TestCase):
                 "# identity/token\n\n## Purpose\n\nx\n\n## Requirements\n\n" + self.living().split("## Requirements\n\n")[1])
         out = p.run("spec", "--lint", ok=False).stdout
         self.assertIn("defined more than once", out)
-        mod = load_module()
-        rep = mod.lint_living({"a/spec.md": "# a\n\n## Requirements\n\n### Requirement: [A-01] x\nNo normative word.\n"})
+        rep = specs.lint_living({"a/spec.md": "# a\n\n## Requirements\n\n### Requirement: [A-01] x\nNo normative word.\n"})
         self.assertFalse(rep.ok)
 
     def test_removals_need_a_story_and_no_leftover_tests(self) -> None:
@@ -1757,12 +1804,11 @@ class LogicReview(unittest.TestCase):
         spec = p.write("specmaker/specs/identity/session/spec.md", self.living())
         self.to_retro_docs_only("add-idle", self.ADD)
         original = spec.read_text()
-        mod = load_module()
-        c = mod.Workspace(p.tmp / "specmaker").change("add-idle")
+        c = workspace.Workspace(p.tmp / "specmaker").change("add-idle")
         p.write("specmaker/blocker", "a file where a folder is needed\n")
         plan = {spec: "rewritten\n", p.tmp / "specmaker/blocker/adr.md": "x\n"}
         with self.assertRaises(SystemExit):
-            mod.apply_archive(c, plan, p.tmp / "specmaker/archive/add-idle", 1)
+            merge.apply_archive(c, plan, p.tmp / "specmaker/archive/add-idle", 1)
         self.assertEqual(spec.read_text(), original)
         self.assertEqual(p.state("add-idle")["phase"], "retro")
         self.assertFalse((p.tmp / "specmaker/archive/add-idle").exists())
@@ -1845,11 +1891,10 @@ class LogicReview(unittest.TestCase):
         p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi")
 
     def test_verifier_verdict_is_the_last_line(self) -> None:
-        mod = load_module()
-        self.assertEqual(mod.verification_verdict("- Verdict: <PASS | PASS-WITH-NOTES | FAIL>\n...\nVerdict: FAIL\n"),
+        self.assertEqual(phases.verification_verdict("- Verdict: <PASS | PASS-WITH-NOTES | FAIL>\n...\nVerdict: FAIL\n"),
                          "FAIL")
-        self.assertEqual(mod.verification_verdict("- Verdict: PASS\n\nVerdict: PASS-WITH-NOTES\n"), "PASS-WITH-NOTES")
-        self.assertIsNone(mod.verification_verdict("no verdict\n"))
+        self.assertEqual(phases.verification_verdict("- Verdict: PASS\n\nVerdict: PASS-WITH-NOTES\n"), "PASS-WITH-NOTES")
+        self.assertIsNone(phases.verification_verdict("no verdict\n"))
 
     def test_docs_only_cannot_retire_named_ids(self) -> None:
         p = self.p
@@ -1869,10 +1914,9 @@ class LogicReview(unittest.TestCase):
         p.write("tests/test_signout.py", "# covers: AUTH-03.1\n")
         p.run("new", "trim", "--track", "lite")
         p.write("specmaker/changes/trim/specs/identity/session/spec.md", self.REMOVE)
-        mod = load_module()
-        c = mod.Workspace(p.tmp / "specmaker").change("trim")
-        self.assertFalse(mod.check_removals(c, only_reqs={"AUTH-03"}).ok)  # the sprint that removes it
-        self.assertTrue(mod.check_removals(c, only_reqs={"AUTH-02"}).ok)   # another sprint is not blamed
+        c = workspace.Workspace(p.tmp / "specmaker").change("trim")
+        self.assertFalse(specs.check_removals(c, only_reqs={"AUTH-03"}).ok)  # the sprint that removes it
+        self.assertTrue(specs.check_removals(c, only_reqs={"AUTH-02"}).ok)   # another sprint is not blamed
 
 
 class HarnessPackaging(unittest.TestCase):
@@ -2097,7 +2141,6 @@ class SystemMap(unittest.TestCase):
         self.p = Project()
         self.p.run("init")
         chat_gates(self.p)
-        self.m = load_module()
 
     def tearDown(self) -> None:
         self.p.cleanup()
@@ -2118,7 +2161,7 @@ class SystemMap(unittest.TestCase):
     # ---- format and kinds
 
     def test_front_matter_subset(self) -> None:
-        parse = self.m.parse_front_matter
+        parse = system_map.parse_front_matter
         s, rep, n = parse("---\nschema: 1\nshared:\n  - a/\n  - 'b c'\n---\n# x\n")
         self.assertEqual((s, rep.ok, n), ({"schema": "1", "shared": ["a/", "b c"]}, True, 6))
         for bad, msg in (("shared: [a, b]", "is a list"), ("owner: me", "unknown front matter key"),
@@ -2133,7 +2176,7 @@ class SystemMap(unittest.TestCase):
         self.assertIn("one component", p.run("system").stdout)
         self.assertIn("no system map", p.run("doctor").stdout)
         p.run("new", "x", "--track", "lite")
-        self.assertEqual(self.m.check_system(self.m.Workspace(p.tmp / "specmaker").change("x")).errors, [])
+        self.assertEqual(system_check.check_system(workspace.Workspace(p.tmp / "specmaker").change("x")).errors, [])
 
     def test_kind_rules(self) -> None:
         self.living_repo()
@@ -2224,14 +2267,13 @@ class SystemMap(unittest.TestCase):
 
     def test_delta_locked_and_base_drift(self) -> None:
         self.living_repo()
-        m = self.m
         p = self.p
         p.run("new", "x", "--track", "lite")
         p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n"
                 "- Path: tools/tool-c\n- Supports: app-b, lib-a\n")
-        c = m.Workspace(p.tmp / "specmaker").change("x")
+        c = workspace.Workspace(p.tmp / "specmaker").change("x")
         self.assertIn(c.p("system.md"), c.design_files())
-        self.assertIn("component:tool-c", m.base_hashes(c))
+        self.assertIn("component:tool-c", merge.base_hashes(c))
 
     # ---- ownership and the lifecycle
 
@@ -2301,7 +2343,6 @@ class SystemMap(unittest.TestCase):
     def test_archive_merge_keeps_untouched_text(self) -> None:
         self.living_repo()
         p = self.p
-        m = self.m
         p.run("new", "x", "--track", "lite")
         p.write("specmaker/changes/x/system.md",
                 "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n- Path: tools/tool-c\n"
@@ -2310,9 +2351,9 @@ class SystemMap(unittest.TestCase):
         p.write("specmaker/changes/x/system.md",
                 "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n- Path: tools/tool-c\n"
                 "- Supports: app-b, lib-a\n")
-        c = m.Workspace(p.tmp / "specmaker").change("x")
+        c = workspace.Workspace(p.tmp / "specmaker").change("x")
         plan = {}
-        log = m.system_plan(c, plan)
+        log = system_delta.system_plan(c, plan)
         text = plan[p.tmp / "specmaker/system.md"]
         self.assertIn("modify  component tool-c", log)
         self.assertIn("Intro text that archive keeps.", text)
@@ -2322,40 +2363,40 @@ class SystemMap(unittest.TestCase):
 
     def test_removed_component_files_may_be_deleted(self) -> None:
         self.living_repo()
-        p, m = self.p, self.m
+        p = self.p
         p.run("new", "x", "--track", "lite")
         p.write("specmaker/changes/x/system.md", "## REMOVED Components\n\n### Component: tool-c\n- Reason: unused\n")
-        c = m.Workspace(p.tmp / "specmaker").change("x")
-        self.assertEqual(m.change_unowned(c, ["tools/tool-c/README"], must_be_gone=False), [])   # backlog task
-        self.assertEqual(m.change_unowned(c, ["tools/tool-c/README"], must_be_gone=True),         # still on disk
+        c = workspace.Workspace(p.tmp / "specmaker").change("x")
+        self.assertEqual(system_delta.change_unowned(c, ["tools/tool-c/README"], must_be_gone=False), [])   # backlog task
+        self.assertEqual(system_delta.change_unowned(c, ["tools/tool-c/README"], must_be_gone=True),         # still on disk
                          ["tools/tool-c/README"])
-        self.assertIn("still exists at tools/tool-c", "\n".join(m.check_system(c, disk=True).errors))
+        self.assertIn("still exists at tools/tool-c", "\n".join(system_check.check_system(c, disk=True).errors))
         shutil.rmtree(p.tmp / "tools")
-        self.assertEqual(m.change_unowned(c, ["tools/tool-c/README"], must_be_gone=True), [])
-        self.assertEqual(m.check_system(c, disk=True).errors, [])
+        self.assertEqual(system_delta.change_unowned(c, ["tools/tool-c/README"], must_be_gone=True), [])
+        self.assertEqual(system_check.check_system(c, disk=True).errors, [])
 
     # ---- review fixes
 
     def test_change_answers_only_for_its_components(self) -> None:
         self.living_repo()
-        p, m = self.p, self.m
+        p = self.p
         shutil.rmtree(p.tmp / "tools")                                   # living-map drift nobody planned
         self.assertIn("tools/tool-c does not exist", p.run("system", "--lint", ok=False).stdout)
         p.run("new", "x", "--track", "lite")
-        c = m.Workspace(p.tmp / "specmaker").change("x")
-        rep = m.check_system(c, disk=True)                               # no delta: a warning only
+        c = workspace.Workspace(p.tmp / "specmaker").change("x")
+        rep = system_check.check_system(c, disk=True)                               # no delta: a warning only
         self.assertEqual(rep.errors, [])
         self.assertTrue(any("does not exist" in w and "not part of this change" in w for w in rep.warnings))
         # a delta that touches tool-c answers for it
         p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: tool-c\n- Kind: tool\n"
                 "- Path: tools/tool-c\n- Supports: app-b\n")
-        self.assertIn("tools/tool-c does not exist", "\n".join(m.check_system(c, disk=True).errors))
+        self.assertIn("tools/tool-c does not exist", "\n".join(system_check.check_system(c, disk=True).errors))
         # removing a library others depend on is the change's problem, though app-b is untouched
         p.write("specmaker/changes/x/system.md", "## REMOVED Components\n\n### Component: lib-a\n- Reason: x\n")
-        self.assertIn("depends on unknown component 'lib-a'", "\n".join(m.check_system(c).errors))
+        self.assertIn("depends on unknown component 'lib-a'", "\n".join(system_check.check_system(c).errors))
 
     def test_shared_patterns_match_one_level(self) -> None:
-        so = self.m.shared_owns
+        so = system_map.shared_owns
         self.assertTrue(so("README.md", ["*.md"]))
         self.assertFalse(so("docs/new/guide.md", ["*.md"]))
         self.assertTrue(so("docs/guide.md", ["docs/*.md"]))
@@ -2364,19 +2405,19 @@ class SystemMap(unittest.TestCase):
 
     def test_broken_delta_skips_ownership(self) -> None:
         self.living_repo()
-        p, m = self.p, self.m
+        p = self.p
         p.run("new", "x", "--track", "lite")
         p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: tool-x\n- Kind: tool\n"
                 "- Path: tools/tool-x\n")
-        c = m.Workspace(p.tmp / "specmaker").change("x")
-        self.assertIsNone(m.change_unowned(c, ["tools/tool-x/run.sh"], must_be_gone=False))
+        c = workspace.Workspace(p.tmp / "specmaker").change("x")
+        self.assertIsNone(system_delta.change_unowned(c, ["tools/tool-x/run.sh"], must_be_gone=False))
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("files: src/session.py", "files: tools/tool-x/run.sh"))
         out = p.run("check", "x", "backlog", ok=False).stdout
         self.assertIn("not checked against the system map", out)
         self.assertNotIn("'tools/tool-x/run.sh' is in no component", out)
 
     def test_root_component_and_shared(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         p.write("specmaker/specs/area-x/core/spec.md", living_spec("area-x/core", "AXC"))
         p.write("README.md", "# r\n")
         p.write("specmaker/system.md", "---\nschema: 1\nshared:\n  - README.md\n---\n# System map\n\n## Components\n\n"
@@ -2391,8 +2432,8 @@ class SystemMap(unittest.TestCase):
         self.living_repo()
         text = LIVING_MAP.replace("- Supports: app-b", "- Supports: app-b\n- Gates:\n  - test: `true`\n  - lint: `true`")
         self.lint(text, ok=True)
-        gates = json.loads(self.p.run("system", "--json").stdout)["components"]["tool-c"]["gates"]
-        self.assertEqual(gates, [{"name": "test", "command": "true"}, {"name": "lint", "command": "true"}])
+        listed = json.loads(self.p.run("system", "--json").stdout)["components"]["tool-c"]["gates"]
+        self.assertEqual(listed, [{"name": "test", "command": "true"}, {"name": "lint", "command": "true"}])
         self.assertIn("more than one gate named 'test'", self.lint(text.replace("- lint:", "- test:"), ok=False))
 
     # ---- phase 2: gates per component
@@ -2412,60 +2453,60 @@ class SystemMap(unittest.TestCase):
         st = p.state("x")
         st.setdefault("sprints", {})["1"] = {"base_sha": p.sh("git rev-parse HEAD").strip()}
         (p.change("x") / "change.json").write_text(json.dumps(st))
-        return self.m.Workspace(p.tmp / "specmaker").change("x")
+        return workspace.Workspace(p.tmp / "specmaker").change("x")
 
     def test_gates_follow_the_components_touched(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.scoped("lib-a app-b tool-c")
         p.write("apps/app-b/main.go", "x\n")
-        plan, notes, _ = m.gate_plan(c, 1)
+        plan, notes, _ = gates.gate_plan(c, 1)
         self.assertEqual([(g["component"], g["cwd"]) for g in plan], [("app-b", "apps/app-b"), ("tool-c", "tools/tool-c")])
         self.assertIn("components in scope: app-b, tool-c", notes)
         p.write("libs/lib-a/a.go", "x\n")                                   # a library pulls in what depends on it
-        self.assertEqual([g["component"] for g in m.gate_plan(c, 1)[0]], ["app-b", "lib-a", "tool-c"])
+        self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0]], ["app-b", "lib-a", "tool-c"])
         out = p.run("gates", "x", "1").stdout                                # each gate runs in its folder
         self.assertIn("--> lib-a/test: test -f README (in libs/lib-a)", out)
         self.assertNotIn("project-gate", out)
-        self.assertEqual(m.check_gates_evidence(c, 1).errors, [])
+        self.assertEqual(gates.check_gates_evidence(c, 1).errors, [])
         p.write("README.md", "# changed\n")                                 # a shared path brings the project gates
-        plan, notes, _ = m.gate_plan(c, 1)
+        plan, notes, _ = gates.gate_plan(c, 1)
         self.assertEqual(plan[0]["component"], None)
         self.assertTrue(any("README.md is shared" in n for n in notes))
-        self.assertIn("gate 'test' was not run", "\n".join(m.check_gates_evidence(c, 1).errors))
+        self.assertIn("gate 'test' was not run", "\n".join(gates.check_gates_evidence(c, 1).errors))
 
     def test_component_without_gates_falls_back(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.scoped("app-b")
         p.write("tools/tool-c/run.sh", "x\n")
-        plan, notes, uncovered = m.gate_plan(c, 1)
+        plan, notes, uncovered = gates.gate_plan(c, 1)
         self.assertEqual(([g["component"] for g in plan], uncovered), ([None], []))
         self.assertTrue(any("no gates of their own: tool-c" in n for n in notes))
         # a gate whose command changed after the run needs a new run
         p.run("gates", "x", "1")
         pm = p.tmp / "specmaker/project.md"
         pm.write_text(pm.read_text().replace("echo project-gate", "echo other"))
-        self.assertIn("ran `echo project-gate` but is now `echo other`", "\n".join(m.check_gates_evidence(c, 1).errors))
+        self.assertIn("ran `echo project-gate` but is now `echo other`", "\n".join(gates.check_gates_evidence(c, 1).errors))
         # with no project.md gates, nothing covers tool-c: say so
         pm.write_text(pm.read_text().replace("- test: `echo other`\n", ""))
-        plan, notes, uncovered = m.gate_plan(c, 1)
+        plan, notes, uncovered = gates.gate_plan(c, 1)
         self.assertEqual((plan, uncovered), ([], ["tool-c"]))
-        self.assertTrue(any("no gate covers tool-c" in w for w in m.check_gates_evidence(c, 1).warnings))
+        self.assertTrue(any("no gate covers tool-c" in w for w in gates.check_gates_evidence(c, 1).warnings))
 
     def test_unknown_scope_runs_every_gate(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.scoped("lib-a app-b")
         pm = p.tmp / "specmaker/project.md"
         pm.write_text(pm.read_text().replace("- test: `echo project-gate`\n", ""))
         c.state["sprints"] = {}                                              # no git base
-        plan, notes, _ = m.gate_plan(c, 1)
+        plan, notes, _ = gates.gate_plan(c, 1)
         self.assertEqual([g["component"] for g in plan], ["app-b", "lib-a"])
         self.assertIn("no git base", notes[0])
-        self.assertIn("no gate covers tool-c", "\n".join(m.check_gates_evidence(c, 1).warnings))
-        self.assertIn("no gate run recorded", "\n".join(m.check_gates_evidence(c, 1).errors))
-        c = self.m.Workspace(p.tmp / "specmaker").change("x")               # a delta that does not merge
+        self.assertIn("no gate covers tool-c", "\n".join(gates.check_gates_evidence(c, 1).warnings))
+        self.assertIn("no gate run recorded", "\n".join(gates.check_gates_evidence(c, 1).errors))
+        c = workspace.Workspace(p.tmp / "specmaker").change("x")               # a delta that does not merge
         p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: nope\n- Kind: tool\n"
                 "- Path: tools/nope\n")
-        plan, notes, _ = m.gate_plan(c, 1)
+        plan, notes, _ = gates.gate_plan(c, 1)
         self.assertEqual([g["component"] for g in plan], ["app-b", "lib-a"])
         self.assertIn("does not merge", notes[0])
 
@@ -2488,7 +2529,7 @@ class SystemMap(unittest.TestCase):
         st = p.state("x")
         st["sprints"]["1"]["base_sha"] = p.sh("git rev-parse HEAD").strip()
         (p.change("x") / "change.json").write_text(json.dumps(st))
-        return self.m.Workspace(p.tmp / "specmaker").change("x")
+        return workspace.Workspace(p.tmp / "specmaker").change("x")
 
     def test_contract_map_rules(self) -> None:
         self.contract_repo()
@@ -2517,75 +2558,75 @@ class SystemMap(unittest.TestCase):
         self.assertIn("application 'app-b' must own at least one capability", self.lint(app, ok=False))
 
     def test_contract_declarations(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.contract_repo("- lib-a/api: compatible\n- app-b/http: breaking\n- app-b/nope: compatible\n")
-        errs = "\n".join(m.check_system(c).errors)
+        errs = "\n".join(system_check.check_system(c).errors)
         self.assertIn("breaking contract 'app-b/http' needs its ADR", errs)
         self.assertIn("declares contract 'app-b/nope', which is in no component's Contracts", errs)
         self.assertNotIn("auth/login", errs)
         lld = p.change("x") / "lld.md"
         lld.write_text(lld.read_text().replace("- app-b/http: breaking\n- app-b/nope: compatible\n",
                                                "- app-b/http: breaking (ADR 0002)\n"))
-        self.assertIn("names ADR 0002, which is not in this change's adrs/", "\n".join(m.check_system(c).errors))
+        self.assertIn("names ADR 0002, which is not in this change's adrs/", "\n".join(system_check.check_system(c).errors))
         p.write("specmaker/changes/x/adrs/0002-new-http.md", ADR)
-        self.assertEqual([e for e in m.check_system(c).errors if "contract" in e], [])
+        self.assertEqual([e for e in system_check.check_system(c).errors if "contract" in e], [])
         # a delta that moves a contract must declare it
         p.write("specmaker/changes/x/system.md", "## MODIFIED Components\n\n### Component: lib-a\n- Kind: library\n"
                 "- Path: libs/lib-a\n- Capabilities: area-x/core\n- Contracts:\n  - api: `libs/lib-a/api/v2`\n")
         lld.write_text(lld.read_text().replace("- lib-a/api: compatible\n", ""))
-        self.assertIn("the system delta moves or removes contract 'lib-a/api'", "\n".join(m.check_system(c).errors))
+        self.assertIn("the system delta moves or removes contract 'lib-a/api'", "\n".join(system_check.check_system(c).errors))
 
     def test_breaking_contract_users_need_tasks(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.contract_repo("- app-b/http: breaking (ADR 0001)\n")
         p.write("specmaker/changes/x/adrs/0001-http-v2.md", ADR)
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml")
                 .replace("src/session.py", "apps/app-b/main.go"))
-        errs = "\n".join(m.check_backlog(c)[0].errors)
+        errs = "\n".join(backlog.check_backlog(c)[0].errors)
         self.assertIn("'tool-c' uses 'app-b/http', which this change breaks, but no task changes 'tool-c'", errs)
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml")
                 .replace("src/session.py", "tools/tool-c/run.sh"))
-        self.assertNotIn("which this change breaks", "\n".join(m.check_backlog(c)[0].errors))
+        self.assertNotIn("which this change breaks", "\n".join(backlog.check_backlog(c)[0].errors))
         self.assertIn("app-b/http (breaking, ADR 0001): used by tool-c", p.run("impact", "x").stdout)
 
     def test_changed_contract_must_be_declared(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.contract_repo()
         p.write("apps/app-b/openapi.yaml", "changed\n")
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml"))
-        b = m.check_backlog(c)[1]
-        errs = "\n".join(m.check_boundary(c, 1, b).errors)
+        b = backlog.check_backlog(c)[1]
+        errs = "\n".join(phases.check_boundary(c, 1, b).errors)
         self.assertIn("contract 'app-b/http' changed, but lld.md does not declare it", errs)
-        self.assertEqual([g["component"] for g in m.gate_plan(c, 1)[0]], ["app-b", "tool-c"])  # its user joins
+        self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0]], ["app-b", "tool-c"])  # its user joins
         self.assertIn("S1 changes contract 'app-b/http', which lld.md does not declare",   # caught at scrum
-                      "\n".join(m.check_backlog(c)[0].errors))
+                      "\n".join(backlog.check_backlog(c)[0].errors))
         lld = p.change("x") / "lld.md"
         lld.write_text(lld.read_text() + "- **app-b/http**: compatible\n")                  # bold is fine
-        self.assertNotIn("does not declare", "\n".join(m.check_boundary(c, 1, b).errors))
-        self.assertNotIn("does not declare", "\n".join(m.check_backlog(c)[0].errors))
+        self.assertNotIn("does not declare", "\n".join(phases.check_boundary(c, 1, b).errors))
+        self.assertNotIn("does not declare", "\n".join(backlog.check_backlog(c)[0].errors))
 
     def test_new_contract_needs_no_declaration(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.contract_repo()
         p.write("specmaker/changes/x/system.md", "## ADDED Components\n\n### Component: app-c\n"
                 "- Kind: application\n- Path: apps/app-c\n- Capabilities: area-x/core2\n- Contracts:\n"
                 "  - http: `apps/app-c/openapi.yaml`\n")
         p.write("apps/app-c/openapi.yaml", "x\n")
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-c/openapi.yaml"))
-        b = m.check_backlog(c)[1]
-        self.assertNotIn("does not declare", "\n".join(m.check_boundary(c, 1, b).errors))
-        self.assertNotIn("does not declare", "\n".join(m.check_backlog(c)[0].errors))
+        b = backlog.check_backlog(c)[1]
+        self.assertNotIn("does not declare", "\n".join(phases.check_boundary(c, 1, b).errors))
+        self.assertNotIn("does not declare", "\n".join(backlog.check_backlog(c)[0].errors))
         impact = p.run("impact", "x").stdout                       # no requirement changes: task files count
         self.assertIn("- Touched: app-c", impact)
 
     def test_gates_skip_missing_and_invalid_paths(self) -> None:
-        p, m = self.p, self.m
+        p = self.p
         c = self.scoped("app-b")
         # a tool this change adds in a later sprint: in scope as app-b's support, but no folder yet
         p.write("specmaker/changes/x/system.md", "## ADDED Components\n\n### Component: tool-d\n- Kind: tool\n"
                 "- Path: tools/tool-d\n- Supports: app-b\n- Gates:\n  - test: `true`\n")
         p.write("apps/app-b/main.go", "x\n")
-        plan, notes, _ = m.gate_plan(c, 1)
+        plan, notes, _ = gates.gate_plan(c, 1)
         self.assertEqual([g["component"] for g in plan], [None, "app-b"])  # tool-c has no gates
         self.assertTrue(any("skipped (path invalid or not a folder yet): tool-d" in n for n in notes))
         p.run("gates", "x", "1")
@@ -2593,7 +2634,7 @@ class SystemMap(unittest.TestCase):
         sm = p.tmp / "specmaker/system.md"
         sm.write_text(sm.read_text().replace("- Path: apps/app-b", "- Path: /tmp/app-b"))
         p.write("libs/lib-a/a.go", "x\n")                                   # app-b in scope as lib-a's dependent
-        plan, notes, _ = m.gate_plan(c, 1)
+        plan, notes, _ = gates.gate_plan(c, 1)
         self.assertNotIn("app-b", [g["component"] for g in plan])
         self.assertTrue(any("app-b" in n and "skipped" in n for n in notes))
 

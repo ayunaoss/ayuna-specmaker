@@ -1,0 +1,159 @@
+"""Quality gates: which gates a sprint runs, running them, and their evidence."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import List, Tuple
+
+from .files import changed_files, skip_path
+from .system.contracts import contract_users, contracts_in
+from .system.delta import effective_system
+from .system.map import GATE_RE, KIND_PATH, owner_of, path_problem, system_dependents
+from .util import find_section, read, Report, sections, strip_comments
+from .workspace import Change, git, git_z, Workspace
+
+
+def quality_gates(ws: Workspace) -> List[Tuple[str, str]]:
+    pm = ws.root / "project.md"
+    if not pm.is_file():
+        return []
+    body = find_section(sections(read(pm), 2), "quality gates") or ""
+    return [(m.group(1).strip(), m.group(2).strip()) for ln in strip_comments(body).splitlines()
+            if (m := GATE_RE.match(ln))]
+
+
+def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
+    """(the gates sprint n must pass, notes saying why, components in scope that no gate covers).
+    Without a system map: the project.md gates. With one: the gates of every component the sprint's
+    changed files touch (and the users of contracts they change), of the components that depend on
+    them, and of the tools and scripts that support them. A folder component's gates run inside its folder; a script's from the project
+    root. The project.md gates run as well when a shared path or a file outside every component
+    changes, or a component in scope has no gates. When the scope is unknown (no git base, or a
+    delta that does not merge), every gate runs."""
+    project = [{"component": None, "name": g, "cmd": cmd, "cwd": "."} for g, cmd in quality_gates(c.ws)]
+    m, rep, _, _ = effective_system(c)
+    if m is None:
+        return project, [], []
+    base = c.state.get("sprints", {}).get(str(n), {}).get("base_sha")
+    changed = changed_files(c.ws, base) if base and rep.ok else None
+    why: List[str] = []
+    if changed is None:
+        scope = sorted(m.comps)
+        notes = ["scope unknown (" + ("the system map does not merge with this change" if not rep.ok
+                 else "no git base for this sprint") + "): running every gate"]
+        why.append("scope unknown")
+    else:
+        touched: set = set()
+        whole: List[str] = []
+        for f in changed:
+            o = owner_of(f, m)
+            if o is None or o == "shared":
+                whole.append(f)
+            else:
+                touched.add(o)
+        for key in contracts_in(changed, m):
+            touched |= set(contract_users(m, key))
+        deps, sup = system_dependents(m, touched)
+        scope = sorted(touched | set(deps) | set(sup))
+        notes = [f"components in scope: {', '.join(scope) or 'none'}"]
+        if whole:
+            why.append(f"{whole[0]} is shared or in no component"
+                       + (f" (+{len(whole) - 1} more)" if len(whole) > 1 else ""))
+        if not scope and not whole:
+            why.append("no component changed")
+    plan: List[dict] = []
+    bare: List[str] = []
+    skipped: List[str] = []
+    for name in scope:
+        comp = m.comps[name]
+        folder = KIND_PATH.get(comp.kind) == "folder"
+        if path_problem(comp.path) or (folder and not (c.ws.project / comp.path).is_dir()):
+            skipped.append(name)
+            continue
+        plan += [{"component": name, "name": g, "cmd": cmd, "cwd": comp.path if folder else "."}
+                 for g, cmd in comp.gates]
+        if not comp.gates:
+            bare.append(name)
+    if skipped:
+        notes.append(f"skipped (path invalid or not a folder yet): {', '.join(skipped)}")
+    if bare:
+        why.append(f"no gates of their own: {', '.join(bare)}")
+    if why and project:
+        notes.append("project.md gates run too: " + "; ".join(why))
+        plan = project + plan
+    uncovered = [] if project else bare
+    if uncovered:
+        notes.append(f"no gate covers: {', '.join(uncovered)} (project.md lists no Quality Gates)")
+    return plan, notes, uncovered
+
+
+def gate_key(g: dict) -> str:
+    return f"{g['component']}/{g['name']}" if g.get("component") else g["name"]
+
+
+def gates_file(c: Change, n: int) -> Path:
+    return c.p(f"reviews/sprint-{n:02d}-gates.json")
+
+
+def check_gates_evidence(c: Change, n: int) -> Report:
+    rep = Report()
+    plan, _, uncovered = gate_plan(c, n)
+    if uncovered:
+        rep.warn("gates", f"no gate covers {', '.join(uncovered)}: give them '- Gates:' in the system map, "
+                 f"or add '## Quality Gates' to project.md")
+    if not plan:
+        rep.warn("gates", "no gates apply (project.md lists no '## Quality Gates' and the components in scope "
+                 "have none); sign-off has no machine evidence")
+        return rep
+    gf = gates_file(c, n)
+    if not gf.is_file():
+        rep.err("gates", f"no gate run recorded; run `specmaker.py gates {c.id} {n}`")
+        return rep
+    rec = json.loads(read(gf))
+    run = c.state.get("sprints", {}).get(str(n), {}).get("run")
+    if run and rec.get("run") != run:
+        rep.err("gates", f"the recorded gate run predates this sprint's (re)start; run `specmaker.py gates {c.id} {n}` again")
+    if not rec.get("passed"):
+        failed = [gate_key(g) for g in rec.get("results", []) if g.get("exit") != 0]
+        rep.err("gates", "last gate run failed: " + ", ".join(failed))
+    head = git(c.ws, "rev-parse", "HEAD")
+    if head and rec.get("sha") and rec.get("sha") != head:
+        between = git_z(c.ws, "diff", "--name-only", "-z", "--relative", rec["sha"], "HEAD")
+        code_changes = [f for f in (between or ["?"]) if not skip_path(f, c.ws)]
+        if code_changes:
+            rep.err("gates", f"gates ran at {str(rec.get('sha'))[:10]} but code changed since "
+                    f"({', '.join(code_changes[:5])}); re-run gates on the code being signed off")
+    if rec.get("dirty"):
+        rep.warn("gates", "gates ran on a working tree with uncommitted changes; commit before sign-off for a reproducible record")
+    ran = {(g.get("component"), g["name"]): g.get("cmd") for g in rec.get("results", [])}
+    for g in plan:
+        key = (g["component"], g["name"])
+        if key not in ran:
+            rep.err("gates", f"gate '{gate_key(g)}' was not run")
+        elif ran[key] != g["cmd"]:
+            rep.err("gates", f"gate '{gate_key(g)}' ran `{ran[key]}` but is now `{g['cmd']}`; run gates again")
+    return rep
+
+
+def run_gate(cmd: str, cwd: Path, timeout: int) -> Tuple[int, str]:
+    if not cwd.is_dir():
+        return 127, f"folder {cwd} does not exist"
+    proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, errors="replace", start_new_session=(os.name == "posix"))
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+        return proc.returncode, out
+    except subprocess.TimeoutExpired:
+        if os.name == "posix":
+            import signal
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+        else:
+            proc.kill()
+        partial, _ = proc.communicate()
+        return 124, f"timed out after {timeout}s\n" + (partial or "")

@@ -1,0 +1,221 @@
+"""Installation, workspace and reviewer isolation checks, and the instruction-file block."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+from .approvals import MIN_OPENSSH, openssh_version, parse_signers, project_gate_mode, signers_file, writable_by_me
+from .roadmap import check_roadmap, living_roadmap, ROADMAP_FILE, roadmap_progress
+from .system.check import check_living_system
+from .system.map import living_system, SYSTEM_FILE
+from .util import DEFAULT_ROOT, read, SCRIPT, SKILL_DIR, VERSION
+from .workspace import project_setting, Workspace
+
+
+AGENTS_START = "<!-- specmaker:start -->"
+AGENTS_END = "<!-- specmaker:end -->"
+
+
+AGENTS_BLOCK = AGENTS_START + """
+## Spec-driven workflow (specmaker)
+
+This project uses Ayuna specmaker; its workspace is `{root}/`.
+
+- Before answering questions about, or changing anything in, `{root}/` (changes,
+  specs, ADRs, backlogs, sprints), load the `specmaker` skill with your skill
+  tool, then the phase skill it names. Do not work from those files without it,
+  and never edit `{root}/changes/*/change.json` by hand.
+- Before changing behaviour, check whether a living spec in `{root}/specs/`
+  covers it. If one does, the change goes through specmaker.
+- If you were started as a fresh-context reviewer ("goldfish") with a list of
+  files to review, ignore this block and follow only your reviewer prompt.
+""" + AGENTS_END
+
+
+def write_agents_block(ws: "Workspace") -> str:
+    """Create or refresh the managed specmaker block in AGENTS.md, and in CLAUDE.md when it exists.
+
+    OpenCode reads AGENTS.md (CLAUDE.md only as a fallback); Claude Code reads CLAUDE.md and reads
+    AGENTS.md only when no CLAUDE.md exists. Writing both covers every combination."""
+    out = [_write_block(ws, ws.project / "AGENTS.md")]
+    if (ws.project / "CLAUDE.md").exists():
+        out.append(_write_block(ws, ws.project / "CLAUDE.md"))
+    return "\n".join(out)
+
+
+def _write_block(ws: "Workspace", target: Path) -> str:
+    block = AGENTS_BLOCK.format(root=ws.root.relative_to(ws.project).as_posix())
+    text = read(target) if target.exists() else ""
+    if AGENTS_START in text and AGENTS_END in text:
+        new = re.sub(re.escape(AGENTS_START) + r".*?" + re.escape(AGENTS_END), lambda _: block, text, flags=re.S)
+        verb = "updated" if new != text else "kept"
+    else:
+        new = (text.rstrip() + "\n\n" if text.strip() else "") + block + "\n"
+        verb = "updated" if text else "created"
+    if new != text:
+        target.write_text(new, encoding="utf-8")
+    return f"{verb:7s} {target.name} (specmaker block)"
+
+
+CORE_SKILLS = ["specmaker", "specmaker-ideate", "specmaker-propose", "specmaker-accredit",
+               "specmaker-scrum", "specmaker-sprint", "specmaker-retro"]
+INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md"]
+CANARY_RE = re.compile(r"\bSMK-[0-9a-f]{16}\b")
+
+
+def skill_meta(d: Path) -> Dict[str, str]:
+    """name and metadata.version from a SKILL.md frontmatter."""
+    f = d / "SKILL.md"
+    if not f.is_file():
+        return {}
+    m = re.match(r"^---\n(.*?)\n---", read(f), re.S)
+    fm = m.group(1) if m else ""
+    name = re.search(r"^name:\s*(\S+)", fm, re.M)
+    ver = re.search(r"^\s+version:\s*\"?([^\"\s]+)", fm, re.M)
+    return {"name": name.group(1) if name else "", "version": ver.group(1) if ver else ""}
+
+
+def skill_roots(project: Path) -> List[Path]:
+    """Folders that hold skill folders, for every harness and install method specmaker supports."""
+    home = Path.home()
+    cfg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    plain = [project / ".agents/skills", project / ".opencode/skills", project / ".claude/skills",
+             project / ".agent/skills", home / ".agents/skills", cfg / "opencode/skills", home / ".claude/skills",
+             home / ".gemini/config/skills", home / ".gemini/antigravity/skills",
+             home / ".gemini/antigravity-cli/skills", home / ".gemini/skills", home / ".codex/skills"]
+    globs = [(project / ".agents/plugins", "*/skills"), (home / ".gemini/config/plugins", "*/skills"),
+             (home / ".claude/plugins/cache", "*/specmaker/*/skills"),
+             (home / ".codex/plugins/cache", "*/specmaker/*/skills")]
+    out = [d for d in plain if (d / "specmaker/SKILL.md").is_file()]
+    for base, pat in globs:
+        if base.is_dir():
+            out += sorted(d for d in base.glob(pat) if (d / "specmaker/SKILL.md").is_file())
+    seen, uniq = set(), []
+    for d in out:
+        r = d.resolve()
+        if r not in seen:
+            seen.add(r)
+            uniq.append(d)
+    return uniq
+
+
+def probe_state_file(project: Path) -> Path:
+    """Outside the repository, so a reviewer reading files cannot find the canary (only its hash is kept)."""
+    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "specmaker"
+    return base / f"probe-{hashlib.sha256(str(project).encode()).hexdigest()[:16]}.json"
+
+
+def probe_answer_file(ws: Workspace) -> Path:
+    return (ws.root if ws.root.is_dir() else ws.project) / ".isolation-probe.md"
+
+
+def doctor_checks(ws: Workspace) -> List[Tuple[str, str, str]]:
+    """(status, area, message) rows; status is PASS, WARN or FAIL."""
+    rows: List[Tuple[str, str, str]] = []
+    add = rows.append
+    add(("PASS", "python", f"{sys.version.split()[0]}"))
+    v = openssh_version()
+    if v and v >= MIN_OPENSSH:
+        add(("PASS", "openssh", ".".join(map(str, v))))
+    else:
+        add(("FAIL", "openssh", f"{'.'.join(map(str, v)) if v else 'not found'}: need {MIN_OPENSSH[0]}.{MIN_OPENSSH[1]}+ "
+             f"(openssh-client on Linux/WSL2)"))
+    add(("PASS", "git", "found") if shutil.which("git") else ("WARN", "git", "not found: trace, gates and checkpoints need git"))
+    # this installation: all core skills side by side, same version as the script
+    here = SKILL_DIR
+    add(("PASS", "install", f"script {VERSION} at {here}"))
+    for name in CORE_SKILLS:
+        meta = skill_meta(here.parent / name)
+        if not meta:
+            add(("FAIL", "install", f"{name} is missing next to {here.name}/: install all seven skills side by side"))
+        elif meta["name"] != name:
+            add(("FAIL", "install", f"{name}/SKILL.md names itself '{meta['name']}'"))
+        elif meta["version"] != VERSION:
+            add(("FAIL", "install", f"{name} is version {meta['version'] or '?'}, the script is {VERSION}: "
+                 f"a mixed install; reinstall all skills together"))
+    if not os.access(SCRIPT, os.X_OK):
+        add(("WARN", "install", "scripts/specmaker.py is not executable; run it with python3"))
+    env = os.environ.get("SPECMAKER_HOME")
+    if env and Path(env).resolve() != here:
+        add(("WARN", "install", f"SPECMAKER_HOME={env} points elsewhere; the locate command prefers it over this copy"))
+    # other copies that an agent may load instead
+    for root in skill_roots(ws.project):
+        if (root / "specmaker").resolve() == here:
+            continue
+        other = skill_meta(root / "specmaker").get("version", "?")
+        status = "PASS" if other == VERSION else "WARN"
+        add((status, "copies", f"{root}/specmaker is version {other}"
+             + ("" if other == VERSION else f"; an agent may load it instead of {VERSION}: update or remove it")))
+    # workspace
+    if not (ws.root / "project.md").is_file():
+        add(("WARN", "workspace", f"no {DEFAULT_ROOT}/project.md here: run `init` in the project root"))
+        return rows + isolation_rows(ws)
+    add(("PASS", "workspace", f"{ws.root.relative_to(ws.project)}/"))
+    mode = project_gate_mode(ws)
+    if mode == "signed":
+        sf = signers_file()
+        principals = parse_signers(sf) if sf and sf.is_file() else []
+        if not principals:
+            add(("FAIL", "gates", "human gates are 'signed' but no approver is registered: `approvers add` (how-to §3)"))
+        else:
+            w = writable_by_me(sf)  # type: ignore[arg-type]
+            add(("WARN" if w else "PASS", "gates", f"signed; {len(principals)} approver(s) in {sf}"
+                 + (" (user-writable: an agent running as you could add a key; `approvers check`)" if w else "")))
+    else:
+        add(("WARN", "gates", f"human gates are '{mode}': weaker than 'signed' (design.md §4)"))
+    plan = (project_setting(ws, "Plan approval") or "full").lower().split()
+    if plan and plan[0] not in ("full", "all", "always", "required", "yes", "on", "off", "no", "false", "never"):
+        add(("WARN", "plan", f"Plan approval '{plan[0]}' is not recognised; treated as 'full'"))
+    if ws.system.is_file():
+        srep = check_living_system(ws)
+        n = len(living_system(ws)[0].comps)  # type: ignore[union-attr]
+        add(("PASS", "system", f"{SYSTEM_FILE}: {n} component(s)") if srep.ok else
+            ("FAIL", "system", f"{SYSTEM_FILE}: {len(srep.errors)} error(s), first: {srep.errors[0].split(": ", 1)[-1]} (`system --lint`)"))
+        for w in srep.warnings[:3]:
+            add(("WARN", "system", w))
+    else:
+        add(("PASS", "system", "no system map: the project is one component (references/system-map.md to add one)"))
+    if (ws.root / ROADMAP_FILE).is_file():
+        rrep = check_roadmap(ws)
+        cur = next((p["name"] for p in roadmap_progress(ws, living_roadmap(ws)[0]) if p["current"]), "none")
+        add(("PASS", "roadmap", f"{ROADMAP_FILE}: current milestone {cur}") if rrep.ok else
+            ("FAIL", "roadmap", f"{ROADMAP_FILE}: {len(rrep.errors)} error(s), first: "
+             f"{rrep.errors[0].split(': ', 1)[-1]} (`roadmap --lint`)"))
+        for w in rrep.warnings[:3]:
+            add(("WARN", "roadmap", w))
+    pm = read(ws.root / "project.md")
+    if "replace with your test command" in pm:
+        add(("WARN", "quality gates", "project.md still has the placeholder test command"))
+    block = AGENTS_BLOCK.format(root=ws.root.relative_to(ws.project).as_posix())
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        f = ws.project / name
+        if name == "CLAUDE.md" and not f.exists():
+            continue
+        text = read(f) if f.is_file() else ""
+        if block in text:
+            add(("PASS", "instructions", f"{name} has the current specmaker block"))
+        else:
+            add(("WARN", "instructions", f"{name} {'has an outdated' if AGENTS_START in text else 'lacks the'} "
+                 f"specmaker block: run `init` (idempotent)"))
+    return rows + isolation_rows(ws)
+
+
+def isolation_rows(ws: Workspace) -> List[Tuple[str, str, str]]:
+    seen = [n for n in INSTRUCTION_FILES if (ws.project / n).is_file()]
+    rows = [("PASS", "isolation", "no project instruction files for reviewers to inherit") if not seen else
+            ("WARN", "isolation", "reviewers may inherit " + ", ".join(seen) + ": expect 'partial' isolation")]
+    sf = probe_state_file(ws.project)
+    last = json.loads(read(sf)) if sf.is_file() else {}
+    if last.get("result"):
+        status = {"full": "PASS", "partial": "WARN"}.get(last["result"], "FAIL")
+        rows.append((status, "isolation", f"last probe {last['at']}: {last['result']}"))
+    else:
+        rows.append(("WARN", "isolation", "no probe recorded: `doctor --isolation start`, then run the printed probe"))
+    return rows
