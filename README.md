@@ -39,7 +39,9 @@ install it only when you work in such a monorepo. It works on its own or
 alongside the phases.
 
 The core skill, `specmaker`, sets up the workspace, decides how much process a
-change deserves (**skip / lite / full**), and resumes work from the files. It
+change deserves (**skip / lite / full**, see
+[the tracks walkthrough](docs/walkthrough-tracks.md)), and resumes work from
+the files. It
 also carries a multi-language
 [naming convention](skills/specmaker/references/naming.md) that every phase and
 reviewer applies.
@@ -165,6 +167,7 @@ To pick up later, in any new session:
 | Read | For |
 |---|---|
 | [docs/walkthrough.md](docs/walkthrough.md) | A real change, "idle session timeout", told as a story from idea to archive |
+| [docs/walkthrough-tracks.md](docs/walkthrough-tracks.md) | Skip, lite or full: one day's three requests, each on its own track, and what each track runs |
 | [docs/walkthrough-system.md](docs/walkthrough-system.md) | The same project grows into a library, a contract library, two applications and a tool, planned with a roadmap |
 | [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests; run the final archive step yourself |
 | [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |

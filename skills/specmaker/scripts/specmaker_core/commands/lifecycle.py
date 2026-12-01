@@ -251,6 +251,14 @@ def cmd_set(a: argparse.Namespace) -> int:
         if c.state.get("accreditation"):
             die("cannot change track after accreditation")
         c.state["track"] = a.value
+        # the phase follows the track: the full track opens with ideate (the HLD), the lite track has none
+        to = ("ideate" if a.value == "full" and c.phase in ("propose", "accredit") and not c.p("hld.md").is_file()
+              else "propose" if a.value == "lite" and c.phase == "ideate" else None)
+        if to:
+            c.log("phase", f"{c.phase} -> {to} (track {a.value})")
+            print(f"{a.id}: phase {c.phase} -> {to}, because the {a.value} track "
+                  + ("opens with the HLD (skill: specmaker-ideate)" if to == "ideate" else "has no ideate phase"))
+            c.state["phase"] = to
     else:
         die("settable keys: skip_specs, docs_only, title, track, depends_on, human_gates")
     c.log("set", f"{a.key}={a.value}")

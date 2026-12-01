@@ -239,5 +239,7 @@ to sessions starts from there.
   source of truth grows with the system instead of being thrown away with the
   change.
 
-Next, [Acme Notes grows into a system](walkthrough-system.md): a roadmap of
+Next, [skip, lite or full](walkthrough-tracks.md): smaller requests on the same
+project, and how much process each one gets. Then
+[Acme Notes grows into a system](walkthrough-system.md): a roadmap of
 milestones, and a system map that grows from one service to five parts.

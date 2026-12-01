@@ -8,9 +8,11 @@ Task-oriented recipes. Each one gives:
 
 All examples come from the worked example in
 [`examples/acme-notes`](../examples/acme-notes). The
-[walkthrough](walkthrough.md) tells the same story as a narrative, and the
-[system walkthrough](walkthrough-system.md) continues it as Acme Notes grows
-into several parts with a roadmap (§18, §19).
+[walkthrough](walkthrough.md) tells the same story as a narrative. The
+[tracks walkthrough](walkthrough-tracks.md) shows how one day's requests take
+the skip, lite and full tracks, and the
+[system walkthrough](walkthrough-system.md) continues as Acme Notes grows into
+several parts with a roadmap (§18, §19).
 
 In the commands below, `S` stands for the helper script. The agent finds it on
 its own. To run it yourself, set:
@@ -700,12 +702,17 @@ Differences from the full track:
 |---|---|
 | ideate → `hld.md` | skipped; a few questions are captured in LLD §1 |
 | LLD: 11 required sections | 4 required: Architecture, Interfaces, Test Strategy, File Boundary |
-| standard review preset | quick preset (consistency + readiness) |
+| consistency and readiness reviews required; standard preset | readiness review required; quick preset (consistency + readiness) |
 | epics → features → stories | a flat list of stories is fine |
-| files on every task (error) | files strongly encouraged (warning) |
+| a human approves the plan before the sprint (`Plan approval: full`, the default) | no plan approval unless `Plan approval: all` |
 
-Everything else is unchanged: specs with IDs, a human verdict, gates, a verifier
-and a human sign-off.
+Everything else is unchanged: specs with IDs, every task naming its files, a
+human verdict, gates, a verifier and a human sign-off. A lite change that
+MODIFIES a requirement covers all of that requirement's scenarios in its
+backlog, not only the one that changed.
+
+[Skip, lite or full](walkthrough-tracks.md) walks through one day's requests,
+one per track, with real output.
 
 ## 6. Tiny fix (skip specmaker)
 
@@ -717,6 +724,11 @@ The agent should tell you this does not need a change folder and just fix it.
 If the fix changes behaviour a living spec describes, the agent says which
 requirement and opens a lite change instead. Living specs are only edited
 through `archive`.
+
+A skip fix committed while a change waits to start its next sprint makes that
+`sprint-start` stop: code changed since the last checkpoint, and a person
+accepts it with `--accept-prior "<reason>"` or it is reverted. The
+[tracks walkthrough](walkthrough-tracks.md) shows both cases.
 
 ## 7. Adopt specmaker in an existing codebase
 
@@ -1523,7 +1535,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `list` | `S list --json` | Active changes, plus the latest archived |
 | `status` | `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step** |
 | `check` | `S check add-sso specs backlog` | `hld lld specs adrs system design backlog sprint:N`, or nothing for automatic; exit 1 on errors |
-| `set` | `S set add-sso depends_on other` | Keys: `skip_specs`, `docs_only`, `title`, `track`, `depends_on`, `human_gates` (`signed`/`terminal`/`chat`; loosening is a human gate, `--by` names the approver) |
+| `set` | `S set add-sso depends_on other` | Keys: `skip_specs`, `docs_only`, `title`, `track` (until accreditation; the phase follows, since the full track opens with ideate and the lite track has none), `depends_on`, `human_gates` (`signed`/`terminal`/`chat`; loosening is a human gate, `--by` names the approver) |
 | `approvers add` | `S approvers add --principal alex@example.com --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file |
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
 | `verify` | `S verify [<id>] --require-signed [--require-hardware] [--allowed-signers PATH] [--base REF]` | Verify the signed decision chain of active and archived changes (CI); `--base` also fails if any approval file was deleted or edited since REF; exit 1 on any problem |

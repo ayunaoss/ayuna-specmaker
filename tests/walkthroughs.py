@@ -1,8 +1,8 @@
-"""Replays docs/walkthrough-system.md on a copy of examples/acme-notes and returns the transcript.
+"""Replays the walkthroughs in docs/ on a copy of examples/acme-notes and returns their transcripts.
 
-Every command output the walkthrough shows comes from this run, and the test suite checks that the doc
-still matches it. Human gates are in chat mode so the run is unattended, and a stub `buf` on PATH stands
-in for the real tool. Not a test module itself: tests/test_specmaker.py calls replay().
+Every command output a walkthrough shows comes from one of these runs, and the test suite checks that the
+doc still matches it. Human gates are in chat mode so the runs are unattended, and a stub `buf` on PATH
+stands in for the real tool. Not a test module itself: tests/test_specmaker.py calls the replay_* functions.
 """
 import os
 import shutil
@@ -28,7 +28,8 @@ def S(*args, show=True, ok=True):
     if not ok and not r.returncode:
         raise RuntimeError(f"expected a failure: S {' '.join(args)}\n{r.stdout}")
     if show:
-        R.log.append(f"$ S {' '.join(args)}\n{(r.stdout + r.stderr).rstrip()}\n")
+        shown = " ".join(f'"{x}"' if " " in x else x for x in args)
+        R.log.append(f"$ S {shown}\n{(r.stdout + r.stderr).rstrip()}\n")
     return r.stdout + r.stderr
 
 
@@ -123,11 +124,10 @@ def finish(cid, show_archive=False):
     commit(f"archive {cid}")
 
 
-def replay(work: Path) -> str:
-    """Run the whole story in `work` (created fresh) and return the transcript of the shown commands."""
+def start(work: Path, areas: str = "") -> None:
+    """Acme Notes after walkthrough 1: a fresh git copy of the example with its change archived."""
     R.w, R.log = work, []
     R.env = dict(os.environ, PATH=f"{work}/.bin:" + os.environ["PATH"])
-    # ---------------------------------------------------------------- setup: Acme Notes after walkthrough 1
     if R.w.exists():
         shutil.rmtree(R.w)
     shutil.copytree(REPO / "examples/acme-notes", R.w)
@@ -139,8 +139,13 @@ def replay(work: Path) -> str:
     S("archive", "idle-session-timeout", show=False)
     pm = R.w / "specmaker/project.md"
     pm.write_text(pm.read_text().replace("- Human gates: terminal", "- Human gates: chat")
-                  .replace("- SESS: identity/session\n", "- SESS: identity/session\n- NOTE: notes/storage\n- SRCH: notes/search\n"))
+                  .replace("- SESS: identity/session\n", "- SESS: identity/session\n" + areas))
     commit("archive idle-session-timeout")
+
+
+def replay_system(work: Path) -> str:
+    """docs/walkthrough-system.md: Acme Notes grows into a system, planned with a roadmap."""
+    start(work, "- NOTE: notes/storage\n- SRCH: notes/search\n")
 
     # ---------------------------------------------------------------- 1. roadmap and map
     mark("roadmap and map")
@@ -659,4 +664,170 @@ def replay(work: Path) -> str:
     S("system")
     S("system", "--lint")
     S("doctor")
+    return "\n".join(R.log)
+
+
+def replay_tracks(work: Path) -> str:
+    """docs/walkthrough-tracks.md: one Monday's requests, triaged as skip, lite and full."""
+    start(work)
+
+    # ---------------------------------------------------------------- 1. skip: a README fix
+    mark("skip")
+    S("status")
+    readme = R.w / "README.md"
+    readme.write_text(readme.read_text() + "\nRun the example's tests:\n\n```bash\n"
+                      "PYTHONPATH=src python3 -m unittest discover -s tests\n```\n")
+    commit("docs: say how to run the example's tests")
+
+    # ---------------------------------------------------------------- 2. lite: rename an error reason
+    mark("lite")
+    S("spec", "SESS-02")
+    S("new", "idle-reason-code", "--track", "lite")
+    c = "specmaker/changes/idle-reason-code/"
+    write(c + "lld.md", """
+        # LLD: idle reason code
+
+        > **TL;DR** An idle session is rejected with reason `session_idle_timeout`
+        > instead of `session_expired`, so clients can tell idle from lifetime.
+
+        ## 1. Architecture
+        `SessionStore.validate` raises `SessionExpired("session_idle_timeout")`.
+        """)
+    S("check", "idle-reason-code", "design", ok=False)
+    write(c + "lld.md", """
+        # LLD: idle reason code
+
+        > **TL;DR** An idle session is rejected with reason `session_idle_timeout`
+        > instead of `session_expired`, so clients can tell idle from lifetime.
+
+        ## 1. Architecture
+        `SessionStore.validate` raises `SessionExpired("session_idle_timeout")`.
+        Nothing else changes.
+
+        ## 2. Interfaces
+        The 401 reason for an idle session changes. The mobile app is the only
+        client that reads it, and ships the new value in the same release.
+
+        ## 3. Test Strategy
+        The existing SESS-02.3 test asserts the new reason.
+
+        ## 4. File Boundary
+        - src/notes/session.py
+        - tests/test_session.py
+        """)
+    living = (R.w / "specmaker/specs/identity/session/spec.md").read_text()
+    req = living[living.index("### Requirement: [SESS-02]"):living.index("### Requirement: [SESS-03]")]
+    write(c + "specs/identity/session/spec.md",
+          "# identity/session\n\n## MODIFIED Requirements\n\n"
+          + req.replace("reason `session_expired`", "reason `session_idle_timeout`"))
+    S("check", "idle-reason-code", "design")
+    S("phase", "idle-reason-code", "accredit")
+    write(c + "reviews/accredit-r1-readiness.md", REVIEW)
+    write(c + "accreditation.md", "# Accreditation: idle-reason-code\n\nApproved by Alex after the readiness review.\n")
+    S("accredit", "idle-reason-code", "--verdict", "approved", "--by", "Alex")
+    S("phase", "idle-reason-code", "scrum", show=False)
+    backlog = """
+        # Backlog: idle-reason-code
+
+        > **TL;DR** One story, one sprint.
+
+        #### S1 - As the mobile app, I want a distinct idle reason, so that I can explain why the user was signed out
+        - **Covers**: {covers}
+        - **Points**: 1
+        - **Priority**: Must
+        - **Type**: story
+        - [ ] T1.1 Assert the new reason in the SESS-02.3 test - files: tests/test_session.py
+        - [ ] T1.2 Raise the new reason - files: src/notes/session.py
+
+        ## Sprint Plan
+
+        | Sprint | Goal | Stories | Points |
+        |---|---|---|---|
+        | 1 | Idle sessions report their own reason | S1 | 1 |
+        """
+    write(c + "backlog.md", backlog.replace("{covers}", "SESS-02.3"))
+    S("check", "idle-reason-code", "backlog", ok=False)
+    write(c + "backlog.md", backlog.replace("{covers}", "SESS-02.1, SESS-02.2, SESS-02.3"))
+    S("check", "idle-reason-code", "backlog")
+    S("phase", "idle-reason-code", "sprint")
+    commit("idle-reason-code: design and plan")
+
+    # ---------------------------------------------------------------- 3. a skip while a change is in flight
+    mark("skip in flight")
+    clock = R.w / "src/notes/clock.py"
+    clock.write_text(clock.read_text() + "\n# The clock is injected so tests can move time (ADR 0002).\n")
+    commit("clock: say why the clock is injected")
+    S("sprint-start", "idle-reason-code", "1", ok=False)
+    S("sprint-start", "idle-reason-code", "1", "--accept-prior", "comment-only fix in clock.py, no behaviour change",
+      "--by", "Alex")
+
+    # ---------------------------------------------------------------- the lite sprint and archive
+    session = R.w / "src/notes/session.py"
+    session.write_text(session.read_text().replace('raise SessionExpired("session_expired")',
+                                                   'raise SessionExpired("session_idle_timeout")'))
+    tests = R.w / "tests/test_session.py"
+    tests.write_text(tests.read_text().replace('"session_expired"', '"session_idle_timeout"'))
+    bl = R.w / c / "backlog.md"
+    bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
+    write(c + "sprints/sprint-01.md", """
+        # Sprint 1: idle-reason-code
+
+        > **TL;DR** Done.
+
+        ## Sprint Goal
+        Idle sessions report their own reason.
+
+        ## Committed Stories
+        | Story | Points | Covers | Status |
+        |---|---|---|---|
+        | S1 | 1 | SESS-02.1, SESS-02.2, SESS-02.3 | done |
+
+        ## Progress
+        - S1 done.
+
+        ## Deviations
+
+        ## Verification
+        - Gates: PASS
+
+        ## Sign-off
+        """)
+    write(c + "reviews/sprint-01-verification.md", "# Verification: sprint 1\n\nVerdict: PASS\n")
+    commit("idle-reason-code: sprint 1")
+    S("gates", "idle-reason-code", "1")
+    S("signoff", "idle-reason-code", "1", "--by", "Alex")
+    S("phase", "idle-reason-code", "retro", show=False)
+    write(c + "retro.md", "# Retro: idle-reason-code\n\n- A one-line code change was still a spec change.\n")
+    S("archive", "idle-reason-code")
+    commit("archive idle-reason-code")
+
+    # ---------------------------------------------------------------- 4. full: share notes
+    mark("full")
+    S("new", "share-notes", "--track", "full")
+    S("status", "share-notes")
+    S("check", "share-notes", "hld", ok=False)
+    write("specmaker/changes/share-notes/backlog.md", """
+        # Backlog: share-notes
+
+        > **TL;DR** Draft.
+
+        #### S1 - As a user, I want to share a note, so that a teammate can read it
+        - **Points**: 3
+        - **Priority**: Must
+        - **Type**: enabler
+        - [ ] T1.1 Add a share table - files: src/notes/sharing.py
+
+        ## Sprint Plan
+
+        | Sprint | Goal | Stories | Points |
+        |---|---|---|---|
+        | 1 | Notes can be shared | S1 | 3 |
+        """)
+    S("check", "share-notes", "backlog", ok=False)
+
+    # ---------------------------------------------------------------- 5. the wrong track
+    mark("wrong track")
+    S("new", "note-templates", "--track", "lite")
+    S("set", "note-templates", "track", "full")
+    S("status", "note-templates")
     return "\n".join(R.log)

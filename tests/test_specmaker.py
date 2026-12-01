@@ -1269,9 +1269,10 @@ class SignedGates(unittest.TestCase):
         self.assertEqual(json.loads(self.s("status", "y", "--json").stdout)["human_gates"], "chat")
 
 
-class SystemWalkthrough(unittest.TestCase):
-    """docs/walkthrough-system.md shows map, delta and roadmap blocks: they must stay valid as the
-    formats evolve, and every command it shows must exist."""
+class Walkthroughs(unittest.TestCase):
+    """The walkthroughs in docs/ show real command output: a test replays each story and every output
+    block must still match. docs/walkthrough-system.md also shows map, delta and roadmap blocks, which
+    must stay valid as the formats evolve, and every command a walkthrough shows must exist."""
 
     DOC = REPO / "docs" / "walkthrough-system.md"
 
@@ -1303,21 +1304,24 @@ class SystemWalkthrough(unittest.TestCase):
         for d in decls:
             self.assertRegex(d, system_contracts.CONTRACT_DECL_RE)
 
-    def test_outputs_match_a_replay(self) -> None:
-        """Every output block is found, in order, in a fresh replay of the story (dates normalised)."""
+    def check_replay(self, doc: Path, replay: str) -> None:
+        """Every output block of `doc` is found, in order, in a fresh replay of its story (dates and commit
+        hashes normalised)."""
         import importlib.util
-        spec = importlib.util.spec_from_file_location("walkthrough_system", REPO / "tests" / "walkthrough_system.py")
+        spec = importlib.util.spec_from_file_location("walkthroughs", REPO / "tests" / "walkthroughs.py")
         story = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(story)
         tmp = Path(tempfile.mkdtemp(prefix="specmaker-walkthrough-"))
         try:
-            transcript = story.replay(tmp / "acme-notes")
+            transcript = getattr(story, replay)(tmp / "acme-notes")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        norm = lambda t: re.sub(r"\d{4}-\d{2}-\d{2}", "DATE", t)
+        norm = lambda t: re.sub(r"\b[0-9a-f]{10,40}\b", "HASH", re.sub(r"\d{4}-\d{2}-\d{2}", "DATE", t))
         lines = norm(transcript).splitlines()
         stale = []
-        for block in self.blocks("text"):
+        blocks = re.findall(r"```text\n(.*?)```", doc.read_text(), re.S)
+        self.assertTrue(blocks)
+        for block in blocks:
             want = [ln for ln in norm(block).splitlines() if ln.strip() and ln.strip() != "..."]
             self.assertTrue(want[0].startswith("$ S "), f"output blocks start with the command: {want[0]}")
             found = False
@@ -1328,16 +1332,23 @@ class SystemWalkthrough(unittest.TestCase):
                     break
             if not found:
                 stale.append(want[0])
-        self.assertEqual(stale, [], "these output blocks no longer match the replay: update the walkthrough "
-                                    "from tests/walkthrough_system.py, or fix the regression")
+        self.assertEqual(stale, [], f"these output blocks in {doc.name} no longer match the replay: update the "
+                                    f"doc from tests/walkthroughs.py ({replay}), or fix the regression")
+
+    def test_system_outputs_match_a_replay(self) -> None:
+        self.check_replay(self.DOC, "replay_system")
+
+    def test_tracks_outputs_match_a_replay(self) -> None:
+        self.check_replay(REPO / "docs" / "walkthrough-tracks.md", "replay_tracks")
 
     def test_commands_exist(self) -> None:
         sub = subprocess.run([sys.executable, str(SCRIPT), "-h"], capture_output=True, text=True).stdout
         known = set(re.search(r"\{([a-z,\-]+)\}", sub).group(1).split(","))
-        used = set(re.findall(r"^\$ S ([a-z-]+)", self.DOC.read_text(), re.M))
-        used |= set(re.findall(r"`S ([a-z-]+) ", self.DOC.read_text()))
-        self.assertTrue(used)
-        self.assertEqual(sorted(used - known), [])
+        for doc in (self.DOC, REPO / "docs" / "walkthrough-tracks.md"):
+            used = set(re.findall(r"^\$ S ([a-z-]+)", doc.read_text(), re.M))
+            used |= set(re.findall(r"`S ([a-z-]+) ", doc.read_text()))
+            self.assertTrue(used, doc.name)
+            self.assertEqual(sorted(used - known), [], doc.name)
 
 
 class DocsInSync(unittest.TestCase):
@@ -1656,6 +1667,44 @@ class SignedAttacks(SignedGates):
         last.unlink()
         Path(str(last) + ".sig").unlink()
         self.fails("verify", expect="without gaps")
+
+
+class TrackChanges(unittest.TestCase):
+    """A change's track can change until accreditation, and its phase follows: the full track opens with
+    ideate (the HLD), and the lite track has no ideate phase."""
+
+    def setUp(self) -> None:
+        self.p = Project()
+        self.p.run("init")
+        chat_gates(self.p)
+
+    def tearDown(self) -> None:
+        self.p.cleanup()
+
+    def test_phase_follows_the_track(self) -> None:
+        p = self.p
+        p.run("new", "x", "--track", "lite")
+        self.assertIn("phase propose -> ideate", p.run("set", "x", "track", "full").stdout)
+        self.assertEqual((p.state("x")["track"], p.state("x")["phase"]), ("full", "ideate"))
+        self.assertIn("phase ideate -> propose", p.run("set", "x", "track", "lite").stdout)
+        self.assertEqual(p.state("x")["phase"], "propose")
+        # an HLD already written: the change stays in propose and the gate checks the HLD
+        p.write("specmaker/changes/x/hld.md", HLD)
+        self.assertNotIn("->", p.run("set", "x", "track", "full").stdout)
+        self.assertEqual(p.state("x")["phase"], "propose")
+        self.assertIn("phase", [h["event"] for h in p.state("x")["history"]])
+
+    def test_track_is_fixed_after_accreditation(self) -> None:
+        p = self.p
+        set_gates(p)
+        p.run("new", "session-expiry")
+        design(p)
+        p.run("phase", "session-expiry", "propose")
+        p.run("phase", "session-expiry", "accredit")
+        reviews(p)
+        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
+        self.assertIn("cannot change track after accreditation",
+                      p.run("set", "session-expiry", "track", "lite", ok=False).stderr)
 
 
 class PlanBeforeImplementation(unittest.TestCase):
