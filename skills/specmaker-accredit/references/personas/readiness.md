@@ -27,6 +27,14 @@ config key, a timeout, an error message, the handling of an edge case.
 - **Names:** every new public module, type, function, field, config key, error
   code and file is named in the design. An unnamed one is a decision left to
   the implementer.
+- **Track fit:** your prompt names the track. A lite change has no HLD, a
+  short LLD and fewer reviewers. If the design you read has open questions,
+  new data or infrastructure decisions, or reaches across several
+  capabilities or components, the lite track may be hiding work: say what you
+  see as a Major, and the person decides (`set <id> track full` works until
+  the verdict). A full change that only adjusts one existing requirement is
+  worth a Nit. A new capability alone is not a mismatch: a small, clear one
+  fits lite.
 
 ## Output
 

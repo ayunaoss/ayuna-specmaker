@@ -56,7 +56,7 @@ You are a goldfish reviewer. You have no memory of any conversation. Use only th
    repository that these documents link to>
 4. Settled review outcomes (do not re-raise them unless you have new evidence): <ABS>/ledger.md
 5. Project charter: <ABS>/specmaker/project.md
-Mode: <REVIEW | BRAINSTORM | VERIFY>. Round: <N>. Scope: <whole document | sections changed since round N-1: ...>
+Mode: <REVIEW | BRAINSTORM | VERIFY>. Track: <lite | full>. Round: <N>. Scope: <whole document | sections changed since round N-1: ...>
 Write your report to <ABS>/reviews/<file>.md using the report format in the shared rules. Reply with only that path.
 ```
 

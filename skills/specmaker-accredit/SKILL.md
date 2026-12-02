@@ -67,7 +67,7 @@ reviewer gets:
 - files inside the repository that the design links to
 - `ledger.md` and `project.md`; for the **codebase** and **consistency**
   lenses, also the living specs and permission to read the repository
-- `Mode: REVIEW`, the round number, and the scope (whole design, or the diff)
+- `Mode: REVIEW`, the track, round and scope (whole design, or the diff)
 
 The **comprehension** reviewer gets only the design files: it tests whether
 the documents stand on their own.
