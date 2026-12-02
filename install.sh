@@ -72,6 +72,11 @@ if [[ $uninstall -eq 1 ]]; then
   for s in "${SKILLS[@]}" "${OPTIONAL[@]}"; do
     if [[ -e "$target/$s" || -L "$target/$s" ]]; then run rm -rf "${target:?}/$s"; [[ $dry -eq 1 ]] || echo "  removed $s"; fi
   done
+  # remove the empty folder the install created (and the default .agents/ around it); never anything else
+  if [[ $dry -eq 0 && -d "$target" ]] && rmdir "$target" 2>/dev/null; then
+    echo "  removed empty $target"
+    [[ "$(basename "$(dirname "$target")")" == ".agents" ]] && rmdir "$(dirname "$target")" 2>/dev/null || true
+  fi
   exit 0
 fi
 

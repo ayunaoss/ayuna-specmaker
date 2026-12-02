@@ -244,11 +244,18 @@ def cmd_rewind(a: argparse.Namespace) -> int:
     for f in (dirty + [p for _, p in committed])[:40]:
         print(f"  {f}")
     parts = ["rewind", c.id, "--to", to] + (["--cr", a.cr] if a.cr else [])
+    # everything that can stop the rewind is checked before a person approves (and signs) it
+    if git(ws, "rev-parse", "--verify", "-q", "HEAD") is None:
+        die("rewind needs at least one commit to back up; commit first")
+    if committed and git(ws, "var", "GIT_COMMITTER_IDENT") is None:
+        die("git has no committer identity (user.name, user.email); set it first, nothing was changed")
+    tag = f"specmaker-backup/{c.id}/{_dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    if git(ws, "check-ref-format", "--branch", tag) is None or git(ws, "rev-parse", "--verify", "-q", tag) is not None:
+        die(f"cannot create backup branch {tag}; try again in a second, nothing was changed")
     rw_base = base or git(ws, "rev-parse", "HEAD")
     payload = {"action": "rewind", "to": to, "sprint": n, "base": rw_base}
     by, via, ctx = confirm_human(ws, f"DISCARD {label} for change '{c.id}' (a backup branch and stash are kept)",
                                  a.by, gate_cmdline(ws, *parts), c, payload)
-    tag = f"specmaker-backup/{c.id}/{_dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
     if git(ws, "branch", tag, "HEAD") is None:
         die("could not create the backup branch; nothing was changed")
     if dirty:

@@ -147,8 +147,8 @@ deltas merge like requirements. `gates` runs the gates of the components a
 sprint touches, their dependents, the users of any contract it changed, and
 the tools and scripts supporting them, each in its own folder. It adds the
 `project.md` gates when a shared or unowned file changed, a component in
-scope has no gates, or no component changed, and runs every gate when the
-scope is unknown. Components list their contracts
+scope has no gates, or no component changed, runs those marked `(always)` in
+every sprint, and runs every gate when the scope is unknown. Components list their contracts
 (the files they expose, in any format) and who uses them; a change declares
 each contract it alters in the LLD, a breaking one with an ADR and an update
 of every user in the same change. Without the file the project is one

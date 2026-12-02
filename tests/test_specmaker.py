@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "skills" / "specmaker" / "scripts" / "specmaker.py"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(SCRIPT.parent))
-from specmaker_core import backlog, gates, merge, phases, roadmap, specs, util, workspace  # noqa: E402  (unit tests call internals)
+from specmaker_core import approvals, backlog, files, gates, merge, phases, roadmap, specs, util, workspace  # noqa: E402  (unit tests call internals)
 from specmaker_core.system import check as system_check  # noqa: E402
 from specmaker_core.system import contracts as system_contracts  # noqa: E402
 from specmaker_core.system import delta as system_delta  # noqa: E402
@@ -1198,6 +1198,20 @@ class SignedGates(unittest.TestCase):
         self.s("phase", "session-expiry", "accredit")
         reviews(p)
 
+    def test_accreditation_binds_base_and_requirements(self) -> None:
+        self.to_accredit()
+        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
+        self.s("verify")
+        f = self.p.change() / "change.json"
+        clean = f.read_text()
+        for field, signed in (("base", "base_digest"), ("req_hashes", "req_digest")):
+            st = json.loads(clean)
+            st["accreditation"][field] = {"AUTH-01": "0" * 64}          # e.g. to hide base drift before archive
+            f.write_text(json.dumps(st))
+            self.assertIn(signed, self.s("verify", ok=False).stdout)
+        f.write_text(clean)
+        self.s("verify")
+
     def test_signed_flow_and_ci_verify(self) -> None:
         self.to_accredit()
         out = self.s("approvers", "check").stdout
@@ -1403,7 +1417,9 @@ class Brevity(unittest.TestCase):
     def test_word_budgets(self) -> None:
         over = []
         for d in sorted((REPO / "skills").iterdir()):
-            words = len((d / "SKILL.md").read_text().split())
+            # the one-line locate command is fixed plumbing, identical in every skill: it is not guidance
+            text = re.sub(r"```bash\nR=\$\(git rev-parse[^\n]+\n```", "", (d / "SKILL.md").read_text())
+            words = len(text.split())
             limit = self.BUDGET.get(d.name, self.DEFAULT)
             if words > limit:
                 over.append(f"{d.name}/SKILL.md: {words} words > {limit}")
@@ -1491,6 +1507,17 @@ class Tidiness(unittest.TestCase):
             self.assertIsNotNone(m, f"{d.name}: locate command missing")
             snippets[d.name] = m.group(1)
         self.assertEqual(len(set(snippets.values())), 1, "locate command differs between skills")
+        # the locate command and doctor's list of install folders name the same places
+        src = (SCRIPT.parent / "specmaker_core" / "doctor.py").read_text()
+        body = src[src.index("def skill_roots"):src.index("return uniq")]
+        doctor_dirs = set(re.findall(r'(?:project|home|cfg) / "([^"]+)"', body))
+        snip = next(iter(snippets.values()))
+        locate_dirs = set(re.findall(r'"\$(?:R|HOME|\{XDG_CONFIG_HOME:-\$HOME/\.config\})/([^"]+?)/specmaker"', snip))
+        locate_dirs |= {"opencode/skills"} if "/opencode/skills/specmaker" in snip else set()
+        plain = {d for d in doctor_dirs if d.endswith("skills") and "plugins" not in d and "cache" not in d}
+        self.assertEqual(sorted(plain - locate_dirs), [], "doctor knows install folders the locate command misses")
+        self.assertEqual(sorted(d for d in locate_dirs - plain if d != "opencode/skills"), [],
+                         "the locate command tries folders doctor does not check")
         tmp = Path(tempfile.mkdtemp(prefix="specmaker-locate-"))
         try:
             subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
@@ -1705,6 +1732,115 @@ class TrackChanges(unittest.TestCase):
         p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
         self.assertIn("cannot change track after accreditation",
                       p.run("set", "session-expiry", "track", "lite", ok=False).stderr)
+
+
+class IntegrityGuards(unittest.TestCase):
+    """Checks that must hold even when state files are edited by hand or a step fails part-way."""
+
+    def setUp(self) -> None:
+        self.p = Project()
+        self.p.run("init")
+        chat_gates(self.p)
+
+    def tearDown(self) -> None:
+        self.p.cleanup()
+
+    def change(self, cid: str):
+        return workspace.Workspace(self.p.tmp / "specmaker").change(cid)
+
+    def test_project_mode_decides_whether_signatures_are_needed(self) -> None:
+        p = self.p
+        docs_only_to_retro(p, "x", living_spec("docs/one", "ONE").replace("## Requirements", "## ADDED Requirements"),
+                           "docs/one")                                       # accredited in chat mode, unsigned
+        self.assertEqual(approvals.check_approvals(self.change("x")).errors, [])
+        set_gate_mode(p, "signed")                                           # the project now requires signatures
+        st = p.state("x")
+        st.pop("human_gates", None)                                          # and the change's copy is gone
+        (p.change("x") / "change.json").write_text(json.dumps(st))
+        self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("x")).errors))
+        st["human_gates"] = "chat"                                           # an unsigned edit cannot loosen it
+        (p.change("x") / "change.json").write_text(json.dumps(st))
+        self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("x")).errors))
+
+    def test_retro_gate_needs_a_readable_plan(self) -> None:
+        p = self.p
+        p.run("new", "y", "--track", "lite")
+        st = p.state("y")
+        st["phase"] = "sprint"
+        (p.change("y") / "change.json").write_text(json.dumps(st))
+        errors = "\n".join(phases.gate(self.change("y"), "retro").errors)
+        self.assertIn("no readable sprint plan", errors)
+        p.write("specmaker/changes/y/backlog.md", BACKLOG)
+        st = p.state("y")
+        st["sprints"] = {"1": {"status": "signed-off"}, "2": {"status": "active"}}
+        st["phase"] = "sprint"
+        (p.change("y") / "change.json").write_text(json.dumps(st))
+        self.assertIn("sprint 2 is active but no longer in the sprint plan",
+                      "\n".join(phases.gate(self.change("y"), "retro").errors))
+
+    def test_archive_keeps_an_h1_section_after_the_requirements(self) -> None:
+        p = self.p
+        living = p.write("specmaker/specs/docs/one/spec.md", living_spec("docs/one", "ONE")
+                         + "\n# Appendix: compliance notes\n\nRetention is 30 days.\n")
+        docs_only_to_retro(p, "more", "# docs/one\n\n## ADDED Requirements\n\n### Requirement: [ONE-02] More\n"
+                           "The system SHALL do more.\n\n#### Scenario: [ONE-02.1] More\n- **WHEN** asked\n"
+                           "- **THEN** it does more\n", "docs/one")
+        p.run("archive", "more")
+        text = living.read_text()
+        self.assertIn("[ONE-02] More", text)
+        self.assertIn("# Appendix: compliance notes\n\nRetention is 30 days.", text)
+        self.assertLess(text.index("[ONE-02]"), text.index("# Appendix"))
+
+    def test_rewind_checks_before_asking(self) -> None:
+        p = Project()                                                        # a repository with no commits
+        try:
+            p.run("init")
+            chat_gates(p)
+            p.run("new", "z", "--track", "lite")
+            p.write("src/a.py", "x = 1\n")
+            r = p.run("rewind", "z", "--to", "head", "--by", "Alex", ok=False)
+            self.assertIn("needs at least one commit", r.stderr)
+            self.assertNotIn("rewinds", p.state("z"))
+            self.assertFalse((p.change("z") / "approvals").exists())
+        finally:
+            p.cleanup()
+
+    def test_unreadable_gate_record_is_a_gate_error(self) -> None:
+        p = self.p
+        set_gates(p)
+        p.run("new", "g", "--track", "lite")
+        p.sh("git add -A && git commit -qm base")
+        p.write("specmaker/changes/g/reviews/sprint-01-gates.json", '{"run":')
+        errors = "\n".join(gates.check_gates_evidence(self.change("g"), 1).errors)
+        self.assertIn("unreadable", errors)
+
+    def test_task_paths_keep_spaces_and_drop_dot_slash(self) -> None:
+        b, _ = backlog.parse_backlog(BACKLOG.replace("files: src/session.py",
+                                                     "files: `docs/user guide.md`, ./src/session.py"))
+        story = b.stories["S1"]
+        allowed = files.task_paths(story)
+        self.assertIn("docs/user guide.md", allowed)
+        self.assertIn("src/session.py", allowed)
+        self.assertTrue(files.path_allowed("docs/user guide.md", allowed))
+        self.assertTrue(files.path_allowed("./src/session.py", allowed))
+
+    def test_hand_edited_history_is_reported_not_crashed_on(self) -> None:
+        p = self.p
+        p.run("new", "h", "--track", "lite")
+        st = p.state("h")
+        st["rewinds"] = [None]
+        st["superseded_accreditations"] = [None]
+        st["requests"] = {"CR-001": None}
+        (p.change("h") / "change.json").write_text(json.dumps(st))
+        errors = "\n".join(approvals.check_approvals(self.change("h")).errors)
+        self.assertIn("'rewinds' must be a list of records", errors)
+        self.assertIn("CR-001 is not a request record", errors)
+        p.run("status", "h")
+        st["sprints"] = {"1": "done"}                                        # a broken sprint record stops cleanly
+        (p.change("h") / "change.json").write_text(json.dumps(st))
+        self.assertIn("'sprints' must map sprint numbers to records", p.run("status", "h", ok=False).stderr)
+        (p.change("h") / "change.json").write_text("{not json")
+        self.assertIn("is not valid JSON", p.run("status", "h", ok=False).stderr)
 
 
 class PlanBeforeImplementation(unittest.TestCase):
@@ -2591,15 +2727,35 @@ class SystemMap(unittest.TestCase):
         self.assertIn("components in scope: app-b, tool-c", notes)
         p.write("libs/lib-a/a.go", "x\n")                                   # a library pulls in what depends on it
         self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0]], ["app-b", "lib-a", "tool-c"])
+        p.sh("git add -A && git commit -qm work")
         out = p.run("gates", "x", "1").stdout                                # each gate runs in its folder
         self.assertIn("--> lib-a/test: test -f README (in libs/lib-a)", out)
         self.assertNotIn("project-gate", out)
         self.assertEqual(gates.check_gates_evidence(c, 1).errors, [])
+        p.write("libs/lib-a/a.go", "y\n")                                   # edited after the run, not committed
+        self.assertIn("uncommitted changes the gates never saw (libs/lib-a/a.go)",
+                      "\n".join(gates.check_gates_evidence(c, 1).errors))
+        p.sh("git checkout -q -- libs/lib-a/a.go")
         p.write("README.md", "# changed\n")                                 # a shared path brings the project gates
         plan, notes, _ = gates.gate_plan(c, 1)
         self.assertEqual(plan[0]["component"], None)
         self.assertTrue(any("README.md is shared" in n for n in notes))
         self.assertIn("gate 'test' was not run", "\n".join(gates.check_gates_evidence(c, 1).errors))
+
+    def test_always_gates_run_in_every_sprint(self) -> None:
+        p = self.p
+        c = self.scoped("lib-a app-b tool-c")                                # every component has gates
+        pm = p.tmp / "specmaker/project.md"
+        pm.write_text(pm.read_text().replace("- test: `echo project-gate`",
+                                             "- test: `echo project-gate`\n- guard (always): `echo whole-repo`"))
+        p.write("apps/app-b/main.go", "x\n")
+        plan, notes, _ = gates.gate_plan(c, 1)
+        self.assertEqual([(g["component"], g["name"]) for g in plan],
+                         [(None, "guard"), ("app-b", "test"), ("tool-c", "test")])   # not the plain project gate
+        self.assertIn("project.md gates marked (always) run too: guard", notes)
+        p.write("README.md", "# changed\n")                                 # a shared file: every project gate, once
+        names = [g["name"] for g in gates.gate_plan(c, 1)[0] if g["component"] is None]
+        self.assertEqual(names, ["test", "guard"])
 
     def test_component_without_gates_falls_back(self) -> None:
         p = self.p

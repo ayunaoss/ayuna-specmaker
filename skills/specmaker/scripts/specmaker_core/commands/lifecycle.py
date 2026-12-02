@@ -107,7 +107,7 @@ def cmd_status(a: argparse.Namespace) -> int:
             "flagged_decisions": flagged_decisions(c),
             "approval_problems": check_approvals(c).errors,
             "requests": {k: {"status": r.get("status"), "blocker": r.get("blocker"), "title": r.get("title")}
-                         for k, r in sorted(c.state.get("requests", {}).items())},
+                         for k, r in sorted((c.state.get("requests") or {}).items()) if isinstance(r, dict)},
             "amendments": len(c.state.get("amendments", [])),
             "last_event": (c.state.get("history") or [{}])[-1],
         }
@@ -321,16 +321,19 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     lock = {c.rel(f): sha256(f) for f in c.design_files()} if a.verdict in ("approved", "conditional") else None
     rnd = len(c.state.get("amendments", []))
     head = git(ws, "rev-parse", "HEAD")
+    base, req_hashes = (base_hashes(c), delta_req_hashes(c)) if lock is not None else (None, None)
     payload = {"action": "accredit", "verdict": a.verdict, "conditions": a.condition or [],
                "lock_digest": digest(lock) if lock is not None else None, "round": rnd, "head": head}
+    if lock is not None:
+        payload.update(base_digest=digest(base), req_digest=digest(req_hashes))
     by, via, ctx = confirm_human(ws, f"record verdict '{a.verdict.upper()}' for design of change '{c.id}'", a.by,
                                  gate_cmdline(ws, *parts), c, payload)
     rec = {"verdict": a.verdict, "by": by, "via": via, "at": now(), "conditions": a.condition or [], "round": rnd,
            "head": head, "context": ctx}
     if lock is not None:
         rec["lock"] = lock
-        rec["base"] = base_hashes(c)
-        rec["req_hashes"] = delta_req_hashes(c)
+        rec["base"] = base
+        rec["req_hashes"] = req_hashes
     c.state["accreditation"] = rec
     if lock is not None:
         set_checkpoint(c, "design approval")

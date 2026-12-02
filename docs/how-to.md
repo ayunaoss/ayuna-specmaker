@@ -172,7 +172,7 @@ Useful options:
 | `--explicit-only` | The agent loads specmaker skills only when you name them; they never auto-trigger. In Claude Code this also stops the core skill from loading a phase skill for you, so name each phase yourself (`/specmaker-propose` and so on) |
 | `--with-monorepo` | Also install the optional `specmaker-monorepo` companion skill (Nx polyglot monorepos with ayuna-nxtools) |
 | `--dry-run` | Show what would be installed |
-| `--uninstall` | Remove the seven skill folders from the target |
+| `--uninstall` | Remove the specmaker skill folders, including the optional `specmaker-monorepo`, from the target |
 
 Check the result, whichever way you installed:
 
@@ -1205,7 +1205,8 @@ section applies. The full rules are in
 | `tool` | A folder of supporting code: setup, configuration, deployment, operation | folder |
 | `script` | One file that does one supporting job (`.sh`, `.py`, `.mjs`, `.mts`) | file |
 
-Libraries and applications own at least one capability. Only libraries can
+Applications own at least one capability, and so do libraries, except a
+contract library (shared definitions, below). Only libraries can
 be under **Depends on** (code dependencies). Tools and scripts list the
 components they set up or deploy under **Supports**.
 
@@ -1283,7 +1284,10 @@ the components that depend on them, and of the tools and scripts that support
 them. A folder component's gates run inside its folder, so `go test ./...`
 tests only that component; a script's gates run from the project root. The
 `project.md` gates run as well when a shared path or a file outside every
-component changed, or a component in scope has no gates of its own. When the
+component changed, or a component in scope has no gates of its own. A
+whole-repo check that must run in every sprint (a dependency guard, a licence
+scan) is a `project.md` gate marked `(always)`:
+``- guard (always): `<command>` ``. When the
 scope is unknown (no git base, or a map delta that does not merge), every
 gate runs. A component whose folder a later sprint creates is skipped until
 then:
@@ -1485,7 +1489,7 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `scenario ... is not covered by any story` | Add the ID to a story's `**Covers**` |
 | `task has no 'files:' boundary` | End the task line with `- files: path/a, path/b` |
 | `design changed after accreditation` | Undo the edit, or `S amend` to reopen the design on purpose |
-| `gates ran at <sha> but HEAD is <sha>` | Commit, then run `S gates <id> N` again |
+| `gates ran at <sha> but code changed since (...)` / `code has uncommitted changes the gates never saw` | Commit, then run `S gates <id> N` again: sign-off needs gates that ran on the code being signed off |
 | `the backlog and sprint plan are not approved` / `the backlog changed since the plan was approved` | A person reviews the plan and runs `S approve-plan <id>` (§4.5) |
 | `epic E2 (...) has no features` / `feature F3 (...) has no stories` | Complete the tree, or remove the empty epic or feature |
 | `code outside specmaker/ changed since the last checkpoint` | Revert work done ahead of the sprint (or stash unrelated work). If it should stay, a person accepts it with `--accept-prior "<reason>"` |

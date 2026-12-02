@@ -24,6 +24,11 @@ def covered_req_digest(c: "Change", reqs: List[str], hashes: Optional[Dict[str, 
     return digest({rid: hashes.get(rid) for rid in reqs})
 
 
+def objects(v) -> list:
+    """The records in a state list, skipping anything that is not one (a hand edit; check_approvals reports it)."""
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
 def decision_records(c: "Change") -> List[Tuple[str, str, dict, dict]]:
     """(label, action, record, facts) for every human decision on a change, current and historical.
 
@@ -32,18 +37,24 @@ def decision_records(c: "Change") -> List[Tuple[str, str, dict, dict]]:
     st = c.state
 
     def acc_facts(acc: dict) -> dict:
-        return {"verdict": acc.get("verdict"), "conditions": acc.get("conditions") or [],
-                "lock_digest": digest(acc["lock"]) if acc.get("lock") else None, "round": acc.get("round"),
-                "head": acc.get("head")}
+        facts = {"verdict": acc.get("verdict"), "conditions": acc.get("conditions") or [],
+                 "lock_digest": digest(acc["lock"]) if acc.get("lock") else None, "round": acc.get("round"),
+                 "head": acc.get("head")}
+        if acc.get("lock"):   # what archive's drift check and sign-off validity rely on
+            facts["_bind"] = {"base_digest": digest(acc.get("base") or {}),
+                              "req_digest": digest(acc.get("req_hashes") or {})}
+        return facts
     acc = st.get("accreditation")
     if acc and acc.get("verdict"):
         out.append(("accreditation", "accredit", acc, {**acc_facts(acc), "_current": True}))
-    for i, old in enumerate(st.get("superseded_accreditations", [])):
+    for i, old in enumerate(objects(st.get("superseded_accreditations"))):
         if old.get("verdict"):
             out.append((f"superseded accreditation #{i + 1}", "accredit", old, acc_facts(old)))
-    for n, s in sorted(st.get("sprints", {}).items(), key=lambda kv: int(kv[0])):
+    sprints = st.get("sprints") if isinstance(st.get("sprints"), dict) else {}
+    for n, s in sorted(((k, v) for k, v in sprints.items() if isinstance(v, dict) and str(k).isdigit()),
+                       key=lambda kv: int(kv[0])):
         entries = [(f"sprint {n} sign-off", s, True)] + \
-                  [(f"sprint {n} sign-off (history #{k + 1})", h, False) for k, h in enumerate(s.get("history", []))]
+                  [(f"sprint {n} sign-off (history #{k + 1})", h, False) for k, h in enumerate(objects(s.get("history")))]
         for label, rec, current in entries:
             if rec.get("status") != "signed-off" and not (rec.get("context") or {}).get("approval"):
                 continue
@@ -52,30 +63,31 @@ def decision_records(c: "Change") -> List[Tuple[str, str, dict, dict]]:
                 continue
             out.append((label, "signoff", rec, {"sprint": int(n), "run": rec.get("run"), "base_sha": rec.get("base_sha"),
                                                 "_current": current, "_n": int(n)}))
-    for cid, r in sorted(st.get("requests", {}).items()):
-        d = r.get("decision")
-        if d:
+    requests = st.get("requests") if isinstance(st.get("requests"), dict) else {}
+    for cid, r in sorted(requests.items()):
+        d = r.get("decision") if isinstance(r, dict) else None
+        if isinstance(d, dict):
             out.append((f"{cid} decision", "cr-decide", d, {"outcome": d.get("outcome"), "reason": d.get("reason"),
                                                          "class": d.get("class"), "pre_lock": d.get("pre_lock"),
                                                          "_cid": cid}))
-    for i, rw in enumerate(st.get("rewinds", [])):
+    for i, rw in enumerate(objects(st.get("rewinds"))):
         out.append((f"rewind #{i + 1} to {rw.get('to')}", "rewind", rw,
                     {"to": rw.get("to"), "sprint": rw.get("sprint"), "base": rw.get("base")}))
-    for i, am in enumerate(st.get("amendments", [])):
+    for i, am in enumerate(objects(st.get("amendments"))):
         gated = am.get("wording_only") or am.get("over_budget")
         if am.get("approved") or gated:
             out.append((f"amendment #{i + 1} approval", "amend", am.get("approved") or {},
                         {"index": i, "reason": am.get("reason"), "crs": am.get("crs") or [],
                          "wording_only": bool(am.get("wording_only")), "over_budget": am.get("over_budget"),
                          "req_digest": digest(am.get("req_hashes_before") or {}), "_required": True}))
-    for i, pa in enumerate(st.get("plan_approvals", [])):
+    for i, pa in enumerate(objects(st.get("plan_approvals"))):
         out.append((f"plan approval #{i + 1}", "plan", pa, {"backlog_digest": pa.get("backlog_digest"),
                                                             "sprints": pa.get("sprints")}))
-    for i, ap in enumerate(st.get("accepted_prior", [])):
+    for i, ap in enumerate(objects(st.get("accepted_prior"))):
         out.append((f"accepted prior changes #{i + 1}", "accept-prior", ap,
                     {"sprint": ap.get("sprint"), "files": ap.get("files"), "reason": ap.get("reason"),
                      "checkpoint": ap.get("checkpoint")}))
-    for i, g in enumerate(st.get("gate_changes", [])):
+    for i, g in enumerate(objects(st.get("gate_changes"))):
         out.append((f"human_gates change #{i + 1}", "set-human-gates", g, {"from": g.get("from"), "value": g.get("value")}))
     return out
 
@@ -131,9 +143,14 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
     Signed records must match their statement exactly; every statement must belong to a record; decisions must
     still mean what was signed (design lock, sprint evidence, request status). Unsigned decisions are errors
     when signatures are required: by the caller (CI: `verify --require-signed`) or by the change's own mode."""
-    must_sign = require_signed or c.state.get("human_gates") == "signed"
+    must_sign = require_signed or human_gate_mode(c.ws, c) == "signed"
     signers = signers_file()
     rep, chain = verify_chain(c, signers)
+    for key in ("superseded_accreditations", "rewinds", "amendments", "plan_approvals", "accepted_prior",
+                "gate_changes"):
+        v = c.state.get(key)
+        if v is not None and (not isinstance(v, list) or any(not isinstance(x, dict) for x in v)):
+            rep.err("change.json", f"'{key}' must be a list of records; it was edited by hand")
     used: Dict[int, str] = {}
     sig_of: Dict[int, int] = {}          # id(record) -> statement seq, for later semantic checks
     for label, action, rec, facts in decision_records(c):
@@ -176,6 +193,11 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
         bad = [k for k, v in facts.items() if not k.startswith("_") and pay.get(k) != v]
         if action == "cr-decide" and facts.get("_cid") not in (pay.get("requests") or []):
             bad.append("requests")
+        for k, v in (facts.get("_bind") or {}).items():
+            if k not in pay:
+                rep.warn("approvals", f"{label}: signed before specmaker bound '{k}'; it is not covered by the signature")
+            elif pay[k] != v:
+                bad.append(k)
         if bad:
             rep.err("approvals", f"{label}: the record differs from what was signed ({', '.join(bad)}); "
                     f"change.json may have been edited")
@@ -204,7 +226,7 @@ def check_signoff_still_valid(c: "Change", label: str, n: int, pay: dict, seq: i
     if pay.get("req_digest") != covered_req_digest(c, reqs):
         # allowed only when every change since then came through signed wording-only amendments
         trailing = []
-        for am in reversed(c.state.get("amendments", [])):
+        for am in reversed(objects(c.state.get("amendments"))):
             if not am.get("wording_only"):
                 break
             trailing.append(am)
@@ -227,8 +249,11 @@ def check_request_status(c: "Change") -> Report:
     rep = Report()
     st = c.state
     acc = st.get("accreditation") or {}
-    amends = st.get("amendments", [])
-    for cid, r in sorted(st.get("requests", {}).items()):
+    amends = objects(st.get("amendments"))
+    for cid, r in sorted((st.get("requests") or {}).items()):
+        if not isinstance(r, dict) or not isinstance(r.get("decision") or {}, dict):
+            rep.err("requests", f"{cid} is not a request record; change.json was edited by hand")
+            continue
         status, d = r.get("status"), r.get("decision")
         if status == "parked":
             if d:
@@ -257,17 +282,21 @@ def flagged_decisions(c: "Change") -> List[str]:
     """Human decisions recorded 'via terminal' from inside an AI agent's process tree."""
     out = []
     def chk(label: str, rec: Optional[dict]) -> None:
-        ctx = (rec or {}).get("context") or {}
+        if not isinstance(rec, dict):
+            return
+        ctx = rec.get("context") or {}
+        if not isinstance(ctx, dict):
+            return
         if ctx.get("suspect"):
             out.append(f"{label} by {rec.get('by')} was recorded from inside an agent process "
                        f"({', '.join(ctx.get('agent_processes', []) + ctx.get('agent_env', []))}); confirm it was a person")
     chk("accreditation", c.state.get("accreditation"))
-    for n, s in sorted(c.state.get("sprints", {}).items()):
-        if s.get("status") == "signed-off":
+    for n, s in sorted((c.state.get("sprints") or {}).items()):
+        if isinstance(s, dict) and s.get("status") == "signed-off":
             chk(f"sprint {n} sign-off", s)
-    for cid, r in sorted(c.state.get("requests", {}).items()):
-        chk(f"{cid} decision", r.get("decision"))
-    for rw in c.state.get("rewinds", []):
+    for cid, r in sorted((c.state.get("requests") or {}).items()):
+        chk(f"{cid} decision", r.get("decision") if isinstance(r, dict) else None)
+    for rw in objects(c.state.get("rewinds")):
         chk(f"rewind to {rw.get('to')}", rw)
     return out
 
@@ -446,6 +475,7 @@ def sign_approval(ws: Workspace, change: Optional["Change"], what: str, by: Opti
         die("internal: signed approvals need a change")
     if not change.state.get("change_uid"):
         change.state["change_uid"] = uuid.uuid4().hex
+        change.save()   # the statement names it; it must survive a command that stops after signing
     adir = change.p("approvals")
     adir.mkdir(parents=True, exist_ok=True)
     files, _ = statement_files(change)

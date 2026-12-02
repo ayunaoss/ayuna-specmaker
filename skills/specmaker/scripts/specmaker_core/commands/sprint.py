@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from typing import List
 
 from ..approvals import check_approvals, confirm_human, covered_req_digest, gate_cmdline
@@ -41,7 +42,9 @@ def cmd_gates(a: argparse.Namespace) -> int:
            "notes": notes, "results": results}
     gf = gates_file(c, a.n)
     gf.parent.mkdir(parents=True, exist_ok=True)
-    gf.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+    tmp = gf.with_name(gf.name + ".tmp")
+    tmp.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, gf)   # a reader never sees half a record
     c.log("gates", f"sprint {a.n}: {'PASS' if rec['passed'] else 'FAIL'}")
     c.save()
     print(f"{'PASS' if rec['passed'] else 'FAIL'} - recorded in {c.rel(gf)}")

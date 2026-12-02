@@ -80,11 +80,18 @@ def task_paths(story: "Story") -> List[str]:
     for _, _, text, _ in story.tasks:
         m = re.search(r"\bfiles?\s*:\s*(.+?)(?:\s+[\u2014-]\s+owner\s*:.*)?$", text, re.I)
         if m:
-            out += [x.strip(" `'\"") for x in re.split(r"[,\s]+", m.group(1)) if x.strip(" `'\"")]
+            for x in m.group(1).split(","):
+                x = x.strip().strip("`'\"").strip()
+                while x.startswith("./"):
+                    x = x[2:]
+                if x:
+                    out.append(x)
     return out
 
 
 def path_allowed(path: str, allowed: List[str]) -> bool:
+    while path.startswith("./"):
+        path = path[2:]
     for a in allowed:
         a = a.rstrip("/")
         if path == a or path.startswith(a + "/") or fnmatch.fnmatch(path, a):

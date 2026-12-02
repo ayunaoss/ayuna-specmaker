@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .specs import (
-    capability_of, delta_req_ids, H2_RE, lint_living, living_spec_path, living_texts, load_living,
-    parse_requirements, REQ_LOOSE_RE, Requirement,
+    capability_of, delta_req_ids, lint_living, living_spec_path, living_texts, load_living, parse_requirements,
+    REQ_LOOSE_RE, Requirement, SECTION_END_RE,
 )
 from .system.map import living_system, parse_components
 from .util import die, read, Skipper, STATE_FILE, strip_comments, today
@@ -49,7 +49,7 @@ def split_living(text: str) -> Tuple[str, List[Requirement], str]:
             continue
         if first_req is None and REQ_LOOSE_RE.match(ln):
             first_req = i
-        if H2_RE.match(ln):
+        if SECTION_END_RE.match(ln):
             end = i
             break
     if start is None:
@@ -138,8 +138,8 @@ def merge_change(change: Change, plan: Dict[Path, str]) -> List[str]:
                 problems.append(f"[{rid}] was not part of this change but changed during merge")
     for target, text in outputs.items():
         old = target.read_text(encoding="utf-8") if target.is_file() else ""
-        old_extra = re.sub(r"(?ms)^###\s+Requirement:.*?(?=^##\s|\Z)", "", strip_comments(old))
-        new_extra = re.sub(r"(?ms)^###\s+Requirement:.*?(?=^##\s|\Z)", "", strip_comments(text))
+        old_extra = re.sub(r"(?ms)^###\s+Requirement:.*?(?=^#{1,2}\s|\Z)", "", strip_comments(old))
+        new_extra = re.sub(r"(?ms)^###\s+Requirement:.*?(?=^#{1,2}\s|\Z)", "", strip_comments(text))
         if old and old_extra.split() != new_extra.split():
             problems.append(f"text outside requirement blocks changed in {target.relative_to(change.ws.project)}")
     # lint the result as it would be on disk: touched files fully, duplicate IDs across all files

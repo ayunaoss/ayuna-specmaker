@@ -83,7 +83,8 @@ def skill_meta(d: Path) -> Dict[str, str]:
 
 
 def skill_roots(project: Path) -> List[Path]:
-    """Folders that hold skill folders, for every harness and install method specmaker supports."""
+    """Folders that hold skill folders, for every harness and install method specmaker supports.
+    Keep in step with the locate command at the top of every SKILL.md (a test compares them)."""
     home = Path.home()
     cfg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     plain = [project / ".agents/skills", project / ".opencode/skills", project / ".claude/skills",
@@ -91,7 +92,8 @@ def skill_roots(project: Path) -> List[Path]:
              home / ".gemini/config/skills", home / ".gemini/antigravity/skills",
              home / ".gemini/antigravity-cli/skills", home / ".gemini/skills", home / ".codex/skills"]
     globs = [(project / ".agents/plugins", "*/skills"), (home / ".gemini/config/plugins", "*/skills"),
-             (home / ".claude/plugins/cache", "*/specmaker/*/skills"),
+             (Path(os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR") or home / ".claude/plugins") / "cache",
+              "*/specmaker/*/skills"),
              (home / ".codex/plugins/cache", "*/specmaker/*/skills")]
     out = [d for d in plain if (d / "specmaker/SKILL.md").is_file()]
     for base, pat in globs:
@@ -150,6 +152,10 @@ def doctor_checks(ws: Workspace) -> List[Tuple[str, str, str]]:
         if (root / "specmaker").resolve() == here:
             continue
         other = skill_meta(root / "specmaker").get("version", "?")
+        if not (root / "specmaker/scripts/specmaker_core/cli.py").is_file():
+            add(("WARN", "copies", f"{root}/specmaker is an old single-file install (no scripts/specmaker_core/); "
+                 f"reinstall or remove it"))
+            continue
         status = "PASS" if other == VERSION else "WARN"
         add((status, "copies", f"{root}/specmaker is version {other}"
              + ("" if other == VERSION else f"; an agent may load it instead of {VERSION}: update or remove it")))

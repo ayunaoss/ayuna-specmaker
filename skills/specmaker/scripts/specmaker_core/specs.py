@@ -17,6 +17,7 @@ SCN_RE = re.compile(r"^####\s+Scenario:\s*\[(" + ID_RE + r")\.(\d{1,3})\]\s*(.*?
 SCN_LOOSE_RE = re.compile(r"^####\s+Scenario:")
 DELTA_SECTION_RE = re.compile(r"^##\s+(ADDED|MODIFIED|REMOVED)\s+Requirements\s*$", re.I)
 H2_RE = re.compile(r"^##\s+")
+SECTION_END_RE = re.compile(r"^#{1,2}\s")   # an H1 or H2 ends a requirement and the requirements section
 STEP_RE = re.compile(r"^\s*[-*]\s+\*\*(GIVEN|WHEN|THEN|AND|BUT)\*\*", re.I)
 NORMATIVE_RE = re.compile(r"\b(SHALL|MUST)\b")
 
@@ -56,7 +57,7 @@ def parse_requirements(text: str, delta: bool) -> Tuple[List[Requirement], Repor
                     cur_scn[2].append(line)
             continue
         m = DELTA_SECTION_RE.match(line)
-        if m or H2_RE.match(line):
+        if m or SECTION_END_RE.match(line):
             cur, cur_scn = None, None
             if m:
                 section = m.group(1).upper()

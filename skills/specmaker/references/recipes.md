@@ -24,5 +24,5 @@
    code that proves it (`<!-- code:src/auth/session.ts:42 -->`).
 5. Write a short LLD with `File Boundary: none (documentation only)`.
 6. Accredit with the quick preset; a human confirms the behaviour is real.
-7. Go `phase <id> retro` (a docs-only change skips scrum and sprint), then
-   archive. Tag existing tests with scenario IDs over time.
+7. Go `phase <id> retro` (a docs-only change skips scrum and sprint), write a
+   short `retro.md` (`specmaker-retro`), then archive. Tag existing tests with scenario IDs over time.

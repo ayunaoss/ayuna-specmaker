@@ -24,7 +24,7 @@ TypeScript. Run every command from the monorepo root unless stated otherwise.
 **Locate this skill** (your harness may not say where it lives):
 
 ```bash
-R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "${CLAUDE_SKILL_DIR}/../specmaker-monorepo" "$R/.opencode/skills/specmaker-monorepo" "$R/.agents/skills/specmaker-monorepo" "$R/.claude/skills/specmaker-monorepo" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/specmaker-monorepo" "$HOME/.agents/skills/specmaker-monorepo" "$HOME/.claude/skills/specmaker-monorepo" "$HOME/.gemini/config/skills/specmaker-monorepo" $(ls -d "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$HOME/.claude/plugins}"/cache/*/specmaker/*/skills/specmaker-monorepo "$HOME"/.codex/plugins/cache/*/specmaker/*/skills/specmaker-monorepo "$R"/.agents/plugins/*/skills/specmaker-monorepo "$HOME"/.gemini/config/plugins/*/skills/specmaker-monorepo 2>/dev/null | sort -V | tail -1); do [ -f "$d/assets/tools/go_guard/guard.py" ] && { d=$(cd "$d" && pwd); case "$d" in "$R"/*) echo "${d#"$R"/}";; *) echo "$d";; esac; break; }; done
+R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "${CLAUDE_SKILL_DIR}/../specmaker-monorepo" "$R/.opencode/skills/specmaker-monorepo" "$R/.agents/skills/specmaker-monorepo" "$R/.claude/skills/specmaker-monorepo" "$R/.agent/skills/specmaker-monorepo" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/specmaker-monorepo" "$HOME/.agents/skills/specmaker-monorepo" "$HOME/.claude/skills/specmaker-monorepo" "$HOME/.gemini/config/skills/specmaker-monorepo" "$HOME/.gemini/antigravity/skills/specmaker-monorepo" "$HOME/.gemini/antigravity-cli/skills/specmaker-monorepo" "$HOME/.gemini/skills/specmaker-monorepo" "$HOME/.codex/skills/specmaker-monorepo" $(ls -d "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$HOME/.claude/plugins}"/cache/*/specmaker/*/skills/specmaker-monorepo "$HOME"/.codex/plugins/cache/*/specmaker/*/skills/specmaker-monorepo "$R"/.agents/plugins/*/skills/specmaker-monorepo "$HOME"/.gemini/config/plugins/*/skills/specmaker-monorepo 2>/dev/null | sort -V | tail -1); do [ -f "$d/assets/tools/go_guard/guard.py" ] && { d=$(cd "$d" && pwd); case "$d" in "$R"/*) echo "${d#"$R"/}";; *) echo "$d";; esac; break; }; done
 ```
 
 Call the printed folder `MR`. The language guides are in `$MR/references/` and
@@ -182,6 +182,7 @@ When the repository also uses specmaker:
 - **project.md Quality Gates:** use the scoped check commands from the
   language guides (or the Nx targets), plus the Go guard when Go is used. With a
   system map, give each component its own check commands as `Gates` (they
-  run in its folder) and keep whole-repo checks in `project.md`.
+  run in its folder) and keep whole-repo checks, such as the Go guard, in
+  `project.md` named `<name> (always)` so they run in every sprint.
 - **sprint:** scaffold with the generators above; never hand-write what a
   generator produces.

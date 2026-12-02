@@ -58,7 +58,17 @@ class Change:
     def __init__(self, ws: Workspace, d: Path) -> None:
         self.ws = ws
         self.dir = d
-        self.state = json.loads(read(d / STATE_FILE))
+        where = f"{d.name}/{STATE_FILE}"
+        try:
+            self.state = json.loads(read(d / STATE_FILE))
+        except ValueError as e:
+            die(f"{where} is not valid JSON ({e}); restore it from git")
+        if not isinstance(self.state, dict):
+            die(f"{where} must hold one JSON object; restore it from git")
+        sprints = self.state.get("sprints", {})
+        if not isinstance(sprints, dict) or any(not str(k).isdigit() or not isinstance(v, dict)
+                                                for k, v in sprints.items()):
+            die(f"{where}: 'sprints' must map sprint numbers to records; it was edited by hand, restore it from git")
         self.id = self.state.get("id", d.name)  # archived folders are named YYYY-MM-DD-<id>
 
     def save(self) -> None:

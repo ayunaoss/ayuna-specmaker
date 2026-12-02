@@ -177,13 +177,19 @@ def gate(change: Change, target: str) -> Report:
     elif target == "retro":
         if change.state.get("docs_only"):
             return rep
-        _, b = check_backlog(change)
+        brep, b = check_backlog(change)
+        rep.errors += brep.errors      # a missing or broken backlog cannot show that the planned work is done
         sprints = change.state.get("sprints", {})
-        if b:
+        if b is None or not b.plan:
+            rep.err("backlog.md", "no readable sprint plan, so there is nothing to show every sprint was signed off")
+        else:
             for n in sorted(b.plan):
                 if sprints.get(str(n), {}).get("status") != "signed-off":
                     rep.err("sprints", f"sprint {n} is not signed off"
                             + (f" (it is {sprints[str(n)]['status']})" if str(n) in sprints else ""))
+        for n, s in sorted(sprints.items()):
+            if s.get("status") in ("active", "interrupted", "reopened") and (b is None or int(n) not in b.plan):
+                rep.err("sprints", f"sprint {n} is {s['status']} but no longer in the sprint plan")
         rep.extend(check_removals(change))
         rep.extend(check_system(change, disk=True))
 

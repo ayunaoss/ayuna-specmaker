@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import List, Tuple
@@ -11,18 +12,23 @@ from typing import List, Tuple
 from .files import changed_files, skip_path
 from .system.contracts import contract_users, contracts_in
 from .system.delta import effective_system
-from .system.map import GATE_RE, KIND_PATH, owner_of, path_problem, system_dependents
+from .system.map import KIND_PATH, owner_of, path_problem, system_dependents
 from .util import find_section, read, Report, sections, strip_comments
 from .workspace import Change, git, git_z, Workspace
 
 
-def quality_gates(ws: Workspace) -> List[Tuple[str, str]]:
+PROJECT_GATE_RE = re.compile(r"^\s*[-*]\s+\**([A-Za-z][\w .-]*?)\**(\s*\(always\))?\s*:\s*`([^`]+)`\s*$", re.I)
+
+
+def quality_gates(ws: Workspace) -> List[Tuple[str, str, bool]]:
+    """project.md Quality Gates as (name, command, always). A gate named '<name> (always)' runs in every
+    sprint even with a system map: a whole-repo check such as a dependency guard."""
     pm = ws.root / "project.md"
     if not pm.is_file():
         return []
     body = find_section(sections(read(pm), 2), "quality gates") or ""
-    return [(m.group(1).strip(), m.group(2).strip()) for ln in strip_comments(body).splitlines()
-            if (m := GATE_RE.match(ln))]
+    return [(m.group(1).strip(), m.group(3).strip(), bool(m.group(2)))
+            for ln in strip_comments(body).splitlines() if (m := PROJECT_GATE_RE.match(ln))]
 
 
 def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
@@ -31,9 +37,11 @@ def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
     changed files touch (and the users of contracts they change), of the components that depend on
     them, and of the tools and scripts that support them. A folder component's gates run inside its folder; a script's from the project
     root. The project.md gates run as well when a shared path or a file outside every component
-    changes, or a component in scope has no gates. When the scope is unknown (no git base, or a
-    delta that does not merge), every gate runs."""
-    project = [{"component": None, "name": g, "cmd": cmd, "cwd": "."} for g, cmd in quality_gates(c.ws)]
+    changes, or a component in scope has no gates; those named '<name> (always)' run in every sprint.
+    When the scope is unknown (no git base, or a delta that does not merge), every gate runs."""
+    gates = quality_gates(c.ws)
+    project = [{"component": None, "name": g, "cmd": cmd, "cwd": "."} for g, cmd, _ in gates]
+    always = [{"component": None, "name": g, "cmd": cmd, "cwd": "."} for g, cmd, every in gates if every]
     m, rep, _, _ = effective_system(c)
     if m is None:
         return project, [], []
@@ -84,6 +92,9 @@ def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
     if why and project:
         notes.append("project.md gates run too: " + "; ".join(why))
         plan = project + plan
+    elif always:
+        notes.append(f"project.md gates marked (always) run too: {', '.join(g['name'] for g in always)}")
+        plan = always + plan
     uncovered = [] if project else bare
     if uncovered:
         notes.append(f"no gate covers: {', '.join(uncovered)} (project.md lists no Quality Gates)")
@@ -112,7 +123,13 @@ def check_gates_evidence(c: Change, n: int) -> Report:
     if not gf.is_file():
         rep.err("gates", f"no gate run recorded; run `specmaker.py gates {c.id} {n}`")
         return rep
-    rec = json.loads(read(gf))
+    try:
+        rec = json.loads(read(gf))
+        if not isinstance(rec, dict):
+            raise ValueError("not an object")
+    except (ValueError, OSError) as e:
+        rep.err("gates", f"the gate record {gf.name} is unreadable ({e}); run `specmaker.py gates {c.id} {n}` again")
+        return rep
     run = c.state.get("sprints", {}).get(str(n), {}).get("run")
     if run and rec.get("run") != run:
         rep.err("gates", f"the recorded gate run predates this sprint's (re)start; run `specmaker.py gates {c.id} {n}` again")
@@ -120,7 +137,9 @@ def check_gates_evidence(c: Change, n: int) -> Report:
         failed = [gate_key(g) for g in rec.get("results", []) if g.get("exit") != 0]
         rep.err("gates", "last gate run failed: " + ", ".join(failed))
     head = git(c.ws, "rev-parse", "HEAD")
-    if head and rec.get("sha") and rec.get("sha") != head:
+    if head and not rec.get("sha"):
+        rep.err("gates", "the recorded gate run has no commit (it ran before the first commit); run gates again")
+    elif head and rec.get("sha") != head:
         between = git_z(c.ws, "diff", "--name-only", "-z", "--relative", rec["sha"], "HEAD")
         code_changes = [f for f in (between or ["?"]) if not skip_path(f, c.ws)]
         if code_changes:
@@ -128,6 +147,13 @@ def check_gates_evidence(c: Change, n: int) -> Report:
                     f"({', '.join(code_changes[:5])}); re-run gates on the code being signed off")
     if rec.get("dirty"):
         rep.warn("gates", "gates ran on a working tree with uncommitted changes; commit before sign-off for a reproducible record")
+    if head:
+        uncommitted = [f for f in (git_z(c.ws, "diff", "--name-only", "-z", "--relative", "HEAD") or [])
+                       + (git_z(c.ws, "ls-files", "--others", "--exclude-standard", "-z") or [])
+                       if not skip_path(f, c.ws)]
+        if uncommitted:
+            rep.err("gates", f"code has uncommitted changes the gates never saw ({', '.join(sorted(set(uncommitted))[:5])}); "
+                    f"commit, then run gates again")
     ran = {(g.get("component"), g["name"]): g.get("cmd") for g in rec.get("results", [])}
     for g in plan:
         key = (g["component"], g["name"])
