@@ -120,6 +120,22 @@ Then check the installation with
 `python3 <skills folder>/specmaker/scripts/specmaker.py doctor`. Details and
 invocation per agent are in [HOW-TO §1–2](docs/how-to.md#1-install).
 
+## Uninstall
+
+Remove the skills the way you installed them:
+
+```bash
+npx skills remove                              # choose the seven specmaker skills
+claude plugin uninstall specmaker@ayuna        # the Claude Code plugin
+../ayuna-specmaker/install.sh --uninstall      # from a clone; same --agent, --global or --target as the install
+```
+
+Your project's `specmaker/` folder (specs, changes, approvals, archive) is never
+touched, so a later reinstall carries on where you left off. If you are done
+with specmaker, also delete the block between `<!-- specmaker:start -->` and
+`<!-- specmaker:end -->` in `AGENTS.md` and `CLAUDE.md`. Codex, Antigravity and what stays on disk are in
+[HOW-TO §1f](docs/how-to.md#1f-uninstall).
+
 ## Quick start
 
 In OpenCode, inside your project:
@@ -159,7 +175,7 @@ To pick up later, in any new session:
 | [docs/walkthrough.md](docs/walkthrough.md) | A real change, "idle session timeout", told as a story from idea to archive |
 | [docs/walkthrough-tracks.md](docs/walkthrough-tracks.md) | Skip, lite or full: one day's three requests, each on its own track, and what each track runs |
 | [docs/walkthrough-system.md](docs/walkthrough-system.md) | The same project grows into a library, a contract library, two applications and a tool, planned with a roadmap |
-| [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests; run the final archive step yourself |
+| [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests; run the final archive step yourself. It is a **full-track** change, the heaviest lane: most everyday work is a skip or a lite change, as the tracks walkthrough shows |
 | [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |
 | [docs/design.md](docs/design.md) | Architecture, provenance, and the user feedback behind each decision |
 

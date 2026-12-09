@@ -212,6 +212,42 @@ If you install somewhere else (`--target DIR`), set
 `SPECMAKER_HOME=/abs/path/to/skills/specmaker` in the environment you start
 your agent from.
 
+### 1f. Uninstall
+
+Remove the skills the way you installed them:
+
+| Installed with | Uninstall |
+|---|---|
+| 1a, the skills CLI | `npx skills remove`, then choose the seven `specmaker*` skills (add `-g` for a global install). `npx skills remove --all` removes every skill the CLI manages, not only these |
+| 1b, a Claude Code plugin | `claude plugin uninstall specmaker@ayuna`, and optionally `claude plugin marketplace remove ayuna` |
+| 1c, a Codex plugin | Remove the `[plugins."specmaker@ayuna"]` entry from `.codex/config.toml`, or uninstall it in the plugin browser |
+| 1d, an Antigravity plugin | Uninstall it with Antigravity's plugin command (`agy plugin --help` lists it) |
+| 1e, `install.sh` | `../ayuna-specmaker/install.sh --uninstall`, with the same `--agent`, `--global` or `--target` you installed with; add `--dry-run` to see what it would remove |
+
+`install.sh --uninstall` removes only the seven specmaker folders (copied or
+linked), plus links into the specmaker repository that a `git pull` left
+dangling. Other skills in the same folder are left alone. If the skills folder
+is then empty, it is removed too, along with the default `.agents/` around it.
+
+**What an uninstall leaves, on purpose:**
+
+- **The project's `specmaker/` folder:** specs, changes, approvals and the
+  archive. It is your project's record, and nothing in an uninstall touches it.
+  Remove it yourself (`git rm -r specmaker`) only if you are dropping specmaker
+  for good.
+- **The block in `AGENTS.md` and `CLAUDE.md`:** delete the lines from
+  `<!-- specmaker:start -->` to `<!-- specmaker:end -->`. Without the skills,
+  that block tells agents to load a skill that is not there.
+- **Two things outside the repository:** the signer list for signed gates
+  (`~/.config/specmaker/allowed_signers`, `/etc/specmaker/allowed_signers`, or
+  the file named by `SPECMAKER_ALLOWED_SIGNERS`) and the reviewer-isolation
+  state in `~/.cache/specmaker/`. Keep the signer list if you may reinstall,
+  because it is what verifies signed history. The cache can be deleted freely.
+
+**Reinstalling** is the same as installing (1a to 1e). Existing changes carry
+on where they were, including ones recorded or signed by an older version.
+Run `doctor`, then `status`, to confirm.
+
 ## 2. Talk to specmaker
 
 There are no slash commands. You talk to the agent, and it loads the right skill:
@@ -843,7 +879,22 @@ Set the default in `project.md`:
 ```
 
 Override it for one change by saying so: "use the deep preset for this one". The
-agent always states the reviewer count before dispatching.
+agent always states the reviewer count before dispatching. Check that number
+before you say yes. Only the readiness reviewer is required on the lite track,
+and consistency plus readiness on the full track; the rest is the preset's
+choice. The `security` reviewer runs only when the change touches auth,
+secrets, personal data or payments, and `codebase` only in the deep preset. A
+routine lite change shows two reviewers (the quick preset), or three when it
+touches one of those areas. If the agent proposes seven for a routine change,
+say "use the quick preset".
+
+**What the skills cost in context.** Only the short descriptions of the seven
+skills are always loaded, about 1,100 tokens in all. A phase then loads its own
+`SKILL.md` plus the shared rules it names first: `conventions.md`, and
+`goldfish.md` for the review phases. The heaviest phase, accredit, loads about
+5,500 tokens, once, and the others 2,600 to 5,400. Reviewers load their own
+persona file, in their own fresh context. A test holds a ceiling on each
+phase's load, so a skill that grows past it gets noticed.
 
 **Different reviewer model in OpenCode (optional).** Define a subagent and tell
 specmaker to use it. Create `.opencode/agents/goldfish.md`:
