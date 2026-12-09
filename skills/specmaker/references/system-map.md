@@ -28,7 +28,7 @@ Two relationships, kept apart on purpose:
 A component's **Contracts** are the files it exposes to others: a `.proto`,
 an OpenAPI or JSON Schema file, a header, an exports or types file, a CLI
 usage doc. specmaker does not read their format; it knows only their paths,
-which lie inside the component or under a shared path (`bufgen/`).
+which lie inside the component or under a shared path (such as `schemas/`).
 
 - **Users** of a contract: components that list it under **Uses**
   (`<component>/<contract>`, for use that is not a code dependency: HTTP,

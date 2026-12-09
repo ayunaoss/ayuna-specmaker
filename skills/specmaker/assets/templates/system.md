@@ -12,8 +12,8 @@ shared:
      others (any format: .proto, OpenAPI, a header, an exports file); "Uses: <component>/<contract>"
      records use that is not a code dependency (HTTP, events, a CLI). Check with `specmaker.py system --lint`.
      shared: files that belong to no component (AGENTS.md is written by `init`). Add CLAUDE.md if
-     you have one, your root manifests (go.work, package.json,
-     pyproject.toml, nx.json ...), CI config (.github/) and docs folders. A pattern matches one
+     you have one, your root manifests (package.json,
+     pyproject.toml, go.work ...), CI config (.github/) and docs folders. A pattern matches one
      folder level per segment: *.md is Markdown at the root only.
      A single repo may use one component with "Path: ." instead; it owns what shared does not. -->
 
