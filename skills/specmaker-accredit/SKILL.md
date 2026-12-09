@@ -100,7 +100,11 @@ text.
 ### 4. Accreditation record
 
 Copy `assets/templates/accreditation.md` to `changes/<id>/accreditation.md` and
-fill it in:
+fill it in. **On the lite track** use `accreditation-lite.md` instead: the
+quick preset, one round (a second only while a Blocker is open), the
+findings with their outcomes, anything declined or not reviewed, and the
+recommended verdict. The question to the human, the verdict and the lock are
+the same. The full record covers:
 
 - the preset, rounds and reviewers
 - the finding counts and their resolutions, with ledger references

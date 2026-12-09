@@ -42,7 +42,8 @@ recording used `Human gates: chat`; in practice Alex signs each human gate.
 | Plan approval before the sprint | - | not by default | yes, a human gate |
 | Every task names its files | - | yes | yes |
 | Sprints: gates, verifier, trace, human sign-off | - | yes | yes |
-| Retro and archive into the living specs | - | yes | yes |
+| Accreditation record and retro | - | short forms (`accreditation-lite.md`, `retro-lite.md`) | full forms |
+| Retro merge and archive into the living specs | - | yes | yes |
 
 Plan approval follows `Plan approval:` in `project.md`: `full` (the default)
 asks for it on the full track only, `all` on every change, `off` never. The

@@ -162,6 +162,55 @@ class PhaseLoad(unittest.TestCase):
         self.assertLessEqual(total, self.DESCRIPTIONS_BYTES)
 
 
+class LiteRecords(unittest.TestCase):
+    """The lite track keeps accreditation and retro but with short records: the templates, the skills that
+    name them and the docs must agree, and a lite change must run the whole cycle with those records."""
+
+    ACC = REPO / "skills/specmaker-accredit/assets/templates"
+    RETRO = REPO / "skills/specmaker-retro/assets/templates"
+
+    def test_lite_templates_are_named_and_short(self) -> None:
+        for skill, name, tmpl in (("specmaker-accredit", "accreditation-lite.md", self.ACC),
+                                  ("specmaker-retro", "retro-lite.md", self.RETRO)):
+            text = (tmpl / name).read_text()
+            self.assertIn(name, (REPO / "skills" / skill / "SKILL.md").read_text())
+            self.assertLess(len(text.splitlines()), 20, name)
+            self.assertLess(len(text), len((tmpl / name.replace("-lite", "")).read_text()) * 7 // 10, name)
+            self.assertIn(name.replace(".md", ""), (REPO / "docs/how-to.md").read_text())
+        lite = (self.ACC / "accreditation-lite.md").read_text()
+        full = (self.ACC / "accreditation.md").read_text()
+        for field in ("- Verdict:", "- By:", "- Date:", "- Conditions:"):
+            self.assertIn(field, lite)
+            self.assertIn(field, full)   # the recorded decision has the same shape on both tracks
+
+    def test_lite_change_runs_the_whole_cycle_with_the_short_records(self) -> None:
+        from support import REPORT_PASS, Project, chat_gates, living_spec
+        p = Project()
+        try:
+            p.run("init")
+            chat_gates(p)
+            p.write("specmaker/specs/docs/one/spec.md", living_spec("docs/one", "ONE"))
+            cid = "tweak"
+            p.run("new", cid, "--track", "lite")
+            p.run("set", cid, "docs_only", "true")
+            c = f"specmaker/changes/{cid}/"
+            p.write(c + "lld.md", "# LLD\n\n> **TL;DR** x\n\n## Architecture\nx\n## Interfaces\nx\n"
+                    "## Test Strategy\nx\n## File Boundary\nnone (documentation only)\n")
+            p.write(c + "specs/docs/one/spec.md", "# docs/one\n\n## ADDED Requirements\n\n### Requirement: [ONE-02] More\n"
+                    "The system SHALL do more.\n\n#### Scenario: [ONE-02.1] More\n- **WHEN** asked\n- **THEN** it does\n")
+            p.run("phase", cid, "accredit")
+            p.write(c + "reviews/accredit-r1-readiness.md", REPORT_PASS)
+            p.write(c + "accreditation.md", (self.ACC / "accreditation-lite.md").read_text().replace("<!-- change-id -->", cid))
+            p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
+            p.run("phase", cid, "retro")
+            p.run("archive", cid, ok=False)   # no retro.md yet: the short record is still required
+            p.write(c + "retro.md", (self.RETRO / "retro-lite.md").read_text().replace("<!-- change-id -->", cid))
+            p.run("archive", cid)
+            self.assertIn("ONE-02", (p.tmp / "specmaker/specs/docs/one/spec.md").read_text())
+        finally:
+            p.cleanup()
+
+
 class UninstallDocs(unittest.TestCase):
     """The Uninstall sections must describe what the installer and the script really do."""
 

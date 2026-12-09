@@ -742,6 +742,8 @@ Differences from the full track:
 | LLD: 11 required sections | 4 required: Architecture, Interfaces, Test Strategy, File Boundary |
 | consistency and readiness reviews required; standard preset | readiness review required; quick preset (consistency + readiness) |
 | epics → features → stories | a flat list of stories is fine |
+| accreditation record: preset, rounds, finding table, comprehension check, residual risks | a 4-line `accreditation-lite.md`; one round unless a Blocker stays open |
+| retro: metrics table, what helped and hurt, lessons | a 3-line `retro-lite.md`: what shipped, drift, one lesson (or `none: <why>`) |
 | a human approves the plan before the sprint (`Plan approval: full`, the default) | no plan approval unless `Plan approval: all` |
 
 Everything else is unchanged: specs with IDs, every task naming its files, a

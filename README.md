@@ -189,10 +189,10 @@ skills/
     references/  assets/templates/project.md
   specmaker-ideate/     SKILL.md, references/lenses.md, assets/templates/hld.md
   specmaker-propose/    SKILL.md, references/adr-guide.md, assets/templates/{lld,spec,adr}.md
-  specmaker-accredit/   SKILL.md, references/personas/*.md, assets/templates/accreditation.md
+  specmaker-accredit/   SKILL.md, references/personas/*.md, assets/templates/accreditation.md, accreditation-lite.md
   specmaker-scrum/      SKILL.md, references/agile-guide.md, assets/templates/backlog.md
   specmaker-sprint/     SKILL.md, references/personas/verifier.md, assets/templates/sprint.md
-  specmaker-retro/      SKILL.md, assets/templates/retro.md
+  specmaker-retro/      SKILL.md, assets/templates/retro.md, retro-lite.md
 examples/acme-notes/    worked example project
 docs/                   how-to, walkthroughs, design
 tests/                  script tests by feature (test_*.py, shared support.py), including checks that the example stays valid

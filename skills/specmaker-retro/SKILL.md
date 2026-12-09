@@ -34,6 +34,13 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 
 ### 1. Retrospective
 
+**On the lite track**, copy `assets/templates/retro-lite.md` instead and fill
+its three lines: what shipped (from the sign-off), the drift result for the
+touched capabilities (references/drift.md steps 1 and 2, scoped to them), and one
+lesson, or `none: <why>`. Skip the metrics and the interview, apply a lesson to
+`project.md` only if the user agrees (step 2), then continue at step 3. The
+rest of this step is the full track.
+
 Copy `assets/templates/retro.md` to `changes/<id>/retro.md`. Gather the facts
 first, from `status <id> --json`, the backlog, the sprint files, the review
 reports and the ledger:
