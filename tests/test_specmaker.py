@@ -580,6 +580,15 @@ class Installer(unittest.TestCase):
         self.sh("--agent", "claude", "--uninstall")
         self.assertTrue((other / "SKILL.md").is_file())
         self.assertFalse((self.tmp / ".claude/skills/specmaker").exists())
+        # a --link install keeps working across a pull that removes a skill: the stale link is cleaned up
+        self.sh("--agent", "claude", "--link")
+        gone = self.tmp / ".claude/skills/gone-skill"
+        gone.symlink_to(REPO / "skills/gone-skill")                          # points into the repo, target is gone
+        elsewhere = self.tmp / ".claude/skills/mine"
+        elsewhere.symlink_to(self.tmp / "nowhere")                           # dangling, but not ours
+        self.sh("--agent", "claude", "--uninstall")
+        self.assertFalse(gone.is_symlink())
+        self.assertTrue(elsewhere.is_symlink())
         # installed script works from the installed location
         r = subprocess.run([sys.executable, str(self.tmp / ".opencode/skills/specmaker/scripts/specmaker.py"), "init"],
                            cwd=self.tmp, capture_output=True, text=True)
@@ -1711,19 +1720,38 @@ class IntegrityGuards(unittest.TestCase):
     def change(self, cid: str):
         return workspace.Workspace(self.p.tmp / "specmaker").change(cid)
 
-    def test_project_mode_decides_whether_signatures_are_needed(self) -> None:
+    def test_gate_mode_is_the_change_s_own_with_a_fail_closed_fallback(self) -> None:
         p = self.p
         docs_only_to_retro(p, "x", living_spec("docs/one", "ONE").replace("## Requirements", "## ADDED Requirements"),
                            "docs/one")                                       # accredited in chat mode, unsigned
         self.assertEqual(approvals.check_approvals(self.change("x")).errors, [])
-        set_gate_mode(p, "signed")                                           # the project now requires signatures
-        st = p.state("x")
-        st.pop("human_gates", None)                                          # and the change's copy is gone
-        (p.change("x") / "change.json").write_text(json.dumps(st))
-        self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("x")).errors))
-        st["human_gates"] = "chat"                                           # an unsigned edit cannot loosen it
-        (p.change("x") / "change.json").write_text(json.dumps(st))
-        self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("x")).errors))
+        # a project that adopts signed mode later does not fail what it recorded legitimately before
+        set_gate_mode(p, "signed")
+        self.assertEqual(approvals.check_approvals(self.change("x")).errors, [])
+        p.run("verify")
+        p.run("archive", "x")
+        p.run("verify")                                                      # archived history too
+        arch = next((p.tmp / "specmaker/archive").iterdir()) / "change.json"
+        st = json.loads(arch.read_text())
+        st.pop("human_gates", None)                                          # history from before the record existed
+        arch.write_text(json.dumps(st))
+        p.run("verify")
+        # a record that is missing or invalid falls back to the project's mode: deleting it is no bypass
+        p.run("new", "y", "--track", "lite")
+        st = p.state("y")
+        st["accreditation"] = {"verdict": "approved", "by": "Alex", "via": "chat", "context": {}}
+        for bad in (None, "nonsense"):
+            if bad is None:
+                st.pop("human_gates", None)
+            else:
+                st["human_gates"] = bad
+            (p.change("y") / "change.json").write_text(json.dumps(st))
+            self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("y")).errors))
+        # and the caller (CI: verify --require-signed) can always demand signatures
+        st["human_gates"] = "chat"
+        (p.change("y") / "change.json").write_text(json.dumps(st))
+        self.assertEqual(approvals.check_approvals(self.change("y")).errors, [])
+        self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("y"), require_signed=True).errors))
 
     def test_retro_gate_needs_a_readable_plan(self) -> None:
         p = self.p

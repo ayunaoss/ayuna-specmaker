@@ -523,7 +523,11 @@ run against a signer list that lives in CI configuration.
 
 **Changing modes.** If the `Human gates` line is missing or unreadable, the
 script uses `signed`. Each change keeps the mode it was created with, and the
-stricter of that and `project.md` applies. Loosening an existing change
+stricter of that and `project.md` applies to decisions recorded from then on.
+Decisions already recorded are checked against the mode their change was
+created with, so moving a project to signed mode does not fail its earlier
+history; `verify --require-signed` in CI demands signatures from every
+decision. Loosening an existing change
 (`S set <id> human_gates terminal|chat`) is itself a human gate, signed in
 signed mode. Every record shows how it was made (`via signed`,
 `via terminal` or `via chat`).

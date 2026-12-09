@@ -69,6 +69,12 @@ if [[ $uninstall -eq 1 ]]; then
   for s in "${SKILLS[@]}"; do
     if [[ -e "$target/$s" || -L "$target/$s" ]]; then run rm -rf "${target:?}/$s"; [[ $dry -eq 1 ]] || echo "  removed $s"; fi
   done
+  # links into this repository's skills folder that are left dangling by a skill that no longer exists here
+  for l in "$target"/*; do
+    if [[ -L "$l" && ! -e "$l" && "$(readlink "$l")" == "$SRC"/* ]]; then
+      run rm -f "$l"; [[ $dry -eq 1 ]] || echo "  removed dangling link $(basename "$l")"
+    fi
+  done
   # remove the empty folder the install created (and the default .agents/ around it); never anything else
   if [[ $dry -eq 0 && -d "$target" ]] && rmdir "$target" 2>/dev/null; then
     echo "  removed empty $target"

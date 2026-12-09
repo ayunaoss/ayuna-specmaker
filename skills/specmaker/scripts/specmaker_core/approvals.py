@@ -142,8 +142,18 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
 
     Signed records must match their statement exactly; every statement must belong to a record; decisions must
     still mean what was signed (design lock, sprint evidence, request status). Unsigned decisions are errors
-    when signatures are required: by the caller (CI: `verify --require-signed`) or by the change's own mode."""
-    must_sign = require_signed or human_gate_mode(c.ws, c) == "signed"
+    when signatures are required: by the caller (CI: `verify --require-signed`) or by the change's own mode.
+
+    The change's own mode is the one recorded when it was created, so a project that moves to signed mode later
+    does not fail the decisions it recorded legitimately before. If that record is missing or invalid, an active
+    change falls back to the project's mode (fail closed); an archived change, whose history is closed (and may
+    predate the record), requires nothing. Editing the record to a weaker mode is for CI's --require-signed."""
+    snap = c.state.get("human_gates")
+    if snap in GATE_MODES:
+        mode = snap
+    else:
+        mode = None if c.dir.parent == c.ws.archive else project_gate_mode(c.ws)
+    must_sign = require_signed or mode == "signed"
     signers = signers_file()
     rep, chain = verify_chain(c, signers)
     for key in ("superseded_accreditations", "rewinds", "amendments", "plan_approvals", "accepted_prior",
@@ -195,7 +205,8 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
             bad.append("requests")
         for k, v in (facts.get("_bind") or {}).items():
             if k not in pay:
-                rep.warn("approvals", f"{label}: signed before specmaker bound '{k}'; it is not covered by the signature")
+                if c.dir.parent != c.ws.archive:   # an archived change cannot be signed again: nothing to act on
+                    rep.warn("approvals", f"{label}: signed before specmaker bound '{k}'; it is not covered by the signature")
             elif pay[k] != v:
                 bad.append(k)
         if bad:
