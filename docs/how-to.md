@@ -82,9 +82,8 @@ What you get (verified with skills 1.9.0):
 skills-lock.json                                  <- lets `npx skills update` / `check` track versions
 ```
 
-- Without `--skill '*'` the CLI asks which skills to install. Pick the seven
-  core skills, plus the optional `specmaker-monorepo` only if you work in an
-  Nx polyglot monorepo. `--skill '*'` installs all eight.
+- Without `--skill '*'` the CLI asks which skills to install. Pick all seven;
+  `--skill '*'` installs them all.
 - Add `-g` for a global install.
 - Use `npx skills update` to upgrade and `npx skills remove --all` to
   uninstall.
@@ -170,9 +169,8 @@ Useful options:
 |---|---|
 | `--link` | Symlink instead of copying, so `git pull` in the specmaker repo updates you |
 | `--explicit-only` | The agent loads specmaker skills only when you name them; they never auto-trigger. In Claude Code this also stops the core skill from loading a phase skill for you, so name each phase yourself (`/specmaker-propose` and so on) |
-| `--with-monorepo` | Also install the optional `specmaker-monorepo` companion skill (Nx polyglot monorepos with ayuna-nxtools) |
 | `--dry-run` | Show what would be installed |
-| `--uninstall` | Remove the specmaker skill folders, including the optional `specmaker-monorepo`, from the target |
+| `--uninstall` | Remove the seven specmaker skill folders from the target; other skills in the folder are left alone |
 
 Check the result, whichever way you installed:
 

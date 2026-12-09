@@ -561,7 +561,6 @@ class Installer(unittest.TestCase):
         self.sh("--agent", "opencode")
         names = sorted(p.name for p in (self.tmp / ".opencode/skills").iterdir())
         self.assertEqual(len(names), 7)
-        self.assertNotIn("specmaker-monorepo", names)          # optional companion: only with its flag
         self.sh("--agent", "opencode", ok=False)  # exists, no --force
         self.sh("--agent", "opencode", "--force", "--explicit-only")
         md = (self.tmp / ".opencode/skills/specmaker-sprint/SKILL.md").read_text()
@@ -573,10 +572,14 @@ class Installer(unittest.TestCase):
         self.sh("--link", "--explicit-only", ok=False)
         self.sh("--agent", "claude", "--uninstall")
         self.assertFalse((self.tmp / ".claude/skills/specmaker").exists())
-        self.sh("--agent", "claude", "--with-monorepo")
-        self.assertTrue((self.tmp / ".claude/skills/specmaker-monorepo/assets/tools/go_guard/guard.py").is_file())
-        self.sh("--agent", "claude", "--uninstall")             # removes optional skills too
-        self.assertFalse((self.tmp / ".claude/skills/specmaker-monorepo").exists())
+        # an uninstall removes only the seven specmaker folders, never another skill that shares the folder
+        self.sh("--agent", "claude")
+        other = self.tmp / ".claude/skills/other-skill"
+        other.mkdir()
+        (other / "SKILL.md").write_text("---\nname: other-skill\n---\n")
+        self.sh("--agent", "claude", "--uninstall")
+        self.assertTrue((other / "SKILL.md").is_file())
+        self.assertFalse((self.tmp / ".claude/skills/specmaker").exists())
         # installed script works from the installed location
         r = subprocess.run([sys.executable, str(self.tmp / ".opencode/skills/specmaker/scripts/specmaker.py"), "init"],
                            cwd=self.tmp, capture_output=True, text=True)
@@ -679,7 +682,7 @@ class Packaging(unittest.TestCase):
             names.append(re.search(r"(?m)^name: (.+)$", head).group(1).strip())
             self.assertEqual(names[-1], d.name)
         self.assertIn("specmaker", names)
-        self.assertEqual(len(names), 8)                        # seven core skills + optional specmaker-monorepo
+        self.assertEqual(len(names), 7)
         # no other SKILL.md in the repo that the CLI could pick up by accident
         stray = [p for p in REPO.rglob("SKILL.md") if "skills" not in p.relative_to(REPO).parts[:1]
                  and ".git" not in p.parts]
@@ -1406,11 +1409,7 @@ class Brevity(unittest.TestCase):
               # +20 for declaring contract changes, which propose alone can do
               "specmaker-propose": 1170,
               # EGM triage discipline summarised in-skill (full rules in goldfish.md)
-              "specmaker-accredit": 1100,
-              # optional companion, loaded only for monorepo work; its generator commands must be verbatim
-              # and its configuration rules are project quality rules, so they stay in the skill
-              # +30 for registering bufgen as a contract library, which decides who reviews a .proto change
-              "specmaker-monorepo": 1280}
+              "specmaker-accredit": 1100}
     DEFAULT = 1050                         # each phase skill
     CONVENTIONS = 900                      # read by every phase
 
@@ -1501,8 +1500,6 @@ class Tidiness(unittest.TestCase):
     def test_every_skill_locates_the_script(self) -> None:
         snippets = {}
         for d in sorted((REPO / "skills").iterdir()):
-            if d.name == "specmaker-monorepo":
-                continue  # standalone companion: it locates its own folder (test below)
             m = re.search(r"```bash\n(R=\$\(git rev-parse[^\n]+)\n```", (d / "SKILL.md").read_text())
             self.assertIsNotNone(m, f"{d.name}: locate command missing")
             snippets[d.name] = m.group(1)
@@ -1530,40 +1527,6 @@ class Tidiness(unittest.TestCase):
                 self.assertEqual(out, ".agents/skills/specmaker", name)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_monorepo_skill_locates_itself(self) -> None:
-        text = (REPO / "skills/specmaker-monorepo/SKILL.md").read_text()
-        snip = re.search(r"```bash\n(R=\$\(git rev-parse[^\n]+)\n```", text).group(1)
-        tmp = Path(tempfile.mkdtemp(prefix="specmaker-locate-mr-"))
-        try:
-            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
-            subprocess.run(["bash", str(REPO / "install.sh"), "--with-monorepo"], cwd=tmp, check=True, capture_output=True)
-            (tmp / "apps/go").mkdir(parents=True)
-            env = {k: v for k, v in os.environ.items() if k != "CLAUDE_SKILL_DIR"}
-            out = subprocess.run(["bash", "-c", snip], cwd=tmp / "apps/go", capture_output=True, text=True,
-                                 env=env).stdout.strip()
-            self.assertEqual(out, ".agents/skills/specmaker-monorepo")
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-
-class MonorepoGoGuard(unittest.TestCase):
-    """Run the companion skill's go_guard tests (pytest style) without requiring pytest."""
-
-    def test_go_guard(self) -> None:
-        guard_dir = REPO / "skills/specmaker-monorepo/assets/tools/go_guard"
-        code = ("import sys, tempfile, pathlib\nsys.path.insert(0, sys.argv[1])\nimport test_guard\nfailed = []\n"
-                "for name, fn in sorted(vars(test_guard).items()):\n"
-                "    if name.startswith('test_') and callable(fn):\n"
-                "        with tempfile.TemporaryDirectory() as d:\n"
-                "            try:\n                fn(pathlib.Path(d))\n"
-                "            except AssertionError as e:\n                failed.append(f'{name}: {e}')\n"
-                "print('\\n'.join(failed))\nsys.exit(1 if failed else 0)\n")
-        r = subprocess.run([sys.executable, "-c", code, str(guard_dir)], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        cli = subprocess.run([sys.executable, str(guard_dir / "guard.py"), "--root", str(REPO)], capture_output=True,
-                             text=True)
-        self.assertEqual(cli.returncode, 0, cli.stdout + cli.stderr)   # no Go sources here: clean run
 
 
 class SignedAttacks(SignedGates):

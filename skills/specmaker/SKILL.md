@@ -41,9 +41,6 @@ phase). Read the others when they apply:
 - `system-map.md`: a repository of many libraries, tools and applications
 - `roadmap.md`: milestones that group changes
 
-For Nx polyglot monorepos, the optional `specmaker-monorepo` skill (if
-installed) supplies the scaffolding commands and per-language check rules.
-
 ## The script
 
 All state changes go through `python3 $SM/scripts/specmaker.py <command>`
