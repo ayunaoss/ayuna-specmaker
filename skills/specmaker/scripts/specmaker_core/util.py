@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 STATE_FILE = "change.json"
 DEFAULT_ROOT = "specmaker"
 PHASES = ["ideate", "propose", "accredit", "scrum", "sprint", "retro", "archived"]

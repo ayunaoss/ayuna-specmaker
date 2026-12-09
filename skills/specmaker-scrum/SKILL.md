@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Scrum: from design to backlog and sprint plan

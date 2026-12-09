@@ -182,8 +182,8 @@ python3 .agents/skills/specmaker/scripts/specmaker.py doctor
 PASS  python        3.12.3
 PASS  openssh       9.6
 PASS  git           found
-PASS  install       script 0.1.0 at /home/alex/shop/.agents/skills/specmaker
-WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.1.0: update or remove it
+PASS  install       script 0.2.0 at /home/alex/shop/.agents/skills/specmaker
+WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.2.0: update or remove it
 WARN  workspace     no specmaker/project.md here: run `init` in the project root
 ...
 0 failure(s), 2 warning(s)

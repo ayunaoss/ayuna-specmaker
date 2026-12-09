@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill alongside, and a harness that can spawn fresh-context subagents (otherwise uses cold-read mode).
 metadata:
   author: ayuna
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Accredit: review, converge, approve, lock

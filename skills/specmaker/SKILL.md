@@ -11,7 +11,7 @@ license: MIT
 compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with python3 >= 3.8 and OpenSSH >= 8.1; git recommended.
 metadata:
   author: ayuna
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Ayuna specmaker

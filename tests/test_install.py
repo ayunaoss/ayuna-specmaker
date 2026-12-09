@@ -181,7 +181,7 @@ class HarnessPackaging(unittest.TestCase):
             env = {k: v for k, v in os.environ.items() if k not in ("SPECMAKER_HOME", "CLAUDE_SKILL_DIR",
                                                                      "CLAUDE_CODE_PLUGIN_CACHE_DIR")}
             env["HOME"] = str(home)
-            for layout in (".gemini/config/plugins/specmaker/skills", ".codex/plugins/cache/ayuna/specmaker/0.1.0/skills",
+            for layout in (".gemini/config/plugins/specmaker/skills", ".codex/plugins/cache/ayuna/specmaker/0.2.0/skills",
                            ".gemini/config/skills"):
                 shutil.rmtree(home, ignore_errors=True)
                 shutil.copytree(REPO / "skills", home / layout)
@@ -240,12 +240,12 @@ class Doctor(unittest.TestCase):
         self.assertIn("placeholder test command", r.stdout)
         self.assertIn("reviewers may inherit AGENTS.md", r.stdout)
         sk = self.proj / ".agents/skills/specmaker-scrum/SKILL.md"
-        sk.write_text(sk.read_text().replace('version: "0.1.0"', 'version: "0.0.9"'))
+        sk.write_text(sk.read_text().replace('version: "0.2.0"', 'version: "0.0.9"'))
         self.assertIn("a mixed install", self.doctor().stdout)
         stale = self.tmp / "home/.claude/skills"
         shutil.copytree(REPO / "skills", stale)
         (stale / "specmaker/SKILL.md").write_text((stale / "specmaker/SKILL.md").read_text()
-                                                  .replace('version: "0.1.0"', 'version: "0.0.1"'))
+                                                  .replace('version: "0.2.0"', 'version: "0.0.1"'))
         self.assertIn("an agent may load it instead", self.doctor().stdout)
         rows = json.loads(self.doctor("--json").stdout)
         self.assertTrue(any(x["status"] == "FAIL" and x["area"] == "install" for x in rows))
