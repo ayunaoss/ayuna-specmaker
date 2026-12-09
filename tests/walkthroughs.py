@@ -2,7 +2,7 @@
 
 Every command output a walkthrough shows comes from one of these runs, and the test suite checks that the
 doc still matches it. Human gates are in chat mode so the runs are unattended, and a stub `buf` on PATH
-stands in for the real tool. Not a test module itself: tests/test_specmaker.py calls the replay_* functions.
+stands in for the real tool. Not a test module itself: tests/test_docs_and_layout.py calls the replay_* functions.
 """
 import os
 import shutil

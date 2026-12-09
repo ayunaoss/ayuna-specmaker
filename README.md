@@ -195,7 +195,7 @@ skills/
   specmaker-retro/      SKILL.md, assets/templates/retro.md
 examples/acme-notes/    worked example project
 docs/                   how-to, walkthroughs, design
-tests/                  script tests, including checks that the example stays valid
+tests/                  script tests by feature (test_*.py, shared support.py), including checks that the example stays valid
 .claude-plugin/          Claude Code plugin and marketplace manifests
 .codex-plugin/          Codex plugin manifest (marketplace: .agents/plugins/marketplace.json)
 .antigravity-plugin/    Antigravity plugin manifest
