@@ -54,6 +54,12 @@ reports and the ledger:
   with the requesters. Note any rewinds (`ledger`). A high count of amend
   outcomes or rewinds is a lesson about the HLD or the intake, not about the
   build.
+- the unknowns (`status` shows the count): how many were registered by class,
+  and each escaped one (`ledger --kind escaped`). For every escaped unknown,
+  ask what question at propose would have found it. That question is a
+  lesson: a line under Rules by Phase in `project.md` such as "probe the
+  vendor's rate limits before accreditation". Escaped unknowns that keep
+  coming from one area are worth a standing rule.
 
 Then discuss them with the user, **one question at a time**: what helped, what
 hurt, and what to change. Keep only lessons that are specific and actionable.

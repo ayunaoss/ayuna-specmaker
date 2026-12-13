@@ -93,10 +93,13 @@ class Walkthroughs(unittest.TestCase):
     def test_tracks_outputs_match_a_replay(self) -> None:
         self.check_replay(REPO / "docs" / "walkthrough-tracks.md", "replay_tracks")
 
+    def test_unknowns_outputs_match_a_replay(self) -> None:
+        self.check_replay(REPO / "docs" / "walkthrough-unknowns.md", "replay_unknowns")
+
     def test_commands_exist(self) -> None:
         sub = subprocess.run([sys.executable, str(SCRIPT), "-h"], capture_output=True, text=True).stdout
         known = set(re.search(r"\{([a-z,\-]+)\}", sub).group(1).split(","))
-        for doc in (self.DOC, REPO / "docs" / "walkthrough-tracks.md"):
+        for doc in (self.DOC, REPO / "docs" / "walkthrough-tracks.md", REPO / "docs" / "walkthrough-unknowns.md"):
             used = set(re.findall(r"^\$ S ([a-z-]+)", doc.read_text(), re.M))
             used |= set(re.findall(r"`S ([a-z-]+) ", doc.read_text()))
             self.assertTrue(used, doc.name)
@@ -251,10 +254,13 @@ class Brevity(unittest.TestCase):
               # +20 for the system-map rule that breaking-contract users are updated in the same change
               "specmaker-scrum": 1170,
               # EGM consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
-              # +20 for declaring contract changes, which propose alone can do
-              "specmaker-propose": 1170,
+              # +20 for declaring contract changes, which propose alone can do;
+              # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
+              "specmaker-propose": 1240,
               # EGM triage discipline summarised in-skill (full rules in goldfish.md)
-              "specmaker-accredit": 1100}
+              # +75 for approving the plan with the verdict (one decision, same review), and when not to
+              # (conditional verdicts, docs-only changes)
+              "specmaker-accredit": 1175}
     DEFAULT = 1050                         # each phase skill
     CONVENTIONS = 900                      # read by every phase
 
@@ -283,7 +289,7 @@ class CodeLayout(unittest.TestCase):
     MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
     ENTRY_LINES = 40
     # lower layers never import higher ones
-    LAYERS = ["util", "workspace", "files", "specs", "documents", "system.map", "system.delta",
+    LAYERS = ["util", "workspace", "files", "specs", "documents", "unknowns", "system.map", "system.delta",
               "system.contracts", "system.check", "backlog", "trace", "roadmap", "merge", "gates", "approvals", "phases",
               "requests", "doctor", "commands.setup", "commands.lifecycle", "commands.sprint",
               "commands.changes", "commands.records", "cli"]

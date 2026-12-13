@@ -23,7 +23,7 @@ flowchart LR
 | Phase | Skill | You get |
 |---|---|---|
 | ideate | `specmaker-ideate` | `hld.md`: problem, goals, non-goals, success measures, alternatives, risks. Shaped by a challenging, one-question-at-a-time conversation |
-| propose | `specmaker-propose` | `lld.md`, delta specs with requirement and scenario IDs, ADRs for framework, data and deployment decisions, contracts |
+| propose | `specmaker-propose` | An unknowns register, settled by reading, asking or time-boxed probes before the design is locked; `lld.md`, delta specs with requirement and scenario IDs, ADRs for framework, data and deployment decisions, contracts |
 | accredit | `specmaker-accredit` | Reports from context-free reviewers, triage to convergence, `accreditation.md`, a named human's verdict. The design is then **locked** (hashed) |
 | scrum | `specmaker-scrum` | `backlog.md`: epics → features → stories (covering scenario IDs) → tasks (with exact files), estimates, a sprint plan, CSV export |
 | sprint | `specmaker-sprint` | Test-first code inside the agreed file boundary; script-run quality gates; scenario→test trace; a fresh verifier; a named human's sign-off |
@@ -48,6 +48,9 @@ It adapts the best of two projects, and fixes what their users complain about.
   (ADDED / MODIFIED / REMOVED) that merge into living specs, so the source of
   truth grows with the system.
 - **Added:**
+  - an unknowns register: what the design does not know is listed, probed
+    before the lock where an agent can answer it, and otherwise left to spike
+    stories that run first, so later sprints are not reopened by surprises
   - stable requirement IDs and an ID-based merge that verifies itself
   - review findings that must cite evidence
   - a ledger that stops reviewers from re-raising settled points
@@ -174,6 +177,7 @@ To pick up later, in any new session:
 |---|---|
 | [docs/walkthrough.md](docs/walkthrough.md) | A real change, "idle session timeout", told as a story from idea to archive |
 | [docs/walkthrough-tracks.md](docs/walkthrough-tracks.md) | Skip, lite or full: one day's three requests, each on its own track, and what each track runs |
+| [docs/walkthrough-unknowns.md](docs/walkthrough-unknowns.md) | The full-track "share notes" change, replayed for real: unknowns written down, a probe run against the code before the lock, a spike planned first, design and plan approved in one decision, and an escaped unknown that costs one amendment and no rework |
 | [docs/walkthrough-system.md](docs/walkthrough-system.md) | The same project grows into a library, a contract library, two applications and a tool, planned with a roadmap |
 | [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests; run the final archive step yourself. It is a **full-track** change, the heaviest lane: most everyday work is a skip or a lite change, as the tracks walkthrough shows |
 | [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |

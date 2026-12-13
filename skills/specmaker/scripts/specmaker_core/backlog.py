@@ -11,6 +11,7 @@ from .specs import delta_scenarios, H2_RE, removed_reqs
 from .system.contracts import breaking_users, undeclared_contracts
 from .system.delta import change_unowned, effective_system
 from .system.map import owner_of
+from .unknowns import design_unknowns, FLAG as UNKNOWNS_FLAG
 from .util import ID_RE, read, Report, Skipper, strip_comments
 from .workspace import Change, project_setting
 
@@ -19,7 +20,7 @@ EPIC_RE = re.compile(r"^##\s+(E\d+)\s*[-:—–]\s*(.+?)\s*$")
 FEAT_RE = re.compile(r"^###\s+(F\d+)\s*[-:—–]\s*(.+?)\s*$")
 STORY_RE = re.compile(r"^####\s+(S\d+)\s*[-:—–]\s*(.+?)\s*$")
 TASK_RE = re.compile(r"^\s*[-*]\s+\[([ xX~])\]\s+(T(\d+)\.(\d+))\b\s*(.*)$")
-FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type)\*\*\s*:\s*(.*)$", re.I)
+FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type|Resolves)\*\*\s*:\s*(.*)$", re.I)
 FIB = {1, 2, 3, 5, 8, 13}
 PRIORITIES = {"must", "should", "could", "won't", "wont"}
 
@@ -41,6 +42,10 @@ class Story:
     @property
     def removes(self) -> List[str]:
         return re.findall(r"\b(" + ID_RE + r")\b(?!\.\d)", self.fields.get("removes", ""))
+
+    @property
+    def resolves(self) -> List[str]:
+        return re.findall(r"\bU\d{1,3}\b", self.fields.get("resolves", ""))
 
     @property
     def depends(self) -> List[str]:
@@ -264,6 +269,7 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
             for d in s.depends:
                 if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
                     rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
+        rep.extend(check_spikes(change, b, where_planned))
     merged = True
     for sid, s in b.stories.items():
         stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws)], False)
@@ -293,6 +299,59 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
     return rep, b
 
 
+def check_spikes(change: Change, b: Backlog, where_planned: Dict[str, int]) -> Report:
+    """Unknowns of class spike are learned first: each has a spike story with **Resolves**, and the stories
+    that build what it affects depend on that spike and run in a later sprint."""
+    rep = Report()
+    fail = rep.err if change.state.get(UNKNOWNS_FLAG) else rep.warn   # older changes only get warnings
+    register = {u.id: u for u in design_unknowns(change)}
+    resolved_by: Dict[str, List[str]] = {}
+    # a story whose sprint is already signed off cannot be re-planned: it is history, not a plan
+    sprints = change.state.get("sprints", {})
+    done_sprints = {int(n) for n, s in sprints.items() if s.get("status") == "signed-off"}
+    for s in b.stories.values():
+        where = f"backlog.md:{s.line} {s.id}"
+        wont = s.fields.get("priority", "").lower() in ("won't", "wont")
+        for uid in s.resolves:
+            u = register.get(uid)
+            if s.fields.get("type", "story").lower() != "spike":
+                fail(where, f"**Resolves** {uid}, but only a story of **Type**: spike resolves an unknown")
+            if u is None:
+                fail(where, f"**Resolves** {uid}, which the design's Unknowns register does not list")
+            elif u.cls != "spike":
+                fail(where, f"**Resolves** {uid}, whose class is '{u.cls}'; only class spike is left to a sprint "
+                     f"(a probe or resolve unknown is answered before accreditation). A spike's row keeps class "
+                     f"spike after it runs: write its outcome in the answer column")
+            elif not wont:
+                resolved_by.setdefault(uid, []).append(s.id)
+    first = min(b.plan) if b.plan else None
+    for uid, u in sorted(register.items()):
+        if u.cls != "spike":
+            continue
+        spikes = resolved_by.get(uid, [])
+        if not spikes:
+            fail("backlog.md", f"unknown {uid} is left to a spike, but no spike story lists '**Resolves**: {uid}'")
+            continue
+        when = min((where_planned[x] for x in spikes if x in where_planned), default=None)
+        if when is not None and first is not None and when != first:
+            rep.warn("backlog.md", f"the spike for {uid} ({', '.join(spikes)}) runs in sprint {when}; spikes belong "
+                     f"in sprint {first}, so later sprints are planned on what they learn")
+        reqs = set(u.requirements)
+        for s in b.stories.values():
+            if s.id in spikes or not reqs or s.fields.get("priority", "").lower() in ("won't", "wont"):
+                continue
+            hit = sorted({sc.rsplit(".", 1)[0] for sc in s.covers} & reqs)
+            if not hit or where_planned.get(s.id) in done_sprints:
+                continue
+            if not set(spikes) & set(s.depends):
+                fail("backlog.md", f"{s.id} builds {', '.join(hit)}, which unknown {uid} affects: add "
+                        f"'**Depends**: {spikes[0]}' so it waits for the spike")
+            if when is not None and s.id in where_planned and where_planned[s.id] <= when:
+                fail("backlog.md", f"{s.id} (sprint {where_planned[s.id]}) builds {', '.join(hit)}, which "
+                        f"unknown {uid} affects; plan it after the spike's sprint {when}")
+    return rep
+
+
 def plan_required(c: "Change") -> bool:
     """project.md `Plan approval: full|all|off`. full (default): required on the full track only;
     all: every change; off: never. An unreadable value falls back to the default."""
@@ -303,6 +362,13 @@ def plan_required(c: "Change") -> bool:
     if v in ("all", "always", "required", "yes", "on"):
         return True
     return c.track == "full"  # "full", or anything unreadable: the safe default
+
+
+def plan_with_verdict(c: "Change") -> bool:
+    """project.md `Plan approval timing: separate|with-verdict`. with-verdict: the person who gives the design
+    verdict approves the backlog in the same decision, so one signature covers both. Default: separate."""
+    v = (project_setting(c.ws, "Plan approval timing") or "separate").strip().lower()
+    return v == "with-verdict"
 
 
 def plan_digest(c: "Change") -> Optional[str]:

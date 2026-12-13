@@ -17,6 +17,7 @@ Format (the script parses it):
 - **Depends**: S1                    optional
 - **Removes**: AREA-02               REMOVED requirement IDs whose code and tests this story deletes
 - **Type**: story                    story | enabler | spike | chore
+- **Resolves**: U3                    spike stories only: the design unknowns they answer
 - [ ] T<story>.<n> <imperative step> - files: path/a.ts, path/a.test.ts - owner: agent|human
 -->
 

@@ -58,6 +58,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--verdict", required=True, choices=["approved", "conditional", "rejected"])
     s.add_argument("--by", help="name of the human approver (required in chat mode; checked against the typed name in terminal mode)")
     s.add_argument("--condition", action="append", help="condition for a conditional verdict (repeatable)")
+    s.add_argument("--with-plan", action="store_true",
+                   help="approve backlog.md and its sprint plan in the same decision (implied by project.md "
+                        "'Plan approval timing: with-verdict')")
     s.set_defaults(fn=cmd_accredit)
     s = sub.add_parser("amend", help="reopen an accredited design (clears the lock)")
     s.add_argument("id")

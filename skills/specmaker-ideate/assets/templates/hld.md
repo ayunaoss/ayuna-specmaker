@@ -51,13 +51,20 @@ flowchart LR
 ### A1: <!-- option -->
 - Why not:
 
-## 9. Risks and Open Questions
+## 9. Risks and Unknowns
 
-<!-- Risks: what could make this fail, its likelihood and impact, and the mitigation. Open questions as checkboxes; tick each when answered and record the answer in the ledger. -->
+<!-- Risks: what could make this fail, its likelihood and impact, and the mitigation.
+     Unknowns: every question whose answer could change the design, one row each (U1, U2...), never removed.
+     Affects: the goals, decisions or (later) requirement IDs that depend on it.
+     Class: resolve - answer it now (code, docs, a person); probe - a time-boxed experiment before accreditation;
+            spike - only a sprint can answer it (real infrastructure, load, a vendor); assume - accept it, with a tripwire.
+     The last column may stay empty here; the LLD carries every row forward with the same ID and fills it.
+     No unknowns? Replace the table with "None - <why you are sure>". -->
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 
-- [ ] <!-- open question -->
+| ID | Unknown | Affects | Class | Answer, assumption or tripwire |
+|---|---|---|---|---|
 
 ## 10. Key Decisions Carried Forward
 

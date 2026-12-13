@@ -45,19 +45,23 @@ The session middleware checks last-seen time on every request.
 Clock skew between nodes.
 ## 10. Key Decisions Carried Forward
 Idle timeout, not absolute.
+## 11. Unknowns
+None - the cookie store and middleware were read before writing this.
 """
 
 
 LLD_SECTIONS = ["Context and Scope", "Architecture", "Data Model", "Interfaces and Contracts",
                 "Behaviour and Error Handling", "Cross-Cutting Concerns", "Technology and Deployment",
                 "Alternatives Considered", "Test Strategy", "Migration and Rollout",
-                "Implementation Phases", "File Boundary", "Risks and Mitigations", "Traceability"]
+                "Implementation Phases", "File Boundary", "Risks and Mitigations", "Traceability", "Unknowns"]
 
 
 def lld() -> str:
     body = "# LLD: Session expiry\n\n> **TL;DR** Middleware rejects idle sessions.\n\n"
     for i, s in enumerate(LLD_SECTIONS, 1):
-        body += f"## {i}. {s}\n\nContent for {s.lower()}: src/session.py and tests/test_session.py.\n\n"
+        text = ("None - the cookie store was read before writing this." if s == "Unknowns"
+                else f"Content for {s.lower()}: src/session.py and tests/test_session.py.")
+        body += f"## {i}. {s}\n\n{text}\n\n"
     return body
 
 

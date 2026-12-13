@@ -79,7 +79,7 @@ specmaker/
 | Phase | Skill | Produces | Leaves when |
 |---|---|---|---|
 | ideate | `specmaker-ideate` | `hld.md` | HLD passes `check` and the user agrees |
-| propose | `specmaker-propose` | `lld.md`, delta specs, ADRs, contracts | design passes `check` |
+| propose | `specmaker-propose` | unknowns and probes, `lld.md`, delta specs, ADRs, contracts | design passes `check` |
 | accredit | `specmaker-accredit` | reviews, `accreditation.md`, human verdict | approved; the design is locked |
 | scrum | `specmaker-scrum` | `backlog.md` with sprint plan | the backlog passes `check`; on the full track a person approves the plan |
 | sprint | `specmaker-sprint` | code, tests, evidence, human sign-off | every sprint signed off |

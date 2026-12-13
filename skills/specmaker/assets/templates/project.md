@@ -91,6 +91,11 @@ ADR, not silently diverge.
      tree and sprint plan (`approve-plan`, a human gate). full: required on the full track only (default);
      all: every change; off: never. -->
 - Plan approval: full
+<!-- Plan approval timing - separate (default): the design verdict and the plan approval are two decisions.
+     with-verdict: the backlog is drafted during accreditation, and the person giving the design verdict approves
+     the plan in the same decision (`accredit --with-plan`), so one signature covers both. The person still
+     reviews both, and a plan changed later is approved again with `approve-plan`. -->
+- Plan approval timing: separate
 
 ## Approvers
 

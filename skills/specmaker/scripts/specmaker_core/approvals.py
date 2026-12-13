@@ -81,8 +81,9 @@ def decision_records(c: "Change") -> List[Tuple[str, str, dict, dict]]:
                          "wording_only": bool(am.get("wording_only")), "over_budget": am.get("over_budget"),
                          "req_digest": digest(am.get("req_hashes_before") or {}), "_required": True}))
     for i, pa in enumerate(objects(st.get("plan_approvals"))):
-        out.append((f"plan approval #{i + 1}", "plan", pa, {"backlog_digest": pa.get("backlog_digest"),
-                                                            "sprints": pa.get("sprints")}))
+        # a plan approved with the design verdict is bound by that verdict's statement
+        out.append((f"plan approval #{i + 1}", "accredit" if pa.get("with_accreditation") else "plan", pa,
+                    {"backlog_digest": pa.get("backlog_digest"), "sprints": pa.get("sprints")}))
     for i, ap in enumerate(objects(st.get("accepted_prior"))):
         out.append((f"accepted prior changes #{i + 1}", "accept-prior", ap,
                     {"sprint": ap.get("sprint"), "files": ap.get("files"), "reason": ap.get("reason"),
@@ -217,6 +218,17 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
             rep.err("approvals", f"{label}: signed with a {entry['keytype'] or 'unknown'} key, not a hardware-backed (sk) key")
         if action == "signoff" and facts.get("_current"):
             rep.extend(check_signoff_still_valid(c, label, facts["_n"], pay, seq, chain))
+    # plan records follow the order they were signed in, one per statement: a copy of an older approval
+    # appended later cannot pass for the current plan
+    last = 0
+    for i, pa in enumerate(objects(c.state.get("plan_approvals"))):
+        seq = sig_of.get(id(pa))
+        if seq is None:
+            continue
+        if seq <= last:
+            rep.err("approvals", f"plan approval #{i + 1} reuses or precedes an earlier plan approval's statement; "
+                    f"change.json may have been edited")
+        last = seq
     for seq in sorted(set(chain) - set(used)):
         rep.err("approvals", f"{c.rel(chain[seq]['file'])} is not referenced by any decision record "
                 f"(was a record deleted from change.json?)")
@@ -612,8 +624,10 @@ def gate_cmdline(ws: Workspace, *parts: str) -> str:
 
 
 # decision: a design or process choice. contested / escalated / declined / condition: the outcome of a
-# review finding (--ref <report>#G<n>). answer: an answered reviewer question.
-LEDGER_KINDS = ["decision", "contested", "escalated", "declined", "condition", "question", "answer", "deviation", "note"]
+# review finding (--ref <report>#G<n>). answer: an answered reviewer question. escaped: an unknown found after
+# accreditation that the design's Unknowns register did not list (counted by `status` and the retro).
+LEDGER_KINDS = ["decision", "contested", "escalated", "declined", "condition", "question", "answer", "deviation", "note",
+                "escaped"]
 FINDING_KINDS = ("contested", "escalated", "declined", "condition")
 CR_STATUSES = ["parked", "rejected", "deferred", "backlog", "amend", "applying", "applied"]
 CR_OUTCOMES = ["reject", "defer", "backlog", "amend"]

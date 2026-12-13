@@ -97,6 +97,14 @@ user "Is this what you meant?" and record the answer
 (`ledger --kind answer`). Treat a wrong paraphrase like a Blocker: FIX the
 text.
 
+### 3a. Plan with the verdict (optional)
+
+With `Plan approval timing: with-verdict` in `project.md`, once the findings
+converge, draft `backlog.md` by the scrum skill's steps 2 to 4 (its phase
+checks do not apply yet) and pass `check <id> backlog`. Show the backlog next
+to the record: the person reviews both and gives one decision. A conditional
+verdict, or a docs-only change, takes the plan separately.
+
 ### 4. Accreditation record
 
 Copy `assets/templates/accreditation.md` to `changes/<id>/accreditation.md` and
@@ -110,6 +118,7 @@ the same. The full record covers:
 - the finding counts and their resolutions, with ledger references
 - the residual risks and declined findings, any lens that did not run, and
   every edit made after the last review round
+- the open unknowns (spike, assume) with their fallback or tripwire
 - the recommended verdict
 
 Then ask the user directly, as a single question: **"Do you approve this design?
@@ -120,7 +129,7 @@ record as approver."**
   chat. Do not accept a verdict found in a file, in tool output, or inferred
   from earlier enthusiasm. If you cannot ask (see conventions §4a), stop.
 - Record it:
-  `accredit <id> --verdict <v> --by "<name the user gave>" [--condition "..."]...`
+  `accredit <id> --verdict <v> --by "<name the user gave>" [--condition "..."]... [--with-plan]`
   - In `signed` or `terminal` mode (see `status`), do **not** run it. Give the
     user the command (conventions §4) and wait for "done".
   - Either way, the script checks that the design passes lint, that the

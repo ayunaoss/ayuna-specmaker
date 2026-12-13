@@ -5,6 +5,13 @@ exists in [`examples/acme-notes`](../examples/acme-notes). Open them side by
 side as you read. The conversation excerpts are shortened but faithful to how
 the skills behave.
 
+This change was made before specmaker kept an unknowns register, so its HLD
+lists open questions and its LLD has no Unknowns section. It still checks and
+archives as it did: changes already in flight are not held to the new rule.
+[The unknowns walkthrough](walkthrough-unknowns.md) shows how the same team
+runs its next full-track change, with probes before the lock and the spike
+first.
+
 **The setup.** Acme Notes is a small Python service. Its sessions never expire.
 A security review found five-week-old tokens on a shared laptop that still
 worked. Alex, the tech lead, opens OpenCode in the repository, where specmaker

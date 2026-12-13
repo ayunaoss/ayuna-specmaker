@@ -330,6 +330,42 @@ class SignedPlanApproval(SignedGates):
         cj.write_text(json.dumps(st))
         self.assertIn("plan approval #1: the record differs", self.s("verify", ok=False).stdout)
 
+    def test_plan_signed_with_the_verdict(self) -> None:
+        """One signed statement binds the design lock and the plan; both records must match it."""
+        self.to_accredit()
+        self.p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
+        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com", "--with-plan")
+        stmts = sorted(f.name for f in (self.p.change() / "approvals").glob("*.json"))
+        self.assertEqual(stmts, ["001-accredit.json"])
+        body = json.loads((self.p.change() / "approvals/001-accredit.json").read_text())
+        self.assertEqual(body["payload"]["sprints"], {"1": ["S1"]})
+        self.s("verify", "--require-signed")
+        self.s("phase", "session-expiry", "scrum")
+        self.s("phase", "session-expiry", "sprint")
+        cj = self.p.change() / "change.json"
+        st = json.loads(cj.read_text())
+        st["plan_approvals"][-1]["sprints"] = {"1": ["S1"], "2": ["S9"]}
+        cj.write_text(json.dumps(st))
+        self.assertIn("plan approval #1: the record differs", self.s("verify", ok=False).stdout)
+
+    def test_an_old_plan_record_cannot_be_replayed(self) -> None:
+        """A copy of the plan approved with the verdict, appended after a newer approve-plan, does not count."""
+        self.to_accredit()
+        bl = self.p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
+        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com", "--with-plan")
+        self.s("phase", "session-expiry", "scrum")
+        self.s("phase", "session-expiry", "sprint")
+        bl.write_text(BACKLOG.replace("- **Points**: 3", "- **Points**: 5").replace("| 3 |", "| 5 |"))
+        self.s("approve-plan", "session-expiry", "--by", "alex@example.com")
+        self.s("verify", "--require-signed")
+        cj = self.p.change() / "change.json"
+        st = json.loads(cj.read_text())
+        st["plan_approvals"].append(dict(st["plan_approvals"][0]))
+        cj.write_text(json.dumps(st))
+        bl.write_text(BACKLOG)
+        self.assertIn("plan approval #3 reuses or precedes an earlier plan approval's statement",
+                      self.s("verify", ok=False).stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

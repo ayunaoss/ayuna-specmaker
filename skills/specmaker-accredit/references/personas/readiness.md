@@ -10,10 +10,26 @@ making a design choice of their own. Every choice the implementer would
 otherwise make is a finding: a schema field, an API path, a dependency, a
 config key, a timeout, an error message, the handling of an edge case.
 
+An honest unknown is not an open decision. A question registered in the
+design's Unknowns section, with a class and its answer, working assumption,
+fallback or tripwire, passes this rule: it is how the design says what it does
+not know. A guess presented as a settled decision fails it, and so does a
+choice nobody has made (which library, which timeout) registered as an
+unknown: unknowns are facts to learn, not decisions to defer.
+
 ## Look for
 
 - **Decisions left open:** "use an appropriate library", "handle errors
   gracefully", "TBD", alternatives still listed with no choice made.
+- **Hidden unknowns:** a decision that rests on something nobody verified (a
+  library's behaviour, an API limit, a data volume, a latency, how existing
+  code behaves) and is not in the Unknowns register. Name the guess and the
+  evidence that it is one. A Major; a Blocker when being wrong would change
+  requirements or the File Boundary.
+- **Unknowns register:** each row has a fitting class. A question an agent
+  could answer in an hour is a probe, not a spike. A spike names the
+  requirement IDs it affects and a fallback. An assumption names its tripwire.
+  A probe's answer is reflected in the design.
 - **Phasing:** each Implementation Phase leaves the system buildable and
   tested. The order respects dependencies. Each phase has an exit check.
 - **File Boundary:** exact paths to create, modify or delete. No phase needs a

@@ -6,7 +6,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 from .approvals import check_approvals, FINDING_KINDS
-from .backlog import Backlog, check_backlog, parse_backlog, plan_approval_problem, plan_required
+from .backlog import Backlog, check_backlog, parse_backlog, plan_approval_problem, plan_required, plan_with_verdict
 from .documents import check_adrs, HLD_REQUIRED, lint_doc, LLD_REQUIRED
 from .files import changed_files, path_allowed, task_paths
 from .gates import check_gates_evidence
@@ -14,6 +14,7 @@ from .specs import check_removals, check_specs
 from .system.check import check_system
 from .system.contracts import undeclared_contracts
 from .system.delta import change_unowned
+from .unknowns import check_unknowns
 from .util import find_section, has_content, PHASES, read, Report, sections, strip_comments
 from .workspace import Change
 
@@ -23,7 +24,9 @@ def design_report(change: Change) -> Report:
     track = change.track
     if track == "full" or change.p("hld.md").is_file():
         rep.extend(lint_doc(change, "hld.md", HLD_REQUIRED[track]))
+        rep.extend(check_unknowns(change, "hld.md", strict=False))
     rep.extend(lint_doc(change, "lld.md", LLD_REQUIRED[track]))
+    rep.extend(check_unknowns(change, "lld.md", strict=True))
     rep.extend(check_specs(change))
     rep.extend(check_adrs(change))
     rep.extend(check_system(change))
@@ -156,6 +159,7 @@ def gate(change: Change, target: str) -> Report:
         rep.extend(check_approvals(change))
     if target == "propose":
         rep.extend(lint_doc(change, "hld.md", HLD_REQUIRED[change.track]))
+        rep.extend(check_unknowns(change, "hld.md", strict=False))
     elif target == "accredit":
         rep.extend(design_report(change))
     elif target == "scrum":
@@ -208,8 +212,16 @@ def next_step(change: Change) -> str:
             return "Verdict was rejected: address findings, `amend`, and re-run accredit."
         if acc.get("verdict") in ("approved", "conditional"):
             return "Accredited. Run `phase <id> scrum` (skill: specmaker-scrum)."
+        if plan_with_verdict(change) and plan_required(change) and not change.state.get("docs_only"):
+            return ("Run goldfish reviews, draft backlog.md (skill: specmaker-scrum), then get one human verdict "
+                    "on the design and the plan: `accredit <id> --verdict ... --with-plan` (skill: specmaker-accredit).")
         return "Run goldfish reviews and get the human verdict (skill: specmaker-accredit)."
     if ph == "scrum":
+        pa = (change.state.get("plan_approvals") or [{}])[-1]
+        acc = change.state.get("accreditation") or {}
+        if (pa.get("with_accreditation") and pa.get("at") == acc.get("at") and acc.get("verdict") == "approved"
+                and change.p("backlog.md").is_file() and not plan_approval_problem(change)):
+            return "The plan was approved with the design verdict and is unchanged: `phase <id> sprint` (skill: specmaker-sprint)."
         if plan_required(change) and plan_approval_problem(change):
             return ("Build backlog.md with sprint plan (skill: specmaker-scrum); a person approves it with "
                     "`approve-plan <id>`; then `phase <id> sprint`.")

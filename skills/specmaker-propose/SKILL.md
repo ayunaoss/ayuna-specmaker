@@ -37,6 +37,7 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 | `lld.md` | `assets/templates/lld.md` | How it is built |
 | `specs/<capability>/spec.md` | `assets/templates/spec.md` | What it must do (delta specs) |
 | `adrs/NNNN-<title>.md` | `assets/templates/adr.md` | Why each significant choice was made |
+| `probes/U<n>-<slug>.md` | `assets/templates/probe.md` | What a probe learned, for each unknown of class probe |
 | `contracts/*` | none | Machine-readable interfaces (OpenAPI, JSON Schema, proto, SQL DDL), where they apply |
 | `system.md` | `assets/templates/system.md` | Components added, changed or removed, when the project has a system map |
 
@@ -54,8 +55,18 @@ conversation instead: problem, goal, non-goals and the chosen approach, in a
 few questions. Record them in the ledger and in LLD section 1.
 
 Then propose a **section plan** to the user: which capabilities get delta specs
-(new or modified, with their ID prefixes), which decisions need ADRs, and which
-contracts are needed. Agree on it before writing anything.
+(new or modified, with their ID prefixes), which decisions need ADRs, which
+contracts are needed, and the unknowns you already see. Agree on it before
+writing anything.
+
+### 1a. Unknowns first, and probes
+
+Read `$SM/references/unknowns.md`. Fill LLD section 14 before the sections that
+depend on it: carry every HLD unknown with its ID, add what the code and the
+section plan raise, and recommend a class for each. Settle the resolve and
+probe rows now: an unknown settled before the lock costs an edit; one found
+after it costs an amendment and reopened sprints. Prefer a probe to a spike
+whenever an agent can answer it in an hour.
 
 ### 2. Decisions first (ADRs)
 
@@ -129,6 +140,7 @@ Before leaving the phase, check the whole set yourself:
   delta adds one), new capabilities name their owner, and Interfaces declares
   each contract the change alters (`- lib-a/api: compatible`, or
   `breaking (ADR NNNN)`).
+- Every unverified choice is a row in Unknowns, and every probe is answered.
 - List every place where the LLD or an ADR decides differently from the HLD or
   a ledger decision, and every new external interface or dependency. The user
   decides each one; never silently change either side to make them agree.

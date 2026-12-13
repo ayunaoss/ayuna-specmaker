@@ -66,6 +66,7 @@ Copy `assets/templates/backlog.md` to `changes/<id>/backlog.md`.
   - `**Type**`: `story` (the default), `enabler` (infrastructure or a
     refactor the stories need), `spike` (time-boxed learning, with a question
     and a time box), or `chore`. Only non-story types may cover no scenario.
+  - `**Resolves**`: on a spike story, the unknown IDs it answers (`U3`).
   - `**Removes**`: requirement IDs this story deletes (REMOVED in a delta
     spec). Its tasks delete the code and the tests that name the old
     scenarios. Every REMOVED requirement needs such a story.
@@ -83,6 +84,8 @@ has started.
 
 - Estimate in Fibonacci points, relative to the smallest story. Split anything
   at 13 points. Give a spike the points its time box uses, and state the time box.
+- **Spikes first** (`$SM/references/unknowns.md`): spike stories in sprint 1;
+  stories building what an unknown affects depend on its spike and come later.
 - Fill in the `## Sprint Plan` table. Map LLD phases to sprints in order. Keep
   dependencies in the same or an earlier sprint. Stay within capacity, and leave
   slack (about 20%) for review and fixes. Each sprint has a goal that a person
@@ -103,6 +106,9 @@ import it) or `--format json`. `backlog.md` stays the source of truth: sync
 status back into it, never the other way round.
 
 ### 6. Plan approval and close
+
+If the plan was approved with an approved verdict and is unchanged (`status`
+says so), just run `phase <id> sprint`.
 
 Implementation never starts from an incomplete or unapproved plan. The tree
 must be whole (`check` rejects empty epics and features, stories without

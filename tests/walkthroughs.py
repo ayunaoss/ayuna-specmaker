@@ -831,3 +831,495 @@ def replay_tracks(work: Path) -> str:
     S("set", "note-templates", "track", "full")
     S("status", "note-templates")
     return "\n".join(R.log)
+
+
+# ==================================================================== walkthrough 4: unknowns, probes and spikes
+SHARE_HLD = """
+    # HLD: Share notes
+
+    > **TL;DR** A note's owner creates a read-only link that a teammate opens
+    > without signing in, and can revoke it. Four unknowns; one needs real phones.
+
+    - Change: `share-notes`
+    - Author: Alex
+    - Status: Draft
+
+    ## 1. Problem Statement
+    Users paste note text into chat to share it. Copies go stale and cannot be withdrawn.
+
+    ## 2. Users and Stakeholders
+    Note owners; teammates who read; Dana (product); Priya (mobile).
+
+    ## 3. Goals
+    - G1: a teammate reads a shared note from a link, on web and mobile.
+    - G2: the owner can withdraw a link at any time.
+
+    ## 4. Non-Goals
+    - NG1: no editing through a link; read-only.
+    - NG2: no sharing outside the workspace.
+
+    ## 5. Success Measures
+    | Measure | Baseline | Target | How measured |
+    |---|---|---|---|
+    | Notes pasted into chat | 40 a week | under 10 a week | support survey after a month |
+
+    ## 6. Constraints and Assumptions
+    The mobile apps open links in their in-app browser and cannot ship a release this month.
+
+    ## 7. Solution Overview
+    A share link carries a random token. Opening it shows the note read-only. Revoking deletes the token.
+
+    ## 8. Alternatives Weighed
+    ### A1: invite the teammate to the note
+    - Why not: needs accounts and permissions per note; a much larger change.
+
+    ## 9. Risks and Unknowns
+    | Risk | Likelihood | Impact | Mitigation |
+    |---|---|---|---|
+    | A link leaks into a public channel | medium | medium | links are revocable |
+
+    | ID | Unknown | Affects | Class | Answer, assumption or tripwire |
+    |---|---|---|---|---|
+    | U1 | Can a share link reuse the session token machinery? | G1 | resolve | |
+    | U2 | Does signing out end all of a user's sessions, or one? | G2 | probe | |
+    | U3 | Does the token survive the mobile apps' in-app browser? | G1 | spike | |
+    | U4 | Do teammates share links only inside the workspace? | NG2 | assume | |
+
+    ## 10. Key Decisions Carried Forward
+    Read-only links (L-001).
+    """
+
+SHARE_LLD = """
+    # LLD: Share notes
+
+    > **TL;DR** `ShareLinks` keeps link tokens apart from sessions (ADR 0001),
+    > opens a note read-only, and revokes per link. One spike, on real phones, runs first.
+
+    - Change: `share-notes`
+    - HLD: [hld.md](hld.md)
+
+    ## 1. Context and Scope
+    Delivers G1 and G2 of the HLD.
+
+    ## 2. Architecture
+    New module `src/notes/sharing.py` with class `ShareLinks`. It does not use `SessionStore` (U1, ADR 0001).
+
+    ## 3. Data Model
+    In memory: token (str) -> note id (str). Tokens come from `secrets.token_urlsafe(24)`.
+
+    ## 4. Interfaces and Contracts
+    `ShareLinks.create(note_id) -> token`, `open(token) -> note_id`, `revoke(token)`.
+    Link format: `https://notes.acme.test/s/<token>`: the token is a path segment (U3).
+
+    ## 5. Behaviour and Error Handling
+    An unknown token raises `ShareNotFound("share_not_found")`; a revoked one raises
+    `ShareNotFound("share_revoked")`.
+
+    ## 6. Cross-Cutting Concerns
+    Security: tokens are 24 random bytes; they never appear in logs.
+
+    ## 7. Technology and Deployment
+    Python standard library only. No configuration keys.
+
+    ## 8. Alternatives Considered
+    Reuse session tokens: rejected (U1, ADR 0001).
+
+    ## 9. Test Strategy
+    Unit tests in `tests/test_sharing.py`, named with scenario IDs.
+
+    ## 10. Migration and Rollout
+    N/A - a new module with no stored data.
+
+    ## 11. Implementation Phases
+    | Phase | Delivers | Scenarios | Exit check |
+    |---|---|---|---|
+    | P1 | U3 answered on real phones | - | spike note written |
+    | P2 | Links open and revoke | SHARE-01.1, SHARE-01.2, SHARE-02.1 | tests pass |
+
+    ## 12. File Boundary
+    | Path | C/M/D | Phase | Note |
+    |---|---|---|---|
+    | docs/share-links.md | C | P1 | spike result |
+    | src/notes/sharing.py | C | P2 | |
+    | tests/test_sharing.py | C | P2 | |
+
+    ## 13. Risks and Mitigations
+    | Risk | Likelihood | Impact | Mitigation | Owner |
+    |---|---|---|---|---|
+    | A link leaks | medium | medium | revoke per link | Dana |
+
+    ## 14. Unknowns
+    | ID | Unknown | Affects | Class | Answer, assumption or tripwire |
+    |---|---|---|---|---|
+    | U1 | Can a share link reuse the session token machinery? | ADR 0001 | resolve | No: `SessionStore.validate` returns a user id and refreshes the idle timer (src/notes/session.py), so a link would sign the reader in. L-002 |
+    | U2 | Does signing out end all of a user's sessions, or one? | SHARE-02 | probe | One: `sign_out` ends only the token given, so revoking a link cannot ride on sign-out (probes/U2-sign-out-scope.md) |
+    | U3 | Does the token survive the mobile apps' in-app browser? | SHARE-01 | spike | Assumed: a path segment survives on iOS and Android. Fallback: a query parameter, which the server also reads |
+    | U4 | Do teammates share links only inside the workspace? | NG2 | assume | Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches |
+
+    ## 15. Traceability
+    | Capability | Requirements | HLD goal |
+    |---|---|---|
+    | notes/sharing | SHARE-01, SHARE-02 | G1, G2 |
+    """
+
+SHARE_SPEC = """
+    # notes/sharing
+
+    ## Purpose
+
+    Lets a note's owner give a teammate read-only access through a link, and withdraw it.
+
+    ## ADDED Requirements
+
+    ### Requirement: [SHARE-01] Open a shared note
+    The system SHALL let anyone holding a valid share link read the linked note without signing in.
+
+    #### Scenario: [SHARE-01.1] A valid link opens the note
+    - **GIVEN** a link created for note n1
+    - **WHEN** the link is opened
+    - **THEN** note n1 is returned read-only
+
+    #### Scenario: [SHARE-01.2] An unknown link is refused
+    - **WHEN** a link that was never created is opened
+    - **THEN** it is refused with `share_not_found`
+
+    ### Requirement: [SHARE-02] Revoke a link
+    The system SHALL refuse a link after its owner revokes it.
+
+    #### Scenario: [SHARE-02.1] A revoked link is refused
+    - **GIVEN** a revoked link
+    - **WHEN** it is opened
+    - **THEN** it is refused with `share_revoked`
+    """
+
+SHARE_ADR = """
+    # ADR-0001: Share links are their own tokens, not sessions
+
+    - Status: Accepted
+
+    ## Context
+    A reader opens a shared note without signing in (U1).
+
+    ## Decision Drivers
+    - a link must never sign anyone in
+
+    ## Options Considered
+    ### Option 1: reuse SessionStore tokens
+    - Cons: validate() returns a user and refreshes the idle timer.
+    ### Option 2: a separate ShareLinks store
+    - Pros: a link grants one note, nothing else.
+
+    ## Decision
+    Option 2.
+
+    ## Consequences
+    A second token store to keep in memory.
+    """
+
+SHARE_BACKLOG = """
+    # Backlog: share-notes
+
+    > **TL;DR** One spike on real phones, then the links. {sprints} sprint(s).
+
+    ## E1 - Notes can be shared
+
+    ### F1 - Share links
+
+    #### S1 - As the team, we want to know whether the token survives the in-app browser, so that links work on phones
+    - **Points**: 2
+    - **Priority**: Must
+    - **Type**: spike
+    - **Resolves**: U3
+    - [ ] T1.1 Open a test link in the iOS and Android apps; record what arrives - files: docs/share-links.md - owner: human
+
+    #### S2 - As a teammate, I want to open a shared note, so that I can read it without an account
+    - **Covers**: SHARE-01.1, SHARE-01.2
+    - **Points**: 3
+    - **Priority**: Must
+    {depends}- [ ] T2.1 Write failing tests for SHARE-01.1, SHARE-01.2 - files: tests/test_sharing.py
+    - [ ] T2.2 Create and open links - files: src/notes/sharing.py
+
+    #### S3 - As an owner, I want to revoke a link, so that a leaked link stops working
+    - **Covers**: SHARE-02.1
+    - **Points**: 2
+    - **Priority**: Must
+    - **Depends**: S2
+    - [ ] T3.1 Write failing tests for SHARE-02.1 - files: tests/test_sharing.py
+    - [ ] T3.2 Revoke links - files: src/notes/sharing.py
+
+    ## Sprint Plan
+
+    | Sprint | Goal | Stories | Points |
+    |---|---|---|---|
+    {plan}
+    """
+
+SHARE_CODE = '''"""Share links for notes (notes/sharing: SHARE-01, SHARE-02). Separate from sessions: ADR 0001."""
+
+import secrets
+from typing import Dict, Set
+
+
+class ShareNotFound(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class ShareLinks:
+    def __init__(self) -> None:
+        self._links: Dict[str, str] = {}
+        self._revoked: Set[str] = set()
+
+    def create(self, note_id: str) -> str:
+        token = secrets.token_hex(24)   # lower-case: the web router lower-cases paths (U5, CR-001)
+        self._links[token] = note_id
+        return token
+
+    def open(self, token: str) -> str:
+        if token in self._revoked:
+            raise ShareNotFound("share_revoked")
+        if token not in self._links:
+            raise ShareNotFound("share_not_found")
+        return self._links[token]
+
+    def revoke(self, token: str) -> None:
+        if self._links.pop(token, None) is not None:
+            self._revoked.add(token)
+'''
+
+SHARE_TESTS = '''"""Tests name the scenario IDs they prove."""
+
+import unittest
+
+from notes.sharing import ShareLinks, ShareNotFound
+
+
+class SharingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.links = ShareLinks()
+
+    def test_valid_link_opens_note__SHARE_01_1(self) -> None:
+        """covers: SHARE-01.1"""
+        self.assertEqual(self.links.open(self.links.create("n1")), "n1")
+
+    def test_unknown_link_refused__SHARE_01_2(self) -> None:
+        """covers: SHARE-01.2"""
+        with self.assertRaises(ShareNotFound) as e:
+            self.links.open("nope")
+        self.assertEqual(e.exception.reason, "share_not_found")
+
+    def test_revoked_link_refused__SHARE_02_1(self) -> None:
+        """covers: SHARE-02.1"""
+        token = self.links.create("n1")
+        self.links.revoke(token)
+        with self.assertRaises(ShareNotFound) as e:
+            self.links.open(token)
+        self.assertEqual(e.exception.reason, "share_revoked")
+
+    def test_tokens_survive_a_lower_casing_router(self) -> None:
+        token = self.links.create("n1")
+        self.assertEqual(self.links.open(token.lower()), "n1")
+'''
+
+PROBE = '''"""Probe U2: does sign_out end every session of a user, or only the token given? Throwaway code."""
+from notes.session import SessionExpired, SessionStore
+
+store = SessionStore()
+first, second = store.create("u1"), store.create("u1")
+store.sign_out(first)
+for name, token in (("first", first), ("second", second)):
+    try:
+        print(name, "token after sign_out:", "valid for", store.validate(token))
+    except SessionExpired as e:
+        print(name, "token after sign_out:", e.reason)
+'''
+
+
+def sprint_file(cid, n, goal, rows, progress, deviations=""):
+    write(f"specmaker/changes/{cid}/sprints/sprint-{n:02d}.md", f"""
+        # Sprint {n}: {cid}
+
+        > **TL;DR** {goal}
+
+        ## Sprint Goal
+        {goal}
+
+        ## Committed Stories
+        | Story | Points | Covers | Status |
+        |---|---|---|---|
+        {rows}
+
+        ## Progress
+        {progress}
+
+        ## Deviations
+        {deviations}
+
+        ## Verification
+        - Gates: PASS
+
+        ## Sign-off
+        """)
+
+
+def replay_unknowns(work: Path) -> str:
+    """docs/walkthrough-unknowns.md: the full-track 'share notes' change, with unknowns settled before the lock."""
+    start(work, "- SHARE: notes/sharing\n")
+    cid, c = "share-notes", "specmaker/changes/share-notes/"
+
+    # ---------------------------------------------------------------- 1. ideate: the register starts in the HLD
+    mark("hld")
+    S("new", cid, "--track", "full")
+    S("ledger", cid, "--kind", "decision", "Links are read-only; editing through a link is out of scope.", show=False)
+    write(c + "hld.md", SHARE_HLD)
+    S("check", cid, "hld")
+    S("phase", cid, "propose", show=False)
+
+    # ---------------------------------------------------------------- 2. propose: resolve, probe, then design
+    mark("propose")
+    S("ledger", cid, "--kind", "answer", "U1: SessionStore.validate returns a user id and refreshes the idle "
+      "timer, so a share link cannot reuse it.", show=False)
+    write(c + "lld.md", SHARE_LLD)
+    write(c + "specs/notes/sharing/spec.md", SHARE_SPEC)
+    write(c + "adrs/0001-share-links-are-not-sessions.md", SHARE_ADR)
+    S("check", cid, "design", ok=False)
+    write(c + "probes/U2/probe.py", PROBE)
+    out = sh(f"PYTHONPATH=src python3 {c}probes/U2/probe.py")
+    expected = "first token after sign_out: session_invalid\nsecond token after sign_out: valid for u1\n"
+    if out != expected:
+        raise RuntimeError(f"probe U2 output changed:\n{out}")
+    R.log.append(f"$ PYTHONPATH=src python3 {c}probes/U2/probe.py\n{out}")
+    write(c + "probes/U2-sign-out-scope.md", f"""
+        # Probe U2: does signing out end all of a user's sessions?
+
+        - Unknown: U2 in [lld.md](../lld.md)
+        - Time box: 20 minutes
+
+        ## Method
+        Read `SessionStore.sign_out`, then ran `probes/U2/probe.py`: two sessions for one user, sign out one.
+
+        ## Findings
+        The first token is refused with `session_invalid`; the second is still valid for `u1`.
+
+        ## Answer
+        Signing out ends only the token given. Revoking a share link cannot rely on sign-out.
+
+        ## Effect on the Design
+        SHARE-02 revokes per link, and `ShareLinks.revoke` stores no user.
+        """)
+    S("check", cid, "design")
+    S("phase", cid, "accredit", show=False)
+
+    # ---------------------------------------------------------------- 3. accredit: one decision for design and plan
+    mark("accredit")
+    pm = R.w / "specmaker/project.md"
+    text = pm.read_text()
+    if "- Max amendments per change: 3\n" not in text:
+        raise RuntimeError("the example's project.md changed: update this edit")
+    pm.write_text(text.replace("- Max amendments per change: 3\n",
+                               "- Max amendments per change: 3\n- Plan approval timing: with-verdict\n"))
+    for lens in ("consistency", "readiness"):
+        write(c + f"reviews/accredit-r1-{lens}.md", REVIEW)
+    write(c + "accreditation.md", "# Accreditation: share-notes\n\nStandard preset; no Blockers. "
+          "Open unknowns: U3 (spike, fallback: query parameter), U4 (assume, tripwire: support).\n")
+    S("status", cid)
+    rows1 = "| 1 | Links open and revoke | S1, S2, S3 | 7 |"
+    write(c + "backlog.md", SHARE_BACKLOG.replace("{sprints}", "1").replace("{depends}", "").replace("{plan}", rows1))
+    S("check", cid, "backlog", ok=False)
+    rows2 = "| 1 | We know links work on phones | S1 | 2 |\n    | 2 | Links open and revoke | S2, S3 | 5 |"
+    write(c + "backlog.md", SHARE_BACKLOG.replace("{sprints}", "2").replace("{depends}", "- **Depends**: S1\n    ")
+          .replace("{plan}", rows2))
+    S("check", cid, "backlog")
+    S("accredit", cid, "--verdict", "approved", "--by", "Alex")
+    S("phase", cid, "scrum", show=False)
+    S("status", cid)
+    S("phase", cid, "sprint")
+    commit("share-notes: design and plan")
+
+    # ---------------------------------------------------------------- 4. sprint 1: the spike
+    mark("spike")
+    S("sprint-start", cid, "1")
+    write("docs/share-links.md", """
+        # Share links on phones (spike S1, U3)
+
+        Priya opened `https://notes.acme.test/s/<token>` in both apps on 2026-12-14.
+        iOS and Android both delivered the full path; Android dropped a `#fragment`.
+        The working assumption holds: the token stays a path segment. No fallback needed.
+        """)
+    bl = R.w / c / "backlog.md"
+    bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1"))
+    S("ledger", cid, "--kind", "answer", "U3 (spike S1): a path segment survives both in-app browsers; the "
+      "assumption holds and the plan stands.")
+    sprint_file(cid, 1, "We know links work on phones.", "| S1 | 2 | - | done |",
+                "- S1: U3 answered, see docs/share-links.md.")
+    write(c + "reviews/sprint-01-verification.md", "# Verification: sprint 1\n\nVerdict: PASS\n")
+    commit("share-notes: sprint 1")
+    S("gates", cid, "1", show=False)
+    S("signoff", cid, "1", "--by", "Alex")
+
+    # ---------------------------------------------------------------- 5. sprint 2: an unknown nobody listed
+    mark("escaped")
+    S("sprint-start", cid, "2")
+    S("ledger", cid, "--kind", "escaped", "The web router lower-cases URL paths (Kim, web team), so the mixed-case "
+      "tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and LLD section 3.")
+    S("cr", "add", cid, "--title", "Share tokens must survive a lower-casing router", "--by", "Kim",
+      "--reason", "The web router lower-cases paths; LLD section 3 fixes token_urlsafe.", "--blocker")
+    S("impact", cid, show=False)
+    S("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "Wrong token alphabet in the LLD; no code yet.",
+      "--by", "Alex")
+    S("amend", cid, "--cr", "CR-001", "--to", "propose", "--reason", "token alphabet (escaped unknown, CR-001)")
+    lld_text = (R.w / c / "lld.md").read_text()
+    lld_text = lld_text.replace("Tokens come from `secrets.token_urlsafe(24)`.",
+                                "Tokens are lower-case hex from `secrets.token_hex(24)` (U5).")
+    lld_text = lld_text.replace(
+        "\n\n## 15. Traceability",
+        "\n| U5 | Does every client keep the token's letter case? | SHARE-01 | resolve | No: the web router "
+        "lower-cases paths (Kim, CR-001); tokens are lower-case hex |\n\n## 15. Traceability")
+    (R.w / c / "lld.md").write_text(lld_text)
+    S("check", cid, "design")
+    S("phase", cid, "accredit", show=False)
+    for lens in ("consistency", "readiness"):
+        write(c + f"reviews/accredit-r2-{lens}.md", REVIEW)
+    S("accredit", cid, "--verdict", "approved", "--by", "Alex")
+    S("phase", cid, "scrum", show=False)
+    S("phase", cid, "sprint", show=False)
+    commit("share-notes: CR-001 applied")
+    S("sprint-start", cid, "2")
+    write("src/notes/sharing.py", SHARE_CODE)
+    write("tests/test_sharing.py", SHARE_TESTS)
+    bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
+    sprint_file(cid, 2, "Links open and revoke.", "| S2 | 3 | SHARE-01.1, SHARE-01.2 | done |\n        "
+                "| S3 | 2 | SHARE-02.1 | done |", "- S2, S3 done, after CR-001 fixed the token alphabet.")
+    write(c + "reviews/sprint-02-verification.md", "# Verification: sprint 2\n\nVerdict: PASS\n")
+    commit("share-notes: sprint 2")
+    S("gates", cid, "2")
+    S("signoff", cid, "2", "--by", "Alex")
+    S("status", cid)
+
+    # ---------------------------------------------------------------- 6. retro: the lesson goes back into project.md
+    mark("retro")
+    S("phase", cid, "retro", show=False)
+    write(c + "retro.md", """
+        # Retro: share-notes
+
+        > **TL;DR** Shipped in two sprints. One escaped unknown cost one amendment before any code was written.
+
+        ## Metrics
+
+        | Measure | Value |
+        |---|---|
+        | Sprints planned / run | 2 / 2 |
+        | Amendments (re-accreditations) | 1 (CR-001) |
+        | Unknowns registered: resolve / probe / spike / assume | 2 / 1 / 1 / 1 (U5 added by CR-001) |
+        | Escaped unknowns (found after accreditation) | 1: the web router lower-cases paths |
+
+        ## Lessons and Actions
+
+        | Lesson | Action | Applied to |
+        |---|---|---|
+        | URL handling was never questioned | Propose asks how every new URL is routed on web and mobile | project.md, Rules by Phase |
+        """)
+    S("archive", cid)
+    commit("archive share-notes")
+    return "\n".join(R.log)

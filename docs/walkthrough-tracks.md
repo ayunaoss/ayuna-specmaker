@@ -34,12 +34,13 @@ recording used `Human gates: chat`; in practice Alex signs each human gate.
 | First phase | - | propose | ideate |
 | HLD | - | optional (Problem, Goals, Solution overview if written) | required, 7 sections |
 | LLD | - | 4 sections: Architecture, Interfaces, Test Strategy, File Boundary | 11 sections |
+| Unknowns register (resolve, probe, spike, assume) | - | optional, checked when present | required in the HLD and LLD; probes answered before the verdict |
 | Delta specs with IDs | - (it may not change specified behaviour) | yes, or `skip_specs` when no behaviour changes | yes, or `skip_specs` when no behaviour changes |
 | ADRs | - | when a decision needs one | expected (a warning if there are none) |
 | Reviews before the verdict | - | readiness required; the `quick` preset adds consistency | consistency and readiness required; the `standard` preset has 5 reviewers |
 | Human verdict, then the design is locked | - | yes | yes |
 | Backlog | - | a flat list of stories | epics, then features, then stories |
-| Plan approval before the sprint | - | not by default | yes, a human gate |
+| Plan approval before the sprint | - | not by default | yes, a human gate; with `Plan approval timing: with-verdict`, part of the design verdict |
 | Every task names its files | - | yes | yes |
 | Sprints: gates, verifier, trace, human sign-off | - | yes | yes |
 | Accreditation record and retro | - | short forms (`accreditation-lite.md`, `retro-lite.md`) | full forms |
@@ -246,9 +247,11 @@ $ S check share-notes backlog
   ERROR   backlog.md:5 S1: story is not under a feature
 ```
 
-Before its first sprint, a person also approves the plan (`approve-plan`). The
-rest of the full track is [the first walkthrough](walkthrough.md), told from
-start to end.
+Before its first sprint, a person also approves the plan (`approve-plan`).
+[The unknowns walkthrough](walkthrough-unknowns.md) follows this change to the
+archive: a probe answered before the lock, a spike planned first, and one
+unknown nobody listed. [The first walkthrough](walkthrough.md) tells an earlier
+full-track change from start to end.
 
 ## 6. Started on the wrong track
 

@@ -102,6 +102,8 @@ class Change:
         files += self.adrs()
         if self.p("system.md").is_file():
             files.append(self.p("system.md"))
+        if self.p("probes").is_dir():   # probe notes: the answers the reviewers relied on (not the probe code)
+            files += sorted(self.p("probes").glob("*.md"))
         for sub in ("specs", "contracts"):   # every file, not only spec.md: nothing in the design escapes the lock
             d = self.p(sub)
             if d.is_dir():

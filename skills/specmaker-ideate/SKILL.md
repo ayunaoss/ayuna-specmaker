@@ -62,8 +62,10 @@ Cover these, in whatever order the conversation goes:
   that must not change, team skills.
 - **Shape:** two or three candidate approaches, including "buy or reuse
   instead of build" and "do nothing". Push on the weakest point of each.
-- **Risks and unknowns:** what would make this fail? What must be learned
-  first, and is that a spike?
+- **Risks and unknowns:** what would make this fail? What are we guessing?
+  Register each unknown (HLD section 9: `U1`, `U2`...) with what it affects and
+  a class: resolve, probe, spike or assume (see the template). The propose
+  phase answers or probes them before the design is locked.
 
 Behaviour during the conversation:
 
@@ -79,7 +81,7 @@ Behaviour during the conversation:
 - Record firm decisions as they happen:
   `ledger <id> --kind decision "<decision and reason>"`.
 - If the user wants to stop and continue later, write what you have to
-  `hld.md`, with open questions as `- [ ]` items, so the next session can pick
+  `hld.md`, with open questions as rows of the Unknowns table, so the next session can pick
   up from the file.
 
 ### 3. Draft the HLD
@@ -123,9 +125,10 @@ as usual.
 
 ### 5. Close
 
-Show the user the HLD path, the TL;DR, and any open questions that remain.
-Unresolved questions that block design must be answered, or turned into an
-explicit assumption, before leaving the phase.
+Show the user the HLD path, the TL;DR, and the unknowns that remain, with
+their classes. An unknown that blocks the shape of the solution is answered
+now; the rest go forward to propose with their IDs. Never turn a question into
+a silent assumption: an assumption is a registered unknown of class assume.
 
 When the user agrees the HLD is right, run `phase <id> propose`. Then tell them
 the next step is the propose phase (`specmaker-propose`).

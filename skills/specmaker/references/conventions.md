@@ -86,7 +86,8 @@ harness may say "make reasonable assumptions". In specmaker:
 
 - **ideate, propose, accredit:** write only inside `specmaker/`. Read code
   freely. Illustrative code goes in markdown or a scratch directory outside
-  the project.
+  the project. A probe's throwaway code goes in `changes/<id>/probes/U<n>/`;
+  it may run project commands that change nothing, never edit project files.
 - **sprint:** only the files named in the sprint's tasks; anything else is a
   deviation.
 - **The accredited design is frozen.** Editing `hld.md`, `lld.md`, `adrs/`,

@@ -89,6 +89,9 @@ You may delegate a story to a subagent; review its diff before ticking.
     `ledger <id> --kind deviation`, and ask the user. Design changes go
     through a change request. Never edit a locked design file to fit the code,
     and never weaken a test to pass a wrong scenario.
+- **Spikes and escaped unknowns** follow `$SM/references/unknowns.md`: a
+  disproved spike is a blocker request; an unknown the design never listed is
+  also recorded with `ledger <id> --kind escaped "<what, and what it affects>"`.
 
 ## 3. Verify
 

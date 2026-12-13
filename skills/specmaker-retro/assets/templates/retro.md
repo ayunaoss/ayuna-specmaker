@@ -22,6 +22,8 @@
 | Change requests: received / rejected / deferred / backlog / amend | |
 | Blocker requests | |
 | Rewinds | |
+| Unknowns registered: resolve / probe / spike / assume | |
+| Escaped unknowns (found after accreditation) | |
 
 ## What Helped
 

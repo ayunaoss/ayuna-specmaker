@@ -73,7 +73,21 @@ flowchart TB
 | Risk | Likelihood | Impact | Mitigation | Owner |
 |---|---|---|---|---|
 
-## 14. Traceability
+## 14. Unknowns
+
+<!-- Written first, before the sections that depend on it. Every HLD unknown, with the same ID, plus any found since.
+     Before accreditation every row has its last column filled:
+       resolve - the answer and where it came from (ledger L-NNN, file, person)
+       probe   - the answer; the probe note is probes/U<n>-<slug>.md with a '## Answer' section
+       spike   - the working assumption this design is built on, and the fallback if the spike disproves it;
+                 put the requirement IDs it affects under Affects: those stories wait for the spike
+       assume  - the assumption and its tripwire (what would show it is wrong, and who watches for it)
+     A design decision that rests on an unverified guess belongs here, not hidden in the sections above.
+     No unknowns? Replace the table with "None - <why you are sure>". -->
+| ID | Unknown | Affects | Class | Answer, assumption or tripwire |
+|---|---|---|---|---|
+
+## 15. Traceability
 
 <!-- Capabilities and requirement IDs introduced or changed, and the HLD goal each serves. -->
 | Capability | Requirements | HLD goal |

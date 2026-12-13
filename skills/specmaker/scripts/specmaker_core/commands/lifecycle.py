@@ -14,7 +14,7 @@ from ..approvals import (
     check_approvals, confirm_human, flagged_decisions, gate_cmdline, GATE_MODES, human_gate_mode, project_gate_mode,
     signers_file, writable_by_me,
 )
-from ..backlog import check_backlog, parse_backlog
+from ..backlog import check_backlog, parse_backlog, plan_digest, plan_required, plan_with_verdict
 from ..documents import check_adrs, HLD_REQUIRED, lint_doc, LLD_REQUIRED
 from ..files import set_checkpoint
 from ..merge import apply_archive, base_hashes, merge_change, promote_adrs
@@ -28,6 +28,7 @@ from ..specs import check_removals, check_specs, delta_req_ids, delta_scenarios
 from ..system.check import check_system
 from ..system.delta import system_plan
 from ..system.map import SYSTEM_FILE
+from ..unknowns import check_unknowns, FLAG as UNKNOWNS_FLAG, unknowns_summary
 from ..util import CHANGE_ID_RE, die, digest, now, PHASES, read, Report, sha256, STATE_FILE, today, TRACKS, VERSION
 from ..workspace import active_sprint, append_ledger, Change, freeze_on, git, Workspace
 
@@ -58,6 +59,7 @@ def cmd_new(a: argparse.Namespace) -> int:
         "human_gates": project_gate_mode(ws),
         "change_uid": uuid.uuid4().hex,
         "specmaker": VERSION,
+        UNKNOWNS_FLAG: True,
     }
     (d / STATE_FILE).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     ch = Change(ws, d)
@@ -111,6 +113,9 @@ def cmd_status(a: argparse.Namespace) -> int:
             "amendments": len(c.state.get("amendments", [])),
             "last_event": (c.state.get("history") or [{}])[-1],
         }
+        unk = unknowns_summary(c)
+        if unk:
+            info["unknowns"] = unk
         ms = milestone_of(progress, c.id)
         info["milestone"] = ({k: ms[k] for k in ("name", "archived", "total", "current")} if ms else None)
         if c.p("backlog.md").is_file():
@@ -139,6 +144,12 @@ def cmd_status(a: argparse.Namespace) -> int:
                   + (", current)" if ms["current"] else ")"))
         if info["lock_drift"]:
             print("  LOCK BROKEN - design changed after accreditation: " + ", ".join(info["lock_drift"]))
+        if "unknowns" in info:
+            u = info["unknowns"]
+            classes = ", ".join(f"{v} {k}" for k, v in u["by_class"].items() if v)
+            print(f"  unknowns: {u['registered']} registered" + (f" ({classes})" if classes else "")
+                  + (f", {u['probes_answered']}/{u['probes']} probes answered" if u["probes"] else "")
+                  + f"; escaped after the design: {u['escaped']}")
         if "backlog" in info:
             bk = info["backlog"]
             print(f"  backlog: {bk['stories_done']}/{bk['stories']} stories, {bk['tasks_done']}/{bk['tasks']} tasks, {bk['sprints_planned']} sprint(s) planned")
@@ -190,8 +201,10 @@ def cmd_check(a: argparse.Namespace) -> int:
     for w in what:
         if w == "hld":
             r = lint_doc(c, "hld.md", HLD_REQUIRED[c.track])
+            r.extend(check_unknowns(c, "hld.md", strict=False))
         elif w == "lld":
             r = lint_doc(c, "lld.md", LLD_REQUIRED[c.track])
+            r.extend(check_unknowns(c, "lld.md", strict=False))
         elif w == "specs":
             r = check_specs(c)
         elif w == "adrs":
@@ -311,6 +324,25 @@ def cmd_accredit(a: argparse.Namespace) -> int:
                             f"the amendment (next round: reviews/accredit-r<N+1>-{lens}.md)")
     if not c.p("accreditation.md").is_file():
         rep.err("accreditation.md", "missing; write the accreditation record before recording a verdict")
+    if a.with_plan and a.verdict == "rejected":
+        die("a rejected design has no plan to approve; drop --with-plan")
+    if a.with_plan and a.verdict == "conditional":
+        die("a conditional verdict's conditions must become stories first: record the verdict without --with-plan, "
+            "add the condition stories in scrum, then `approve-plan`")
+    if a.with_plan and c.state.get("docs_only"):
+        die("a docs-only change has no backlog to approve; drop --with-plan")
+    # the setting applies where a plan approval is due anyway, and not to a conditional verdict (see above)
+    with_plan = a.with_plan or (a.verdict == "approved" and plan_with_verdict(c) and plan_required(c)
+                                and not c.state.get("docs_only"))
+    plan = None
+    if with_plan:
+        brep, b = check_backlog(c)
+        for e in brep.errors:
+            rep.err("plan", e + " (the plan is approved with this verdict: fix backlog.md first)")
+        rep.warnings += brep.warnings
+        if b is not None and brep.ok:
+            plan = {"backlog_digest": plan_digest(c), "sprints": {str(n): ids for n, ids in sorted(b.plan.items())},
+                    "stories": len(b.stories), "epics": len(b.epics), "features": len(b.features)}
     if a.verdict != "rejected":
         print(rep.render("accreditation preconditions"))
         if not rep.ok:
@@ -326,7 +358,12 @@ def cmd_accredit(a: argparse.Namespace) -> int:
                "lock_digest": digest(lock) if lock is not None else None, "round": rnd, "head": head}
     if lock is not None:
         payload.update(base_digest=digest(base), req_digest=digest(req_hashes))
-    by, via, ctx = confirm_human(ws, f"record verdict '{a.verdict.upper()}' for design of change '{c.id}'", a.by,
+    if plan is not None:
+        payload.update(plan)
+        parts.append("--with-plan")
+    what = f"record verdict '{a.verdict.upper()}' for design of change '{c.id}'" + (
+        f", and approve its plan: {plan['stories']} stories in {len(plan['sprints'])} sprint(s)" if plan else "")
+    by, via, ctx = confirm_human(ws, what, a.by,
                                  gate_cmdline(ws, *parts), c, payload)
     rec = {"verdict": a.verdict, "by": by, "via": via, "at": now(), "conditions": a.condition or [], "round": rnd,
            "head": head, "context": ctx}
@@ -337,6 +374,12 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     c.state["accreditation"] = rec
     if lock is not None:
         set_checkpoint(c, "design approval")
+    if plan is not None:
+        c.state.setdefault("plan_approvals", []).append(
+            {"backlog_digest": plan["backlog_digest"], "sprints": plan["sprints"], "by": by, "via": via, "at": rec["at"],
+             "context": ctx, "with_accreditation": True})
+        append_ledger(c, "decision", f"plan approved with the design verdict by {by} (via {via}): {plan['stories']} "
+                                     f"stories in {len(plan['sprints'])} sprint(s)")
     reopened: List[str] = []
     if "lock" in rec:
         reopened = reopen_affected_sprints(c, rec)
@@ -349,6 +392,9 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     print(f"{c.id}: verdict {a.verdict.upper()} recorded for {by} (via {via})")
     if "lock" in rec:
         print(f"locked {len(rec['lock'])} design file(s). Any later edit breaks the lock and requires `amend`.")
+    if plan is not None:
+        print(f"plan approved in the same decision: {plan['stories']} stories in {len(plan['sprints'])} sprint(s). "
+              f"A later change to backlog.md needs `approve-plan`.")
     for line in reopened:
         print(line)
     return 0

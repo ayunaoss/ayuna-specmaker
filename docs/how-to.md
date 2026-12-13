@@ -10,7 +10,9 @@ All examples come from the worked example in
 [`examples/acme-notes`](../examples/acme-notes). The
 [walkthrough](walkthrough.md) tells the same story as a narrative. The
 [tracks walkthrough](walkthrough-tracks.md) shows how one day's requests take
-the skip, lite and full tracks, and the
+the skip, lite and full tracks, the
+[unknowns walkthrough](walkthrough-unknowns.md) follows a full-track change
+whose unknowns are probed before the lock and spiked first (§4.3, §4.5), and the
 [system walkthrough](walkthrough-system.md) continues as Acme Notes grows into
 several parts with a roadmap (§18, §19).
 
@@ -440,6 +442,17 @@ The agent works in this order:
 1. **Section plan:** which capabilities get specs (here, modify `SESS-02` and
    add `SESS-03`), which decisions need ADRs, and whether contracts are needed.
    You confirm the plan.
+   **Unknowns, then probes:** before any section that depends on them, the agent
+   fills LLD section 14 with what the design does not know yet, carrying the
+   HLD's `U1`, `U2`… IDs, and recommends a class for each: `resolve` (read or
+   ask now), `probe` (a time-boxed experiment now, written to
+   `probes/U<n>-<slug>.md`), `spike` (only a sprint can answer it) or `assume`
+   (with a tripwire). Probes run before accreditation and need no approval, so
+   their answers shape the design while changing it is still an edit. On the
+   full track, `check <id> design` fails a register that is missing, a row
+   without a class, or a probe without an answered note. Details:
+   [unknowns.md](../skills/specmaker/references/unknowns.md); a replayed example:
+   [the unknowns walkthrough](walkthrough-unknowns.md).
 2. **ADRs first:** for example, server-side records versus self-expiring
    tokens. It lays out the options against drivers, recommends one, and you
    choose. See [`adrs/`](../examples/acme-notes/specmaker/changes/idle-session-timeout/adrs/).
@@ -627,6 +640,28 @@ S phase idle-session-timeout sprint
 Ticking tasks doesn't count as a plan change. Adding, removing or editing
 stories, tasks or the sprint plan does: the next `sprint-start` then asks for a
 new `approve-plan`.
+
+**One decision for the design and the plan.** With
+`Plan approval timing: with-verdict` in `project.md`, the agent drafts
+`backlog.md` during accreditation, after the findings converge, and you approve
+both in one signed decision:
+
+```bash
+S accredit idle-session-timeout --verdict approved --by alex@example.com --with-plan
+```
+
+You review the same things as in two steps; only the second signature goes. The
+backlog must pass `check`, and the statement binds its digest, so a plan edited
+afterwards needs `approve-plan` again. `--with-plan` also works for a single
+change without the setting. The setting applies only where a plan approval is
+due (`Plan approval`), and never to a docs-only change or a `conditional`
+verdict: conditions must become stories first, so that plan is approved
+separately. The default, `separate`, keeps two decisions.
+
+**Spikes first.** Each unknown of class `spike` needs a spike story with
+`**Resolves**: U<n>`. Stories that build a requirement it affects must list
+the spike under `**Depends**` and run in a later sprint; `check` enforces both,
+and warns when a spike is not in sprint 1.
 
 Result: [`backlog.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/backlog.md)
 
@@ -1599,8 +1634,8 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
 | `verify` | `S verify [<id>] --require-signed [--require-hardware] [--allowed-signers PATH] [--base REF]` | Verify the signed decision chain of active and archived changes (CI); `--base` also fails if any approval file was deleted or edited since REF; exit 1 on any problem |
 | `phase` | `S phase add-sso accredit` | One step forward, only if the entry gate passes |
-| `ledger` | `S ledger add-sso --kind declined --ref r1-critic#G2 "reason"` | Kinds: `decision` (design or process choice); `contested`, `escalated`, `declined`, `condition` (outcome of a review finding, with `--ref <report>#G<n>`); `question`, `answer`, `deviation`, `note`. No text prints the ledger |
-| `accredit` | `S accredit add-sso --verdict conditional --condition "add audit log" --by alex@example.com` | Human verdict; locks the design. `signed` mode: you run it and sign (`--by` is your approver identity). `terminal`: you run it and type your name. `chat`: the agent adds `--by "<name>"` |
+| `ledger` | `S ledger add-sso --kind declined --ref r1-critic#G2 "reason"` | Kinds: `decision` (design or process choice); `contested`, `escalated`, `declined`, `condition` (outcome of a review finding, with `--ref <report>#G<n>`); `question`, `answer`, `deviation`, `note`; `escaped` (an unknown found after accreditation that the register did not list; `status` counts them). No text prints the ledger |
+| `accredit` | `S accredit add-sso --verdict conditional --condition "add audit log" --by alex@example.com` | Human verdict; locks the design. `signed` mode: you run it and sign (`--by` is your approver identity). `terminal`: you run it and type your name. `chat`: the agent adds `--by "<name>"`. `--with-plan` approves `backlog.md` and its sprint plan in the same decision (implied by `Plan approval timing: with-verdict`) |
 | `cr add` | `S cr add add-sso --title "..." --by "Support" [--blocker]` | Record a request; it is parked |
 | `cr list` | `S cr list add-sso` | Requests and their status |
 | `cr decide` | `S cr decide add-sso CR-001 CR-002 --outcome reject --reason "..."` | Human decision: reject, defer, backlog or amend; the freeze applies |
