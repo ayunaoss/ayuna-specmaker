@@ -58,12 +58,12 @@ ADR, not silently diverge.
 
 ## Review Policy
 
-<!-- How much goldfish review each change gets. Presets: quick (2 reviewers), standard (5), deep (7). -->
+<!-- How much fresh-context review each change gets. Presets: quick (2 reviewers), standard (5), deep (7). -->
 - Default preset: standard
 - Lite track preset: quick
 - Max re-review rounds: 2
 - Reviewer model: <!-- optional; a different model from the drafting model catches different issues -->
-- Reviewer agent: <!-- optional; name of a harness subagent to use for goldfish (default: the general-purpose subagent) -->
+- Reviewer agent: <!-- optional; name of a harness subagent to use for reviewers (default: the general-purpose subagent) -->
 
 ## Autonomy
 

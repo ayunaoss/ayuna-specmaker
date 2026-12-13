@@ -253,11 +253,11 @@ class Brevity(unittest.TestCase):
               # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
               # +20 for the system-map rule that breaking-contract users are updated in the same change
               "specmaker-scrum": 1170,
-              # EGM consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
+              # consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
               # +20 for declaring contract changes, which propose alone can do;
               # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
               "specmaker-propose": 1240,
-              # EGM triage discipline summarised in-skill (full rules in goldfish.md)
+              # triage discipline summarised in-skill (full rules in review-protocol.md)
               # +75 for approving the plan with the verdict (one decision, same review), and when not to
               # (conditional verdicts, docs-only changes)
               "specmaker-accredit": 1175}

@@ -54,6 +54,6 @@ unknown: unknowns are facts to learn, not decisions to defer.
 
 ## Output
 
-Follow the report format in the goldfish rules. Each open decision is a Blocker
+Follow the report format in the review protocol. Each open decision is a Blocker
 unless the design explicitly delegates it with a rule for making it (for
 example, "follow the existing pattern in `src/x/handler.ts`").

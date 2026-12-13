@@ -136,7 +136,7 @@ $ S status share-notes
   track full, phase ACCREDIT, human gates: chat
 ...
   unknowns: 4 registered (1 resolve, 1 probe, 1 spike, 1 assume), 1/1 probes answered; escaped after the design: 0
-  next: Run goldfish reviews, draft backlog.md (skill: specmaker-scrum), then get one human verdict on the design and the plan: `accredit share-notes --verdict ... --with-plan` (skill: specmaker-accredit).
+  next: Run fresh-context reviews, draft backlog.md (skill: specmaker-scrum), then get one human verdict on the design and the plan: `accredit share-notes --verdict ... --with-plan` (skill: specmaker-accredit).
 ```
 
 The agent's first plan puts everything in one sprint: the spike and the story

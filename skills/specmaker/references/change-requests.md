@@ -105,7 +105,7 @@ cr decide ... --outcome amend
    -> amend --cr CR-NNN[,..] --to ideate|propose
    -> ideate: update the HLD   (only when goals, scope or solution shape change)
    -> propose: update LLD, specs, ADRs, contracts (only what the request needs)
-   -> accredit: goldfish re-review of the changed sections, then a human verdict
+   -> accredit: fresh-context re-review of the changed sections, then a human verdict
    -> scrum: re-plan the affected stories
    -> sprint: re-run reopened or rewound sprints first, then continue
 ```

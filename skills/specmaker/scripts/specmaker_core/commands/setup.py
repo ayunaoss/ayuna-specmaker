@@ -164,8 +164,8 @@ def cmd_doctor(a: argparse.Namespace) -> int:
         sf.write_text(json.dumps(state), encoding="utf-8")
         rp.unlink()
         if leaked:
-            print("isolation: NONE. The probe saw the canary, so it sees this conversation: it is not a goldfish.\n"
-                  "Review in cold-read mode (goldfish.md §1).")
+            print("isolation: NONE. The probe saw the canary, so it sees this conversation: it is not a fresh-context reviewer.\n"
+                  "Review in cold-read mode (review-protocol.md §1).")
             return 1
         print(f"isolation: {result}" + (f" (instruction files visible: {', '.join(named)})" if named else "")
               + "\nWrite it into each report header: Isolation: " + result)

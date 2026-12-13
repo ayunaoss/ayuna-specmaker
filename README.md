@@ -39,37 +39,40 @@ reviewer applies.
 
 ## Why specmaker
 
-It adapts the best of two projects, and fixes what their users complain about.
+- **Fresh-context review.** The agent that wrote the design never reviews it.
+  Reviewers start with an empty context and see only the files, so they find
+  the gaps the author cannot see. Every finding cites evidence, and a decision
+  ledger stops settled points from coming back.
+- **Living specs with stable IDs.** Each change writes delta specs (ADDED /
+  MODIFIED / REMOVED) that merge into the living specs by requirement ID, and
+  the merge verifies itself. The source of truth grows with the system.
+- **Unknowns settled early.** Full-track designs list what they do not know. What
+  an agent can answer is probed before the design is locked; what only a
+  sprint can answer runs first, so later sprints are not reopened by surprises.
+- **A locked design and signed human decisions.** An approved design is
+  hashed. By default the verdict, plan approval and sprint sign-offs are
+  signed with a person's SSH key, and `verify --require-signed` in CI rejects
+  any decision an agent recorded on its own.
+- **Evidence, not ticked boxes.** The script runs the quality gates and
+  records them against a commit, keeps each sprint inside its file boundary,
+  traces every scenario to a test, and a fresh verifier checks spec against
+  code.
+- **An agile planning layer.** Epics, features, stories tied to scenario IDs,
+  and tasks with exact files; estimates, a sprint plan, and CSV export for
+  issue trackers.
+- **Decisions that outlive the change.** ADRs are promoted to a project-wide
+  decision log when a change is archived.
+- **Change requests under control.** Requests are recorded and parked, and
+  sprints are frozen except for blockers. A person triages them in batches;
+  an accepted one goes through impact analysis, an amendment and
+  re-approval, and reopens only the sprints it affects.
+- **Process sized to the change.** Skip, lite or full tracks, and review cost
+  presets.
+- **Room to grow.** An optional system map of libraries, applications and
+  tools that changes keep in step with the code, and a roadmap of milestones.
 
-- **From the [Elephant-Goldfish Model](https://egm.dev):** an author with full
-  context ("elephant") and reviewers with none ("goldfish"). Reviewers with no
-  context find the gaps the author cannot see.
-- **From [OpenSpec](https://github.com/Fission-AI/OpenSpec):** delta specs
-  (ADDED / MODIFIED / REMOVED) that merge into living specs, so the source of
-  truth grows with the system.
-- **Added:**
-  - an unknowns register: what the design does not know is listed, probed
-    before the lock where an agent can answer it, and otherwise left to spike
-    stories that run first, so later sprints are not reopened by surprises
-  - stable requirement IDs and an ID-based merge that verifies itself
-  - review findings that must cite evidence
-  - a ledger that stops reviewers from re-raising settled points
-  - cost presets for reviews
-  - a design lock
-  - quality gates that the script runs and records against a commit
-  - file-boundary enforcement during sprints
-  - an optional system map of components that changes keep in step with the code
-  - scenario→test traceability
-  - an agile planning layer
-  - ADRs that outlive the change
-
-It also keeps change requests from eroding the specs. Requests are recorded
-and parked, and sprints are frozen except for blockers. Parked requests are
-triaged in batches by a human, then applied deliberately: a rewind if needed,
-the HLD or LLD, re-approval, and automatically reopened sprints.
-
-[docs/design.md](docs/design.md) maps each choice to the GitHub issues that
-motivated it.
+[docs/design.md](docs/design.md) explains the principles and the reason behind
+each decision.
 
 ## Install
 
@@ -181,13 +184,13 @@ To pick up later, in any new session:
 | [docs/walkthrough-system.md](docs/walkthrough-system.md) | The same project grows into a library, a contract library, two applications and a tool, planned with a roadmap |
 | [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests; run the final archive step yourself. It is a **full-track** change, the heaviest lane: most everyday work is a skip or a lite change, as the tracks walkthrough shows |
 | [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |
-| [docs/design.md](docs/design.md) | Architecture, provenance, and the user feedback behind each decision |
+| [docs/design.md](docs/design.md) | Architecture, principles, and the problem behind each decision |
 
 ## Repository layout
 
 ```text
 skills/
-  specmaker/            core: triage, routing, conventions, spec format, goldfish protocol
+  specmaker/            core: triage, routing, conventions, spec format, review protocol
     scripts/specmaker.py  entry file of the deterministic helper (python3 specmaker.py -h)
     scripts/specmaker_core/  its modules: lint, lock, gates, trace, merge, signed approvals
     references/  assets/templates/project.md
@@ -237,9 +240,18 @@ repositories, including:
 
 They also check that the worked example still passes every check.
 
-## Licence and attribution
+## Licence
 
 MIT. See [LICENSE](LICENSE).
 
-Concepts are adapted from the Elephant-Goldfish Model (Google, Apache-2.0) and
-OpenSpec (Fission AI, MIT). Specmaker's text and code are original.
+## Acknowledgements
+
+Thank you to two projects whose ideas shaped specmaker:
+
+- the [Elephant-Goldfish Model](https://github.com/google/elephant-goldfish-model)
+  ([egm.dev](https://egm.dev)), by Google (Apache-2.0), for reviewing with a
+  fresh context
+- [OpenSpec](https://github.com/Fission-AI/OpenSpec), by Fission AI (MIT), for
+  delta specs that merge into living specs
+
+Specmaker adapts these concepts; its text and code are original.

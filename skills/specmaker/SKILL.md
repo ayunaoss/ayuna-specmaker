@@ -11,7 +11,7 @@ license: MIT
 compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with python3 >= 3.8 and OpenSSH >= 8.1; git recommended.
 metadata:
   author: ayuna
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Ayuna specmaker
@@ -35,7 +35,7 @@ phase). Read the others when they apply:
 
 - `spec-format.md`: writing specs
 - `naming.md`: naming code
-- `goldfish.md`: reviewers
+- `review-protocol.md`: reviewers
 - `change-requests.md`: someone asks to change a change in flight
 - `recipes.md`: repair paths, adopting an existing codebase
 - `system-map.md`: a repository of many libraries, tools and applications

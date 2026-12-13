@@ -1,12 +1,12 @@
-# Goldfish Protocol (fresh-context review)
+# Review Protocol (fresh-context review)
 
-You, the drafting agent, are the **elephant**. You remember the whole
+You, the drafting agent, are the **author**. You remember the whole
 conversation, which is exactly why you cannot see the gaps in what you wrote. A
-**goldfish** is a reviewer that starts with an empty context. It knows only the
-files you hand it. If the documents do not explain something, the goldfish
+**fresh-context reviewer** starts with an empty context. It knows only the
+files you hand it. If the documents do not explain something, the reviewer
 notices, because it has nowhere else to look.
 
-Three phases use goldfish:
+Three phases use fresh-context reviewers:
 
 - ideate: optional lens review of the HLD.
 - accredit: mandatory design review.
@@ -14,17 +14,17 @@ Three phases use goldfish:
 
 ## 1. Dispatch
 
-Spawn each goldfish with your harness's subagent tool, in a **new** child
+Spawn each reviewer with your harness's subagent tool, in a **new** child
 session. Never reuse a reviewer session.
 
 | Harness | Tool | Agent |
 |---|---|---|
-| OpenCode | the subagent tool (`task` in V1, `subagent` in V2) | `general`, or a `goldfish` agent if the project defines one |
+| OpenCode | the subagent tool (`task` in V1, `subagent` in V2) | `general`, or the agent named by `Reviewer agent` in `project.md` |
 | Claude Code | `Agent` | `general-purpose` |
 | Codex | `spawn_agent` | default |
 | Antigravity | `invoke_subagent` | default |
 
-Run independent goldfish in parallel when the harness allows it. Each one
+Run independent reviewers in parallel when the harness allows it. Each one
 writes its own report file, so a run that is cut off can resume. Before you
 dispatch, check which reports already exist for the round and skip those
 reviewers, but only **complete** reports count (see "Failed reviewers").
@@ -48,9 +48,9 @@ read a report while it is still being written.
 ### Prompt shape (pass it verbatim, filled in)
 
 ```text
-You are a goldfish reviewer. You have no memory of any conversation. Use only the files listed here.
+You are a fresh-context reviewer. You have no memory of any conversation. Use only the files listed here.
 1. Read your persona: <ABS>/references/personas/<lens>.md
-2. Read the shared reviewer rules: <ABS-specmaker>/references/goldfish.md, section "Reviewer rules" only.
+2. Read the shared reviewer rules: <ABS-specmaker>/references/review-protocol.md, section "Reviewer rules" only.
    Naming guide, for the critic, readiness and verifier lenses: <ABS-specmaker>/references/naming.md
 3. Review these files: <ABS paths: hld.md, lld.md, specs/..., adrs/..., contracts/..., plus files inside the
    repository that these documents link to>
@@ -71,7 +71,7 @@ the charter nor the linked files.
 Before the first dispatch in a session, run `specmaker.py doctor --isolation
 start` and send the probe prompt it prints, verbatim, to one fresh subagent.
 Then run `doctor --isolation check`. `none` (the probe saw the canary, so it
-sees this conversation): it is not a goldfish; use the fallback below.
+sees this conversation): it is not a fresh-context reviewer; use the fallback below.
 `partial` (it sees `AGENTS.md` or similar) or `full`: continue, and write the
 result in each report header.
 
@@ -84,11 +84,11 @@ in each report header.
 ### Fallback: cold-read mode
 
 If the harness has no subagent tool, or the probe fails, do not review in your
-own context. That would not be a goldfish review. Instead:
+own context. That would not be a fresh-context review. Instead:
 
 1. Write the exact prompt to `reviews/pending/<file>.prompt.md`.
 2. Tell the user to open a **new** session in the same project and send:
-   `Run the goldfish prompt in specmaker/changes/<id>/reviews/pending/<file>.prompt.md`.
+   `Run the reviewer prompt in specmaker/changes/<id>/reviews/pending/<file>.prompt.md`.
 3. Continue once the report exists.
 
 ## 2. Budget
@@ -100,7 +100,7 @@ the user may change it for this change.
 
 ## 3. Reviewer rules
 
-*(This is the section a goldfish reads.)*
+*(This is the section a reviewer reads.)*
 
 - Read-only: never edit project files. Write only your report file.
 - Judge only what the listed files say. If something needed is missing, that is
@@ -146,7 +146,7 @@ the user may change it for this change.
 - Q1: <question> (context: <file#section>)
 ```
 
-## 4. Convergence (for the elephant)
+## 4. Convergence (for the author)
 
 Reviews tend to keep producing findings forever. These rules make them stop:
 

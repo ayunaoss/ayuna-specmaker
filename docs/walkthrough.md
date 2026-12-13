@@ -103,9 +103,9 @@ because this text becomes the living spec word for word.
 > **Alex:** Go.
 
 The agent first spawns an isolation probe to confirm that the subagents cannot
-see the conversation. Then it spawns three goldfish in parallel. Each gets only
-file paths: its persona, the design files, the ledger and the charter. The
-comprehension reviewer does not even get those last two.
+see the conversation. Then it spawns three fresh-context reviewers in parallel.
+Each gets only file paths: its persona, the design files, the ledger and the
+charter. The comprehension reviewer does not even get those last two.
 
 - [Comprehension](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/accredit-r1-comprehension.md)
   paraphrases the design back. The paraphrase matches Alex's intent. It raises a

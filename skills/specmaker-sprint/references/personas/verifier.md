@@ -58,7 +58,7 @@ The sprint passes if:
 
 ## Output
 
-Use the report format in the goldfish rules, with `Mode: VERIFY`. Use `code:`
+Use the report format in the review protocol, with `Mode: VERIFY`. Use `code:`
 evidence for every finding. Add this table before `## Findings`:
 
 | Scenario | Implemented at | Test | Test is meaningful | Result |

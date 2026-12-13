@@ -25,5 +25,5 @@ follows the patterns the codebase already uses unless an ADR says otherwise.
 
 ## Output
 
-Follow the report format in the goldfish rules. Every finding has `code:`
+Follow the report format in the review protocol. Every finding has `code:`
 evidence or is a `question`.

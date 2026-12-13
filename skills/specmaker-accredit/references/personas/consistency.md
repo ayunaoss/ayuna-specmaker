@@ -44,5 +44,5 @@ required behaviour lives in a spec, and the change fits the living specs.
 
 ## Output
 
-Follow the report format in the goldfish rules. Cite both sides of every
+Follow the report format in the review protocol. Cite both sides of every
 contradiction (`doc:lld.md#4` vs `doc:specs/billing/spec.md#BILL-03.2`).

@@ -10,7 +10,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Ideate: from idea to HLD
@@ -29,7 +29,7 @@ R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME
 Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the project root. If nothing prints, ask the user to install all seven specmaker skills side by side, or to set `SPECMAKER_HOME`. This skill's own files are in `$SM/../specmaker-ideate/`.
 
 - Read `$SM/references/conventions.md` before starting.
-- Read `$SM/references/goldfish.md` only if you run the optional lens review.
+- Read `$SM/references/review-protocol.md` only if you run the optional lens review.
 
 ## Steps
 
@@ -102,13 +102,13 @@ Run `check <id> hld` and fix every error.
 
 ### 4. Optional lens review
 
-For a risky or novel idea, offer a goldfish lens review **before** the user
+For a risky or novel idea, offer a fresh-context lens review **before** the user
 signs off on the HLD. It costs one reviewer per lens.
 
 - Pick three to five lenses from [lenses.md](references/lenses.md) that fit the
   idea (for example, "cost and scale" for a data pipeline, or "migration" for a
   rewrite).
-- Dispatch per goldfish.md with `Mode: BRAINSTORM`. Each reviewer gets the
+- Dispatch per review-protocol.md with `Mode: BRAINSTORM`. Each reviewer gets the
   absolute path of `$SM/../specmaker-ideate/references/lenses.md` with the
   instruction "read only the section `## <lens>`" as its persona, plus `hld.md`, `project.md` and the
   ledger. Reports go to `reviews/ideate-r1-<lens>.md`.

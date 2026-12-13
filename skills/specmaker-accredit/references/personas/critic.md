@@ -34,4 +34,4 @@ mitigations.
 
 ## Output
 
-Follow the report format in the goldfish rules.
+Follow the report format in the review protocol.

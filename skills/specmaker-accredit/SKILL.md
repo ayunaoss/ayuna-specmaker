@@ -2,7 +2,7 @@
 name: specmaker-accredit
 description: >-
   Specmaker accredit phase. Reviews a proposed design with fresh-context
-  "goldfish" reviewers (zoom-out, comprehension, critic, cross-artifact
+  reviewers (zoom-out, comprehension, critic, cross-artifact
   consistency, implementation readiness, security, codebase), triages findings to
   convergence with the user, records a named human's verdict and locks the
   approved design. Use when a specmaker change is in the accredit phase, or the
@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill alongside, and a harness that can spawn fresh-context subagents (otherwise uses cold-read mode).
 metadata:
   author: ayuna
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Accredit: review, converge, approve, lock
@@ -29,10 +29,10 @@ R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME
 
 Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the project root. If nothing prints, ask the user to install all seven specmaker skills side by side, or to set `SPECMAKER_HOME`. This skill's own files are in `$SM/../specmaker-accredit/`.
 
-- Read `$SM/references/conventions.md` and `$SM/references/goldfish.md` before dispatching.
+- Read `$SM/references/conventions.md` and `$SM/references/review-protocol.md` before dispatching.
 
-You are the elephant here. Never review the design yourself in place of a
-goldfish, and never soften findings on the design's behalf.
+You are the author here. Never review the design yourself in place of a
+reviewer, and never soften findings on the design's behalf.
 
 ## Steps
 
@@ -57,11 +57,11 @@ secrets, personal data or payments.
 
 ### 2. Review round
 
-Dispatch per goldfish.md (run the isolation probe first in a new session).
+Dispatch per review-protocol.md (run the isolation probe first in a new session).
 Persona files are in [references/personas/](references/personas/). Each
 reviewer gets:
 
-- its persona `references/personas/<lens>.md` and the goldfish reviewer rules
+- its persona `references/personas/<lens>.md` and the reviewer rules
 - the design files: `hld.md` (if present), `lld.md`, `specs/**`, `adrs/*`,
   `contracts/**`
 - files inside the repository that the design links to
@@ -72,16 +72,16 @@ reviewer gets:
 The **comprehension** reviewer gets only the design files: it tests whether
 the documents stand on their own.
 
-Reports go to `reviews/accredit-r<N>-<lens>.md`. Follow goldfish.md §1 for
+Reports go to `reviews/accredit-r<N>-<lens>.md`. Follow review-protocol.md §1 for
 parallel runs, read-only checks and failed reviewers.
 
 ### 3. Converge
 
-Follow the convergence rules in goldfish.md:
+Follow the convergence rules in review-protocol.md:
 
 1. Triage zoom-out first, then merge the rest without losing their sources.
    Show the user the count by severity, then go through the Blockers and
-   Majors **one at a time**, with your recommended outcome (goldfish.md §4:
+   Majors **one at a time**, with your recommended outcome (review-protocol.md §4:
    FIX, CONTEST with evidence the reviewer was given, ESCALATE, or DECLINE
    for Majors only).
 2. Apply approved FIX edits. Log every other outcome by its kind
@@ -89,7 +89,7 @@ Follow the convergence rules in goldfish.md:
    `answer`, with `--ref accredit-r<N>-<lens>#G<n>`.
 3. Re-run `check <id> design`.
 4. If Blockers or Majors with evidence remain and the round cap allows, run
-   another round per goldfish.md §4 (it includes zoom-out on the diff).
+   another round per review-protocol.md §4 (it includes zoom-out on the diff).
    Otherwise stop.
 
 The **comprehension** reviewer's paraphrase is a finding in itself. Ask the

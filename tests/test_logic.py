@@ -132,7 +132,7 @@ class AuditRegressions(unittest.TestCase):
 
 
 class LogicReview(unittest.TestCase):
-    """Regression tests for the OpenSpec and EGM logic review (2026-11-26)."""
+    """Regression tests for the spec-parser and archive logic review (2026-11-26)."""
 
     setUp = AuditRegressions.setUp
     tearDown = AuditRegressions.tearDown

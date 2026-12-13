@@ -30,4 +30,4 @@ this design was chosen, without guessing.
 ## Output
 
 Put the two paraphrase sections at the top of the report, before `## Findings`.
-Then use the report format in the goldfish rules.
+Then use the report format in the review protocol.

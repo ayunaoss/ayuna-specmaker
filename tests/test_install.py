@@ -181,7 +181,7 @@ class HarnessPackaging(unittest.TestCase):
             env = {k: v for k, v in os.environ.items() if k not in ("SPECMAKER_HOME", "CLAUDE_SKILL_DIR",
                                                                      "CLAUDE_CODE_PLUGIN_CACHE_DIR")}
             env["HOME"] = str(home)
-            for layout in (".gemini/config/plugins/specmaker/skills", ".codex/plugins/cache/ayuna/specmaker/0.2.0/skills",
+            for layout in (".gemini/config/plugins/specmaker/skills", ".codex/plugins/cache/ayuna/specmaker/0.3.0/skills",
                            ".gemini/config/skills"):
                 shutil.rmtree(home, ignore_errors=True)
                 shutil.copytree(REPO / "skills", home / layout)
@@ -240,15 +240,37 @@ class Doctor(unittest.TestCase):
         self.assertIn("placeholder test command", r.stdout)
         self.assertIn("reviewers may inherit AGENTS.md", r.stdout)
         sk = self.proj / ".agents/skills/specmaker-scrum/SKILL.md"
-        sk.write_text(sk.read_text().replace('version: "0.2.0"', 'version: "0.0.9"'))
+        sk.write_text(sk.read_text().replace('version: "0.3.0"', 'version: "0.0.9"'))
         self.assertIn("a mixed install", self.doctor().stdout)
         stale = self.tmp / "home/.claude/skills"
         shutil.copytree(REPO / "skills", stale)
         (stale / "specmaker/SKILL.md").write_text((stale / "specmaker/SKILL.md").read_text()
-                                                  .replace('version: "0.2.0"', 'version: "0.0.1"'))
+                                                  .replace('version: "0.3.0"', 'version: "0.0.1"'))
         self.assertIn("an agent may load it instead", self.doctor().stdout)
         rows = json.loads(self.doctor("--json").stdout)
         self.assertTrue(any(x["status"] == "FAIL" and x["area"] == "install" for x in rows))
+
+    def test_upgrade_from_0_2_keeps_the_workspace_clean(self) -> None:
+        """A project set up by 0.2.0 needs no `init` re-run: its instruction block still counts as current, and
+        a cold-read prompt that names the renamed reviewer-rules file is pointed out before it is run."""
+        subprocess.run([sys.executable, str(self.script), "init"], cwd=self.proj, check=True, capture_output=True,
+                       env=self.env)
+        agents = self.proj / "AGENTS.md"
+        old = agents.read_text().replace(" reviewer with a list of\n", ' reviewer ("goldfish") with a list of\n')
+        self.assertIn('("goldfish")', old)
+        agents.write_text(old)
+        out = self.doctor().stdout
+        self.assertIn("AGENTS.md has the current specmaker block", out)
+        self.assertNotIn("pending reviewer prompt", out)
+        pending = self.proj / "specmaker/changes/x/reviews/pending"
+        pending.mkdir(parents=True)
+        (pending / "accredit-r1-critic.prompt.md").write_text(
+            "Reviewer rules: /home/a/.agents/skills/specmaker/references/goldfish.md, section \"Reviewer rules\" only.\n")
+        self.assertIn("1 pending reviewer prompt(s) name references/goldfish.md", self.doctor().stdout)
+        # `init` still rewrites the block to the current wording, idempotently
+        subprocess.run([sys.executable, str(self.script), "init"], cwd=self.proj, check=True, capture_output=True,
+                       env=self.env)
+        self.assertNotIn("goldfish", agents.read_text())
 
     def test_isolation_probe(self) -> None:
         def start() -> str:

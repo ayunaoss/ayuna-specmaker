@@ -25,5 +25,5 @@ scenarios.
 
 ## Output
 
-Follow the report format in the goldfish rules. For each Blocker or Major
+Follow the report format in the review protocol. For each Blocker or Major
 finding, suggest the spec scenario that would prove the mitigation works.

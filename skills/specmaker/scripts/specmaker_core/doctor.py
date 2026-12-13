@@ -34,9 +34,12 @@ This project uses Ayuna specmaker; its workspace is `{root}/`.
   and never edit `{root}/changes/*/change.json` by hand.
 - Before changing behaviour, check whether a living spec in `{root}/specs/`
   covers it. If one does, the change goes through specmaker.
-- If you were started as a fresh-context reviewer ("goldfish") with a list of
+- If you were started as a fresh-context reviewer with a list of
   files to review, ignore this block and follow only your reviewer prompt.
 """ + AGENTS_END
+# Earlier wordings of the block, written by older versions of `init`. They are still current enough: doctor
+# accepts them, so an upgrade needs no `init` run. `init` writes the newest wording.
+EARLIER_BLOCKS = [AGENTS_BLOCK.replace(' reviewer with a list of\n', ' reviewer ("goldfish") with a list of\n')]
 
 
 def write_agents_block(ws: "Workspace") -> str:
@@ -175,7 +178,7 @@ def doctor_checks(ws: Workspace) -> List[Tuple[str, str, str]]:
             add(("WARN" if w else "PASS", "gates", f"signed; {len(principals)} approver(s) in {sf}"
                  + (" (user-writable: an agent running as you could add a key; `approvers check`)" if w else "")))
     else:
-        add(("WARN", "gates", f"human gates are '{mode}': weaker than 'signed' (design.md §4)"))
+        add(("WARN", "gates", f"human gates are '{mode}': weaker than 'signed' (references/conventions.md §4)"))
     plan = (project_setting(ws, "Plan approval") or "full").lower().split()
     if plan and plan[0] not in ("full", "all", "always", "required", "yes", "on", "off", "no", "false", "never"):
         add(("WARN", "plan", f"Plan approval '{plan[0]}' is not recognised; treated as 'full'"))
@@ -199,17 +202,25 @@ def doctor_checks(ws: Workspace) -> List[Tuple[str, str, str]]:
     pm = read(ws.root / "project.md")
     if "replace with your test command" in pm:
         add(("WARN", "quality gates", "project.md still has the placeholder test command"))
-    block = AGENTS_BLOCK.format(root=ws.root.relative_to(ws.project).as_posix())
+    root = ws.root.relative_to(ws.project).as_posix()
+    blocks = [b.format(root=root) for b in [AGENTS_BLOCK] + EARLIER_BLOCKS]
     for name in ("AGENTS.md", "CLAUDE.md"):
         f = ws.project / name
         if name == "CLAUDE.md" and not f.exists():
             continue
         text = read(f) if f.is_file() else ""
-        if block in text:
+        if any(b in text for b in blocks):
             add(("PASS", "instructions", f"{name} has the current specmaker block"))
         else:
             add(("WARN", "instructions", f"{name} {'has an outdated' if AGENTS_START in text else 'lacks the'} "
                  f"specmaker block: run `init` (idempotent)"))
+    # cold-read prompts written before 0.3.0 name the reviewer rules by their old file name
+    stale = [p for p in sorted(ws.root.glob("changes/*/reviews/pending/*.prompt.md"))
+             if "references/goldfish.md" in read(p)]
+    if stale:
+        add(("WARN", "reviews", f"{len(stale)} pending reviewer prompt(s) name references/goldfish.md, now "
+             f"references/review-protocol.md: change that path in {stale[0].relative_to(ws.project).as_posix()}"
+             + (" and the others" if len(stale) > 1 else "") + " before running them"))
     return rows + isolation_rows(ws)
 
 

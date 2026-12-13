@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill alongside; git recommended (file-boundary and evidence checks use it).
 metadata:
   author: ayuna
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Sprint: build, verify, sign off
@@ -29,7 +29,7 @@ R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME
 
 Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the project root. If nothing prints, ask the user to install all seven specmaker skills side by side, or to set `SPECMAKER_HOME`. This skill's own files are in `$SM/../specmaker-sprint/`.
 
-- Read `$SM/references/conventions.md` and `$SM/references/goldfish.md` first.
+- Read `$SM/references/conventions.md` and `$SM/references/review-protocol.md` first.
 
 ## 0. Requests during the sprint
 
@@ -106,7 +106,7 @@ When every committed story is done:
    scenario needs a test. A scenario that can only be checked by hand is
    recorded in the sprint file's Verification section, and accepted by the
    user at sign-off (`--accept-gaps "manually verified: <how>"`).
-3. **Verifier:** dispatch one fresh-context goldfish (`goldfish.md`) with
+3. **Verifier:** dispatch one fresh-context reviewer (`review-protocol.md`) with
    persona [references/personas/verifier.md](references/personas/verifier.md)
    and `Mode: VERIFY`. Give it the delta specs, the LLD, the sprint file,
    `backlog.md`, the gates JSON, the trace, and the git base SHA from

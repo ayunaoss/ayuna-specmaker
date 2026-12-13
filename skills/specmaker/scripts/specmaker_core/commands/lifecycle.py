@@ -304,7 +304,7 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     lenses = review_lenses(c)
     for lens in REQUIRED_LENSES[c.track]:
         if lens not in lenses:
-            rep.err("reviews/", f"no goldfish report for lens '{lens}' (reviews/accredit-r<N>-{lens}.md)")
+            rep.err("reviews/", f"no review report for lens '{lens}' (reviews/accredit-r<N>-{lens}.md)")
     rep.extend(check_review_reports(c, a.verdict))
     amends = c.state.get("amendments", [])
     last = amends[-1] if amends else None

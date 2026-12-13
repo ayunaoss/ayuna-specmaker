@@ -89,6 +89,9 @@ skills-lock.json                                  <- lets `npx skills update` / 
 - Add `-g` for a global install.
 - Use `npx skills update` to upgrade and `npx skills remove --all` to
   uninstall.
+- Upgrading needs no migration step: changes already in flight keep the rules
+  they started with, and `S doctor` names anything that needs a hand (for
+  example, a pending cold-read prompt written by an older version).
 
 ### 1b. As a Claude Code plugin
 
@@ -184,8 +187,8 @@ python3 .agents/skills/specmaker/scripts/specmaker.py doctor
 PASS  python        3.12.3
 PASS  openssh       9.6
 PASS  git           found
-PASS  install       script 0.2.0 at /home/alex/shop/.agents/skills/specmaker
-WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.2.0: update or remove it
+PASS  install       script 0.3.0 at /home/alex/shop/.agents/skills/specmaker
+WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.3.0: update or remove it
 WARN  workspace     no specmaker/project.md here: run `init` in the project root
 ...
 0 failure(s), 2 warning(s)
@@ -420,7 +423,7 @@ S ledger idle-session-timeout --kind decision "Idle timeout is 30 minutes ... Ab
 
 When the shape is clear, the agent writes `hld.md` (problem, goals, non-goals,
 success measures, alternatives, risks) and runs `S check idle-session-timeout hld`.
-For a risky idea, it offers a goldfish **lens review** (cost, security,
+For a risky idea, it offers a fresh-context **lens review** (cost, security,
 migration and so on) before you agree.
 
 You say "HLD looks right", and the agent runs:
@@ -489,7 +492,7 @@ Results: [`lld.md`](../examples/acme-notes/specmaker/changes/idle-session-timeou
 1. The agent proposes a review preset and says what it costs:
    "standard = 5 reviewers. This change is about 60 lines; I suggest quick plus
    comprehension (3 reviewers)."
-2. It spawns **fresh-context reviewers** (goldfish). They see only the files, the
+2. It spawns **fresh-context reviewers**. They see only the files, the
    ledger and the charter, never your conversation. Reports land in
    `reviews/accredit-r1-<lens>.md`.
 3. It walks you through each Blocker or Major, one at a time (see
@@ -928,13 +931,13 @@ say "use the quick preset".
 **What the skills cost in context.** Only the short descriptions of the seven
 skills are always loaded, about 1,100 tokens in all. A phase then loads its own
 `SKILL.md` plus the shared rules it names first: `conventions.md`, and
-`goldfish.md` for the review phases. The heaviest phase, accredit, loads about
-5,500 tokens, once, and the others 2,600 to 5,400. Reviewers load their own
-persona file, in their own fresh context. A test holds a ceiling on each
+`review-protocol.md` for the review phases. The heaviest phase, accredit, loads
+about 5,500 tokens, once, and the others 2,600 to 5,400. Reviewers load their
+own persona file, in their own fresh context. A test holds a ceiling on each
 phase's load, so a skill that grows past it gets noticed.
 
 **Different reviewer model in OpenCode (optional).** Define a subagent and tell
-specmaker to use it. Create `.opencode/agents/goldfish.md`:
+specmaker to use it. Create `.opencode/agents/reviewer.md`:
 
 ```markdown
 ---
@@ -942,11 +945,11 @@ description: Fresh-context specmaker reviewer. Reads only the files it is given 
 mode: subagent
 model: <provider>/<model>
 ---
-You are a goldfish reviewer. Follow the persona and rules files named in your prompt exactly.
+You are a fresh-context reviewer. Follow the persona and rules files named in your prompt exactly.
 ```
 
 Then add this line to `project.md` under Review Policy:
-`- Reviewer agent: goldfish`. OpenCode's permission syntax differs between
+`- Reviewer agent: reviewer`. OpenCode's permission syntax differs between
 versions, so check its agents documentation before adding edit or shell
 restrictions. The verifier needs read-only shell access for `git diff`.
 
@@ -983,7 +986,7 @@ it in a new session:
 
 ```text
 Agent: I can't run an isolated reviewer here. Open a NEW session in this project and send:
-       Run the goldfish prompt in specmaker/changes/idle-session-timeout/reviews/pending/accredit-r1-readiness.prompt.md
+       Run the reviewer prompt in specmaker/changes/idle-session-timeout/reviews/pending/accredit-r1-readiness.prompt.md
        Tell me when the report exists.
 ```
 
@@ -1171,7 +1174,7 @@ S amend idle-session-timeout --cr CR-001 --to propose --reason "CR-001: per-team
 The agent then works through the usual phases:
 
 1. Update only the affected design sections.
-2. Run a goldfish re-review of just those sections.
+2. Run a fresh-context re-review of just those sections.
 3. Ask you for the verdict.
 
 On re-approval the script compares the requirements with the snapshot taken

@@ -1,9 +1,10 @@
-# Ideation Lenses (goldfish personas, Mode: BRAINSTORM)
+# Ideation Lenses (reviewer personas, Mode: BRAINSTORM)
 
-Each lens is a persona for one goldfish reviewer. A reviewer reads **only its
-own section**, plus the reviewer rules in `goldfish.md` (its absolute path is in your prompt).
-Every lens works on an HLD, not on code. Findings that need detail the HLD does
-not yet have are `question` findings, never Blockers.
+Each lens is a persona for one fresh-context reviewer. A reviewer reads **only
+its own section**, plus the reviewer rules in `review-protocol.md` (its
+absolute path is in your prompt). Every lens works on an HLD, not on code.
+Findings that need detail the HLD does not yet have are `question` findings,
+never Blockers.
 
 ## yagni
 

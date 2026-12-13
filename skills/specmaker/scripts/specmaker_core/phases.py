@@ -35,7 +35,7 @@ def design_report(change: Change) -> Report:
     return rep
 
 
-# Minimum goldfish lenses that must have reported (in any round) before a verdict.
+# Minimum review lenses that must have reported (in any round) before a verdict.
 REQUIRED_LENSES = {"full": ["consistency", "readiness"], "lite": ["readiness"]}
 REVIEW_NAME_RE = re.compile(r"^accredit-r(\d+)-([a-z0-9-]+)\.md$")
 
@@ -65,7 +65,7 @@ def verification_verdict(text: str) -> Optional[str]:
 
 
 def report_complete(text: str) -> bool:
-    """A finished goldfish report has its Verdict line and a '## Findings' heading."""
+    """A finished review report has its Verdict line and a '## Findings' heading."""
     return bool(REPORT_VERDICT_RE.search(text)) and bool(re.search(r"^##\s+Findings\s*$", text, re.M | re.I))
 
 
@@ -213,9 +213,9 @@ def next_step(change: Change) -> str:
         if acc.get("verdict") in ("approved", "conditional"):
             return "Accredited. Run `phase <id> scrum` (skill: specmaker-scrum)."
         if plan_with_verdict(change) and plan_required(change) and not change.state.get("docs_only"):
-            return ("Run goldfish reviews, draft backlog.md (skill: specmaker-scrum), then get one human verdict "
+            return ("Run fresh-context reviews, draft backlog.md (skill: specmaker-scrum), then get one human verdict "
                     "on the design and the plan: `accredit <id> --verdict ... --with-plan` (skill: specmaker-accredit).")
-        return "Run goldfish reviews and get the human verdict (skill: specmaker-accredit)."
+        return "Run fresh-context reviews and get the human verdict (skill: specmaker-accredit)."
     if ph == "scrum":
         pa = (change.state.get("plan_approvals") or [{}])[-1]
         acc = change.state.get("accreditation") or {}
@@ -288,7 +288,7 @@ def check_sprint(c: Change, n: int, for_signoff: bool) -> Report:
         vf = c.verification_file(n)
         prior = c.state.get("sprints", {}).get(str(n), {}).get("prior_verifications", [])
         if not vf.is_file():
-            rep.err(c.rel(vf), "missing goldfish verification report")
+            rep.err(c.rel(vf), "missing fresh-context verification report")
         elif vf.name in prior:
             rep.err(c.rel(vf), "this verification predates the sprint's (re)start; run a new verifier round "
                     "(sprint-NN-verification-r<N>.md)")

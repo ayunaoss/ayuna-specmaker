@@ -23,5 +23,5 @@ constraints.
 
 ## Output
 
-Follow the report format in the goldfish rules. Keep it to the findings that
+Follow the report format in the review protocol. Keep it to the findings that
 would change the design. Leave wording problems to the other lenses.
