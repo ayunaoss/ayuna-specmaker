@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill alongside; git recommended (file-boundary and evidence checks use it).
 metadata:
   author: ayuna
-  version: "0.4.0"
+  version: "0.4.2"
 ---
 
 # Sprint: build, verify, sign off

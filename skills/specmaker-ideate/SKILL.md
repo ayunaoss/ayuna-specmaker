@@ -10,7 +10,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.4.0"
+  version: "0.4.2"
 ---
 
 # Ideate: from idea to HLD
