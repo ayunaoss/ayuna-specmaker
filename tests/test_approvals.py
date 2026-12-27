@@ -118,6 +118,7 @@ class SignedGates(unittest.TestCase):
     def test_signed_flow_and_ci_verify(self) -> None:
         self.to_accredit()
         out = self.s("approvers", "check").stdout
+        self.assertIn("a person, not the agent, protects it: sudo", out)
         self.assertIn("USER-WRITABLE", out)
         self.assertIn("software key", out)
         self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")

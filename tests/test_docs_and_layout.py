@@ -136,7 +136,8 @@ class PhaseLoad(unittest.TestCase):
     shared files it is told to read first. Like the word budgets, a ceiling is a REVIEW TRIGGER: trim or move
     detail into on-demand references first; raise the number here, with a reason, only if the text is needed."""
 
-    PHASE_BYTES = 24_000          # about 6,000 tokens; the heaviest phase (accredit) is about 22 KB today
+    PHASE_BYTES = 24_100          # about 6,000 tokens; the heaviest phase (accredit) is at 24 KB
+                                  # +100 for who runs the signers-file commands
     DESCRIPTIONS_BYTES = 5_500    # all seven descriptions together, always loaded
 
     def first_reads(self, text: str) -> list:
@@ -267,7 +268,8 @@ class Brevity(unittest.TestCase):
               # (conditional verdicts, docs-only changes)
               "specmaker-accredit": 1175}
     DEFAULT = 1050                         # each phase skill
-    CONVENTIONS = 910                      # read by every phase; +10 for "what was approved, and nothing else"
+    CONVENTIONS = 925                      # read by every phase; +10 for "what was approved, and nothing else",
+                                           # +15 for who runs `approvers add` and the sudo commands it prints (never the agent)
 
     def test_word_budgets(self) -> None:
         over = []

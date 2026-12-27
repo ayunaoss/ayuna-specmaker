@@ -67,7 +67,8 @@ skill wins for that phase.
   `expect`, `unbuffer`, `tmux send-keys`, a Python `pty`), no piping input into
   gated commands, no use of private keys or the SSH agent, and no edits to
   gate lines in `project.md`, `change.json`, approval files or allowed-signers
-  files.
+  files. Only a person runs `approvers add` and the `sudo` commands that
+  `approvers` prints.
 - When a check fails, fix the artifact or report it. Never weaken an artifact
   to pass a check.
 

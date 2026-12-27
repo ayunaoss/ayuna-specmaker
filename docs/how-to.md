@@ -366,7 +366,8 @@ Gate examples for other stacks:
 **Register approvers.** Human decisions are SSH-signed by default
 (`Human gates: signed`). Each person who may approve designs, sign off
 sprints, decide change requests or authorise rewinds registers a public key
-once:
+once, in their own terminal. The agent never runs this command, or the `sudo`
+command below:
 
 ```bash
 S approvers add --principal alex@example.com --key ~/.ssh/id_ed25519_sk.pub
@@ -386,7 +387,7 @@ OpenSSH: 10.0 (need 8.1+)
 search order: /etc/specmaker/allowed_signers, /home/alex/.config/specmaker/allowed_signers
 allowed signers: /home/alex/.config/specmaker/allowed_signers  [USER-WRITABLE (...)]
   alex@example.com                 sk-ssh-ed25519@openssh.com   hardware-backed
-protect it: sudo install -d -m 755 /etc/specmaker && sudo install -m 644 ... /etc/specmaker/allowed_signers
+a person, not the agent, protects it: sudo install -d -m 755 /etc/specmaker && sudo install -m 644 ... /etc/specmaker/allowed_signers
 ```
 
 A signer list your user can write is a list an agent running as you could add

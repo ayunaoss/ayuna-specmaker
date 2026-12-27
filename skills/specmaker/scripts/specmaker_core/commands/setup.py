@@ -71,11 +71,13 @@ def cmd_approvers(a: argparse.Namespace) -> int:
             with target.open("a", encoding="utf-8") as fh:
                 fh.write(("" if not existing or existing.endswith("\n") else "\n") + line + "\n")
         except PermissionError:
-            die(f"{target} is not writable by you (good: it is protected). Add the line as an administrator:\n\n"
+            die(f"{target} is not writable by you (good: it is protected). A person, not the agent, adds the line "
+                f"as an administrator:\n\n"
                 f"    echo '{line}' | sudo tee -a {target}")
         print(f"added {a.principal} ({parts[0]}) to {target}")
         if writable_by_me(target):
-            print("This file is writable by your user, so an agent running as you could add its own key. Protect it:\n"
+            print("This file is writable by your user, so an agent running as you could add its own key. A person, "
+                  "not the agent, protects it:\n"
                   f"    sudo install -d -m 755 /etc/specmaker && sudo install -m 644 {target} /etc/specmaker/allowed_signers\n"
                   "and keep the authoritative copy in CI (verify --require-signed).")
         return 0
@@ -90,7 +92,7 @@ def cmd_approvers(a: argparse.Namespace) -> int:
     for principal, ktype, _ in parse_signers(sf):
         print(f"  {principal:32s} {ktype:28s} {'hardware-backed' if ktype.startswith('sk-') else 'software key'}")
     if a.approvers_action == "check" and w:
-        print("protect it: sudo install -d -m 755 /etc/specmaker && "
+        print("a person, not the agent, protects it: sudo install -d -m 755 /etc/specmaker && "
               f"sudo install -m 644 {sf} /etc/specmaker/allowed_signers  (then remove the user copy)")
     return 0
 
