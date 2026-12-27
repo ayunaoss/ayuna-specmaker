@@ -7,15 +7,17 @@ from typing import Dict, List, Optional, Tuple
 
 from .approvals import check_approvals, FINDING_KINDS
 from .backlog import Backlog, check_backlog, parse_backlog, plan_approval_problem, plan_required, plan_with_verdict
-from .documents import check_adrs, HLD_REQUIRED, lint_doc, LLD_REQUIRED
-from .files import changed_files, path_allowed, task_paths
+from .documents import check_adrs, check_boundary_paths, HLD_REQUIRED, lint_doc, list_entry, LLD_REQUIRED, tidy_path
+from .files import changed_files, guarded, OUTPUT_DIRS, path_allowed, path_named, task_paths
 from .gates import check_gates_evidence
 from .specs import check_removals, check_specs
 from .system.check import check_system
 from .system.contracts import undeclared_contracts
 from .system.delta import change_unowned
 from .unknowns import check_unknowns
-from .util import find_section, has_content, PHASES, read, Report, sections, strip_comments
+from .util import (
+    find_section, has_content, outline, PHASES, read, Report, sections, strip_comments, table_cells, TABLE_RULE_RE, unclosed,
+)
 from .workspace import Change
 
 
@@ -27,6 +29,7 @@ def design_report(change: Change) -> Report:
         rep.extend(check_unknowns(change, "hld.md", strict=False))
     rep.extend(lint_doc(change, "lld.md", LLD_REQUIRED[track]))
     rep.extend(check_unknowns(change, "lld.md", strict=True))
+    rep.extend(check_boundary_paths(change))
     rep.extend(check_specs(change))
     rep.extend(check_adrs(change))
     rep.extend(check_system(change))
@@ -254,6 +257,82 @@ def next_step(change: Change) -> str:
     return "Archived."
 
 
+FINDING_RE = re.compile(r"^###[ \t]+(G\d+)[ \t]+\[(Blocker|Major|Nit)\][ \t]*(.*?)[ \t]*$", re.I)
+SEVERITY_RE = re.compile(r"\[[^\w\[\]]*(?:Blocker|Major)[^\w\[\]]*\]", re.I)
+# a line that opens with a severity, or with an id and a severity: '- **Major**: x', '| G1 | Major | x |'
+LOOSE_FINDING_RE = re.compile(r"^[\W_]*(?:\d+[.)][\W_]*)?(?:G\d+\b[^\w\n]*(?:Blocker|Major)\b|"
+                              r"(?:severity\W*)?(?:Blocker|Major)s?(?:\s+findings?)?(?:\*\*|__|\s*[\])}:|\u2013\u2014]|\s+-\s))(.*)$", re.I)
+EARLIER_ROUND_RE = re.compile(r"\b(?:round \d+|r\d+)\b", re.I)
+
+
+def read_findings(text: str) -> Tuple[List[Tuple[str, str]], List[str]]:
+    """([(severity, 'G1 <title>')], lines that look like a finding but are not in the report format)."""
+    found: List[Tuple[str, str]] = []
+    odd: List[str] = []
+    for ln, fenced, name in outline(text):
+        here = name.startswith("findings")
+        m = FINDING_RE.match(ln)
+        if m and not fenced:
+            found.append((m.group(2).lower(), f"{m.group(1).upper()} {m.group(3)}".strip()))
+        elif fenced:
+            if here and m and m.group(2).lower() != "nit":
+                odd.append(ln.strip())
+        elif re.match(r"^#{3,}\s", ln):
+            if (here and re.match(r"^###\s", ln)) or SEVERITY_RE.search(ln) or re.match(r"^#+\W*G\d+\b", ln):
+                odd.append(ln.strip())
+        elif here:
+            loose = LOOSE_FINDING_RE.match(ln)
+            none = loose and re.match(r"[\W_]*(?:none|no|\d+)\b[\W_]*(?:$|(?:Nit|Major|Blocker)s?\b)", loose.group(1) or "", re.I)
+            closed = EARLIER_ROUND_RE.search(ln) and re.search(r"\b(?:fixed|resolved|closed)\b", ln, re.I) \
+                and not re.search(r"\bnot\b|n't\b|\bstill\b", ln, re.I)
+            if (loose or (SEVERITY_RE.search(ln) and re.match(r"^\s*(?:[-*+]\s|\d+[.)]\s|\*|G\d)", ln))) and not none and not closed:
+                odd.append(ln.strip())
+    return found, odd
+
+
+def verifier_findings(text: str, severity: str) -> List[str]:
+    """'G1 <title>' for each finding of one severity in a verifier report."""
+    return [title for sev, title in read_findings(text)[0] if sev == severity]
+
+
+def conformance_results(text: str) -> List[str]:
+    """The Result column of every table under '## Design conformance'."""
+    lines = [ln.strip() for ln, fenced, name in outline(text) if name.startswith("design conformance")]
+    out: List[str] = []
+    for k, st in enumerate(lines):
+        header = k + 1 < len(lines) and lines[k + 1].startswith("|") and TABLE_RULE_RE.fullmatch(lines[k + 1])
+        if st.startswith("|") and not header and not TABLE_RULE_RE.fullmatch(st):
+            out.append(table_cells(st)[-1].strip("*_` ").lower())
+    return out
+
+
+def check_conformance(text: str, where: str, verdict: Optional[str]) -> Report:
+    """The verifier must compare the build with the approved design item by item, and a verdict other than FAIL
+    must agree with what it found."""
+    rep = Report()
+    if not any(name.startswith("findings") for _, _, name in outline(text)):
+        rep.err(where, "has no '## Findings' section; write 'None above a Nit.' in it when there is nothing to report")
+    if unclosed(text):
+        rep.err(where, "a code fence or comment is never closed, so findings after it could go unseen; close it")
+    odd = read_findings(text)[1]
+    if odd:
+        rep.err(where, f"cannot read the finding '{odd[0][:80]}'; write it as '### G<n> [Blocker|Major|Nit] <title>'")
+    blockers = verifier_findings(text, "blocker")
+    if blockers and verdict != "FAIL":
+        rep.err(where, f"lists Blocker(s) {', '.join(blockers)} but its verdict is {verdict}; a report with a Blocker is FAIL")
+    results = conformance_results(text)
+    if not results:
+        rep.err(where, "has no '## Design conformance' table comparing the build with the approved design")
+    unknown = sorted({r or "(empty)" for r in results if r not in ("match", "differs", "missing", "extra")})
+    if unknown:
+        rep.err(where, f"Design conformance results must be match, differs, missing or extra (found: {', '.join(unknown)})")
+    off = [r for r in results if r in ("differs", "missing", "extra")]
+    if off and not blockers and not verifier_findings(text, "major"):
+        rep.err(where, f"Design conformance has {len(off)} row(s) that do not match the design, but no Blocker or "
+                f"Major finding reports them")
+    return rep
+
+
 def check_sprint(c: Change, n: int, for_signoff: bool) -> Report:
     rep = Report()
     f = c.sprint_file(n)
@@ -271,6 +350,14 @@ def check_sprint(c: Change, n: int, for_signoff: bool) -> Report:
     dev = find_section(secs, "deviation")
     if dev and re.search(r"^\s*[-*]\s+\[ \]", strip_comments(dev), re.M):
         rep.err(where, "has unresolved deviations ('- [ ]' under Deviations); resolve or `amend` the design")
+    if guarded(c) and unclosed(read(c.sprint_file(n))):
+        rep.err(where, "a code fence or comment is never closed, so deviations after it could go unseen; close it")
+    _, stray, pending = parse_deviations(c, n) if guarded(c) else ([], [], False)
+    if pending and not (dev and re.search(r"^\s*[-*]\s+\[ \]", strip_comments(dev), re.M)):
+        rep.err(where, "has unresolved deviations ('- [ ]' under Deviations); resolve or `amend` the design")
+    if stray:
+        rep.err(where, f"Deviations has text outside a bullet ('{stray[0][:60]}'); write each deviation as "
+                f"'- [x] <path or decision> - <reason>', so that the person signing off sees it")
     brep, b = check_backlog(c)
     if not b:
         rep.extend(brep)
@@ -298,6 +385,8 @@ def check_sprint(c: Change, n: int, for_signoff: bool) -> Report:
                 rep.err(c.rel(vf), "needs a 'Verdict: PASS | PASS-WITH-NOTES | FAIL' line")
             elif verdict == "FAIL":
                 rep.err(c.rel(vf), "verification verdict is FAIL")
+            if guarded(c):
+                rep.extend(check_conformance(read(vf), c.rel(vf), verdict))
         drift = c.lock_drift()
         if drift:
             rep.err("lock", "design changed after accreditation: " + ", ".join(drift))
@@ -305,6 +394,40 @@ def check_sprint(c: Change, n: int, for_signoff: bool) -> Report:
         rep.extend(check_gates_evidence(c, n))
         rep.extend(check_approvals(c))
     return rep
+
+
+NO_DEVIATION_RE = re.compile(r"[*_\s]*(?:none|n/a|no deviations?|-)[*_.\s]*", re.I)
+
+
+def parse_deviations(c: Change, n: int) -> Tuple[List[str], List[str], bool]:
+    """(bullets of every Deviations section in the sprint file, each with its wrapped lines; lines in no bullet;
+    whether a bullet is still open, '- [ ]')."""
+    f = c.sprint_file(n)
+    items: List[str] = []
+    stray: List[str] = []
+    pending = joining = False
+    for ln, fenced, name in outline(read(f)) if f.is_file() else []:
+        if "deviation" not in name:
+            joining = False
+            continue
+        m = None if fenced else re.match(r"^\s*[-*+]\s+(\[[ xX]\]\s*)?(.*\S)\s*$", ln)
+        if m:
+            pending |= (m.group(1) or "").startswith("[ ]")
+            items.append(m.group(2))
+            joining = True
+        elif not ln.strip():
+            joining = joining and fenced
+        elif items and (joining or fenced or ln[0].isspace()):
+            items[-1] += " " + ln.strip()
+        else:
+            stray.append(ln.strip())
+    return ([x for x in items if not NO_DEVIATION_RE.fullmatch(x)],
+            [x for x in stray if not NO_DEVIATION_RE.fullmatch(x)], pending)
+
+
+def sprint_deviations(c: Change, n: int) -> List[str]:
+    """What the person signing off accepts."""
+    return parse_deviations(c, n)[0]
 
 
 def deviation_paths(text: str) -> List[str]:
@@ -326,7 +449,7 @@ def check_boundary(c: Change, n: int, b: Backlog) -> Report:
     if not base:
         rep.warn("boundary", "no git base recorded for this sprint; file boundary not checked")
         return rep
-    changed = changed_files(c.ws, base)
+    changed = changed_files(c.ws, base, guarded(c))
     if changed is None:
         rep.warn("boundary", "git diff failed; file boundary not checked")
         return rep
@@ -337,10 +460,15 @@ def check_boundary(c: Change, n: int, b: Backlog) -> Report:
     sprint_text = read(c.sprint_file(n)) if c.sprint_file(n).is_file() else ""
     dev = strip_comments(find_section(sections(sprint_text, 2), "deviation") or "")
     declared = deviation_paths(dev)
+    if guarded(c):
+        items = sprint_deviations(c, n)
+        declared = [tidy_path(p) for x in items for p in deviation_paths(f"- {x}") + list_entry(x, judge=False)[0]]
+    named = path_named if guarded(c) else path_allowed
     for f in changed:
-        if not path_allowed(f, allowed) and not path_allowed(f, declared):
+        if not named(f, allowed) and not named(f, declared):
             rep.err("boundary", f"{f} changed but is outside the sprint's task files; "
-                    f"revert it or record it under '## Deviations' in {c.rel(c.sprint_file(n))}")
+                    f"revert it or record it under '## Deviations' in {c.rel(c.sprint_file(n))}"
+                    + (" (generated output belongs in .gitignore)" if set(f.split("/")[:-1]) & OUTPUT_DIRS else ""))
     stray = change_unowned(c, changed, True)
     if stray is None:
         rep.err("boundary", f"changed files not checked against the system map: it does not merge with this "

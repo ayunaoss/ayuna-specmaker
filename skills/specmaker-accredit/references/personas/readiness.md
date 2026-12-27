@@ -32,14 +32,17 @@ unknown: unknowns are facts to learn, not decisions to defer.
   A probe's answer is reflected in the design.
 - **Phasing:** each Implementation Phase leaves the system buildable and
   tested. The order respects dependencies. Each phase has an exit check.
-- **File Boundary:** exact paths to create, modify or delete. No phase needs a
+- **File Boundary:** exact files (no folders) to create, modify or delete. No phase needs a
   file outside the boundary.
 - **Testability:** every scenario can be tested as written, at the level the
   Test Strategy assigns it. The Test Strategy says how tests name scenario IDs.
 - **Migration and rollout:** concrete steps, a rollback trigger and a rollback
   method, where they apply.
 - **Environment:** config, secrets, infrastructure and CI changes the build
-  needs are all listed.
+  needs are all listed, each with its exact value (versions, counts, ports,
+  limits, health checks, access rules). The build may add nothing the design
+  does not name, so a setting the result needs and the design omits is an open
+  decision.
 - **Names:** every new public module, type, function, field, config key, error
   code and file is named in the design. An unnamed one is a decision left to
   the implementer.

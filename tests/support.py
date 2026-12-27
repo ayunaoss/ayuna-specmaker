@@ -19,6 +19,11 @@ sys.path.insert(0, str(SCRIPT.parent))   # the package the unit tests call into
 REPORT_PASS = "# Review\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n"
 
 
+# A sprint verifier report with nothing to accept: the build matches the approved design.
+VERIFIED = ("# Verification\n\n## Design conformance\n\n| Design says | Source | Built at | Result |\n|---|---|---|---|\n"
+            "| as designed | doc:lld.md#2 | code:src | match |\n\n## Findings\n\nNone above a Nit.\n\nVerdict: PASS\n")
+
+
 HLD = """\
 # HLD: Session expiry
 

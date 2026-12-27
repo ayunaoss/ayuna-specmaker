@@ -103,6 +103,14 @@ the user may change it for this change.
 *(This is the section a reviewer reads.)*
 
 - Read-only: never edit project files. Write only your report file.
+- **Report defects only** (`REVIEW` and `VERIFY`). A defect is something
+  wrong, missing, contradictory or not agreed, measured against the goals,
+  the approved artifacts, your persona's standard, or a failing test or gate.
+  It names what breaks or who is misled. Leave out improvement ideas, extra
+  features, alternative designs, "consider also" and personal preference,
+  also as Nits or questions. No defects is a good result: say so and stop.
+- The suggested fix is the smallest change that removes the defect. It adds no
+  scope.
 - Judge only what the listed files say. If something needed is missing, that is
   a finding. Do not fill gaps from general knowledge and then approve.
 - Every finding must state its **evidence**, one of:
@@ -174,6 +182,8 @@ Reviews tend to keep producing findings forever. These rules make them stop:
    Never change a reviewer's severity; contest it instead. Add text to the
    design only when a human reader needs it, not just to satisfy a reviewer.
    Nits are fixed if cheap, otherwise ignored.
+   A finding that names no defect (§3) is dropped, not acted on: tell the
+   user how many. A fix removes its defect and changes nothing else.
 4. Record each outcome in the ledger with `--ref <report>#G<n>`, using the
    kind named after it: `contested`, `escalated`, `declined` or `condition`;
    an answered question is `answer`. FIX needs no entry: the next round

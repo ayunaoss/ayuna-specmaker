@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (  # noqa: E402
-    REPO, SCRIPT, REPORT_PASS, SPEC, BACKLOG, SPRINT, Project, chat_gates, set_gates, design, reviews,
+    REPO, SCRIPT, REPORT_PASS, SPEC, BACKLOG, SPRINT, VERIFIED, Project, chat_gates, set_gates, design, reviews,
 )
 
 
@@ -76,7 +76,7 @@ class EndToEnd(unittest.TestCase):
         bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1").replace("- [ ] T1.2", "- [x] T1.2"))
         p.sh("git add -A && git commit -qm build")
         p.run("gates", "session-expiry", "1")
-        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", "# v\n\nVerdict: PASS\n")
+        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", VERIFIED)
 
         # AUTH-01.2 has no test -> sign-off refused
         r = p.run("signoff", "session-expiry", "1", "--by", "Ravi", ok=False)

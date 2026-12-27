@@ -8,10 +8,10 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 STATE_FILE = "change.json"
 DEFAULT_ROOT = "specmaker"
 PHASES = ["ideate", "propose", "accredit", "scrum", "sprint", "retro", "archived"]
@@ -160,6 +160,57 @@ def find_section(secs: Dict[str, str], keyword: str) -> Optional[str]:
             if test(name):
                 return body
     return None
+
+
+def _outline(text: str) -> Tuple[List[Tuple[str, bool, str]], bool]:
+    rows: List[Tuple[str, bool, str]] = []
+    name = fence = ""
+    comment = False
+    for ln in text.splitlines():
+        if comment:
+            comment = "-->" not in ln
+            continue
+        m = re.match(r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})(.*)$", ln)   # a fence may open a list entry
+        if fence:
+            if m and re.match(r"^\s*[`~]", ln) and m.group(1).startswith(fence) and not m.group(2).strip():
+                fence = ""
+            rows.append((ln, True, name))
+            continue
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = m.group(1)
+            rows.append((ln, True, name))
+            continue
+        if ln.lstrip().startswith("<!--") and "-->" not in ln:
+            comment = True
+            continue
+        ln = re.sub(r"<!--.*?-->", "", ln)
+        if re.match(r"^#{1,2}\s", ln):
+            name = re.sub(r"^#+[\d.\s]*", "", ln).strip().lower() if ln.startswith("##") else ""
+        else:
+            rows.append((ln, False, name))
+    return rows, bool(fence) or comment
+
+
+def outline(text: str) -> List[Tuple[str, bool, str]]:
+    """(line, inside a code fence, name of the level-2 section it is in) without comments. Unlike sections(),
+    headings inside a fence do not end a section, and sections with the same name are all kept."""
+    return _outline(text)[0]
+
+
+def unclosed(text: str) -> bool:
+    """A code fence or comment is never closed, so what follows it cannot be read reliably."""
+    return _outline(text)[1]
+
+
+def table_cells(line: str) -> List[str]:
+    """Cells of a Markdown table row; an escaped pipe does not split a cell."""
+    st = line.strip()
+    st = st[1:] if st.startswith("|") else st
+    st = st[:-1] if st.endswith("|") and not st.endswith("\\|") else st
+    return [x.strip() for x in re.split(r"(?<!\\)\|", st)]
+
+
+TABLE_RULE_RE = re.compile(r"\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?")
 
 
 def canonical(obj: dict) -> str:

@@ -222,7 +222,7 @@ class LogicReview(unittest.TestCase):
         p.run("new", "trim", "--track", "lite")
         p.write("specmaker/changes/trim/specs/identity/session/spec.md", self.ADD + self.REMOVE.split("\n", 1)[1])
         p.write("specmaker/changes/trim/lld.md", "# LLD\n\n> **TL;DR** x\n\n## Architecture\nx\n## Interfaces\nx\n"
-                "## Test Strategy\nx\n## File Boundary\nsrc/session.py\n")
+                "## Test Strategy\nx\n## File Boundary\nsrc/session.py, src/signout.py\n")
         p.run("phase", "trim", "accredit")
         p.write("specmaker/changes/trim/reviews/accredit-r1-readiness.md", REPORT_PASS)
         p.write("specmaker/changes/trim/accreditation.md", "# A\n")

@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (  # noqa: E402
-    SCRIPT, REPORT_PASS, HLD, lld, SPEC, ADR, BACKLOG, SPRINT, Project, set_gate_mode, chat_gates, set_gates,
+    SCRIPT, REPORT_PASS, HLD, lld, SPEC, ADR, BACKLOG, SPRINT, VERIFIED, Project, set_gate_mode, chat_gates, set_gates,
     docs_only_to_retro, living_spec,
 )
 from specmaker_core import approvals, backlog, files, gates, phases, workspace  # noqa: E402
@@ -94,7 +94,8 @@ class GitRobustness(unittest.TestCase):
                       .replace('- test: `echo "replace with your test command" && exit 1`', "- test: `python3 -c 'pass'`"))
         run("new", "session-expiry")
         c = "specmaker/changes/session-expiry/"
-        for rel, text in ((c + "hld.md", HLD), (c + "lld.md", lld()), (c + "specs/identity/session/spec.md", SPEC),
+        lld_accents = lld().replace("Content for file boundary: ", "Content for file boundary: src/café.py, tests/test_sessión.py, ")
+        for rel, text in ((c + "hld.md", HLD), (c + "lld.md", lld_accents), (c + "specs/identity/session/spec.md", SPEC),
                           (c + "adrs/0001-cookie-last-seen.md", ADR)):
             (proj / rel).parent.mkdir(parents=True, exist_ok=True)
             (proj / rel).write_text(text)
@@ -128,7 +129,7 @@ class GitRobustness(unittest.TestCase):
         bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1").replace("- [ ] T1.2", "- [x] T1.2"))
         self.p.sh("git add -A && git commit -qm build")
         self.run_s("gates", "session-expiry", "1")
-        (c / "reviews/sprint-01-verification.md").write_text("Verdict: PASS\n")
+        (c / "reviews/sprint-01-verification.md").write_text(VERIFIED)
         self.p.sh("git add -A && git commit -qm 'evidence (specmaker only)'")   # after gates: must not break sign-off
 
     def test_unicode_paths_pycache_and_specmaker_commit(self) -> None:

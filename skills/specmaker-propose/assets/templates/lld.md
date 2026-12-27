@@ -41,7 +41,9 @@ flowchart TB
 
 ## 7. Technology and Deployment
 
-<!-- Stack used for this change, with links to ADRs for anything new. Environments, deployment topology, configuration keys, feature flags, infrastructure changes, CI/CD changes. -->
+<!-- Stack used for this change, with links to ADRs for anything new. Environments, deployment topology, configuration keys, feature flags, infrastructure changes, CI/CD changes.
+     Give exact values (image and version, instance counts, ports, resource limits, storage, health checks, access rules,
+     environment keys) and list what is left out on purpose: the sprint builds these values and adds nothing else. -->
 
 ## 8. Alternatives Considered
 
@@ -64,7 +66,8 @@ flowchart TB
 
 ## 12. File Boundary
 
-<!-- Exact repository paths this change may create (C), modify (M) or delete (D). Globs only for generated output. The sprint phase enforces this list. -->
+<!-- Exact repository paths this change may create (C), modify (M) or delete (D). Globs only for generated output. No folders.
+     The Path column holds only paths, in backticks. The backlog and the sprint are held to this list. -->
 | Path | C/M/D | Phase | Note |
 |---|---|---|---|
 

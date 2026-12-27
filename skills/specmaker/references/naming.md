@@ -325,7 +325,7 @@ For maps and dictionaries, name both sides: `usersById` or `users_by_id`, and
 | propose | Fix every new public name in the LLD: modules, types, functions, fields, config keys, error codes, files. List them in §4 Interfaces, §3 Data Model and §12 File Boundary. Any repository rule that departs from this guide goes in `project.md` → Conventions |
 | accredit | The readiness reviewer flags names left to the implementer. The critic flags names that break this guide without a reason |
 | sprint | Use the names the LLD fixed, exactly. New private names follow this guide. Renaming a public name the LLD fixed is a deviation |
-| sprint (verify) | The verifier reports naming breaks in changed code as Nit findings, or Major when a public API or contract is affected |
+| sprint (verify) | A name that differs from the one the LLD fixed is a departure from the design (Blocker). The verifier reports other naming breaks in changed code as Nit findings, or Major when a public API or contract is affected |
 
 Spec requirement IDs, scenario IDs, change IDs and capability paths follow
 `conventions.md` §6, not this file.

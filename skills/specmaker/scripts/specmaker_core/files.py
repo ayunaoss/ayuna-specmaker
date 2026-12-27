@@ -28,6 +28,12 @@ TEST_PATH_RE = re.compile(
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build",
              "target", ".next", ".tox", ".mypy_cache", ".pytest_cache", "vendor", ".opencode",
              ".claude", ".agents", "coverage"}
+# Folder names that usually hold generated output, but where real files live too (build/Dockerfile).
+OUTPUT_DIRS = {"dist", "build", "target", "vendor", "coverage"}
+
+# change.json flag, set by `new`: the approved design and plan are binding. Changes created before the flag
+# existed keep the checks they started with.
+PLAN_GUARD = "plan_guard"
 
 
 def project_files(ws: Workspace) -> List[Path]:
@@ -61,18 +67,26 @@ def ws_rel(ws: Workspace) -> str:
     return ws.root.relative_to(ws.project).as_posix()
 
 
-def skip_path(path: str, ws: Workspace) -> bool:
+def skip_path(path: str, ws: Workspace, guard: bool = False) -> bool:
+    """Not project code: the workspace, tool caches and, unless `guard`, folders named like build output.
+    With `guard` those folders count: output that git does not ignore is a change like any other."""
     w = ws_rel(ws)
-    return path == w or path.startswith(w + "/") or any(part in SKIP_DIRS for part in path.split("/")[:-1])
+    skip = SKIP_DIRS - OUTPUT_DIRS if guard else SKIP_DIRS
+    return path == w or path.startswith(w + "/") or any(part in skip for part in path.split("/")[:-1])
 
 
-def changed_files(ws: Workspace, base: str) -> Optional[List[str]]:
+def guarded(c: "Change") -> bool:
+    return bool(c.state.get(PLAN_GUARD))
+
+
+def changed_files(ws: Workspace, base: str, guard: bool = False) -> Optional[List[str]]:
     """Files changed since base (committed, staged, unstaged and untracked), relative to the project directory."""
-    diff = git_z(ws, "diff", "--name-only", "-z", "--relative", base)
+    # with rename detection git lists only the new path, and the file that went away would go unseen
+    diff = git_z(ws, "diff", "--name-only", *(["--no-renames"] if guard else []), "-z", "--relative", base)
     if diff is None:
         return None
     untracked = git_z(ws, "ls-files", "--others", "--exclude-standard", "-z") or []
-    return sorted(f for f in set(diff) | set(untracked) if not skip_path(f, ws))
+    return sorted(f for f in set(diff) | set(untracked) if not skip_path(f, ws, guard))
 
 
 def task_paths(story: "Story") -> List[str]:
@@ -97,6 +111,20 @@ def path_allowed(path: str, allowed: List[str]) -> bool:
         if path == a or path.startswith(a + "/") or fnmatch.fnmatch(path, a):
             return True
     return False
+
+
+def path_named(path: str, allowed: List[str]) -> bool:
+    """Stricter than path_allowed: an entry allows itself, or what its pattern matches, but a folder name does not
+    allow the files in it. `*` stays inside one folder; `**` crosses folders."""
+    def match(parts: List[str], pat: List[str]) -> bool:
+        if not pat:
+            return not parts
+        if pat[0] == "**":
+            return any(match(parts[i:], pat[1:]) for i in range(len(parts) + 1))
+        return bool(parts) and fnmatch.fnmatchcase(parts[0], pat[0]) and match(parts[1:], pat[1:])
+    while path.startswith("./"):
+        path = path[2:]
+    return any(path == a or match(path.split("/"), a.split("/")) for a in allowed)
 
 
 def scan_refs(ws: Workspace, ids: List[str]) -> Dict[str, Dict[str, List[str]]]:
@@ -141,4 +169,4 @@ def code_since_checkpoint(c: "Change") -> List[str]:
     cp = (c.state.get("checkpoint") or {}).get("sha")
     if not cp:
         return []
-    return changed_files(c.ws, cp) or []
+    return changed_files(c.ws, cp, guarded(c)) or []

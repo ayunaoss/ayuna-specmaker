@@ -287,7 +287,7 @@ def cmd_rewind(a: argparse.Namespace) -> int:
         for k, s in sprints.items():
             if int(k) >= n and s.get("status") in ("active", "signed-off", "interrupted", "reopened"):
                 s.setdefault("history", []).append({kk: vv for kk, vv in s.items() if kk != "history"})
-                for kk in ("by", "via", "at", "context", "accepted_gaps"):
+                for kk in ("by", "via", "at", "context", "accepted_gaps", "deviations", "accepted_findings"):
                     s.pop(kk, None)  # the signed sign-off lives on in history only
                 s.update({"status": "rewound", "rewound_at": now(), "backup": tag})
                 rewound.append(k)

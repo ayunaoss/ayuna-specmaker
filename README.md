@@ -53,6 +53,9 @@ reviewer applies.
   hashed. By default the verdict, plan approval and sprint sign-offs are
   signed with a person's SSH key, and `verify --require-signed` in CI rejects
   any decision an agent recorded on its own.
+- **Built as approved.** Tasks may name only the files the design lists, the
+  verifier compares design and code in both directions, and a departure from
+  the design stops the sign-off until it is fixed or a person accepts it.
 - **Evidence, not ticked boxes.** The script runs the quality gates and
   records them against a commit, keeps each sprint inside its file boundary,
   traces every scenario to a test, and a fresh verifier checks spec against
@@ -125,6 +128,35 @@ load only when you name them.
 Then check the installation with
 `python3 <skills folder>/specmaker/scripts/specmaker.py doctor`. Details and
 invocation per agent are in [HOW-TO §1–2](docs/how-to.md#1-install).
+
+## Update
+
+No need to uninstall. Update the way you installed, then start a new agent
+session:
+
+```bash
+npx skills update --source ayunaoss/ayuna-specmaker    # the skills CLI (any agent); add -g for a global install
+```
+
+```bash
+claude plugin marketplace update ayuna && claude plugin update specmaker@ayuna    # the Claude Code plugin
+```
+
+```bash
+codex plugin marketplace upgrade ayuna    # the Codex plugin
+```
+
+```bash
+agy plugin install https://github.com/ayunaoss/ayuna-specmaker    # the Antigravity plugin: install again
+```
+
+```bash
+git -C ../ayuna-specmaker pull && ../ayuna-specmaker/install.sh --force    # from a clone; same options as the install
+```
+
+Your project's `specmaker/` folder is not touched, and changes in flight keep
+the script checks they started with. Ask the agent to run `doctor` to confirm
+the version. Details per harness are in [HOW-TO §1g](docs/how-to.md#1g-update).
 
 ## Uninstall
 

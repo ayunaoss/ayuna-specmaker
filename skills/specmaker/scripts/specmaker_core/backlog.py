@@ -6,7 +6,8 @@ import hashlib
 import re
 from typing import Dict, List, Optional, Tuple
 
-from .files import SCENARIO_ID_RE, skip_path, task_paths
+from .documents import outside_boundary
+from .files import guarded, SCENARIO_ID_RE, skip_path, task_paths
 from .specs import delta_scenarios, H2_RE, removed_reqs
 from .system.contracts import breaking_users, undeclared_contracts
 from .system.delta import change_unowned, effective_system
@@ -270,9 +271,17 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
                 if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
                     rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
         rep.extend(check_spikes(change, b, where_planned))
+    guard = guarded(change)
+    if guard and change.p("lld.md").is_file():
+        for s in b.stories.values():
+            if s.fields.get("priority", "").lower() in ("won't", "wont"):
+                continue
+            for p in outside_boundary(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)]):
+                rep.err("backlog.md", f"{s.id}: '{p}' is not in the approved File Boundary (lld.md); plan only the "
+                        f"files listed there, or change the design (`amend` once it is approved)")
     merged = True
     for sid, s in b.stories.items():
-        stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws)], False)
+        stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)], False)
         if stray is None:
             rep.err("backlog.md", f"task files not checked against the system map: it does not merge with "
                     f"this change (`check {change.id} system`)")
@@ -283,7 +292,7 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
                     f"to {change.id}'s system.md delta, or list the path under 'shared' in specmaker/system.md")
     if merged:
         for sid, s in b.stories.items():
-            for key in undeclared_contracts(change, [x for x in task_paths(s) if not skip_path(x, change.ws)]):
+            for key in undeclared_contracts(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)]):
                 rep.err("backlog.md", f"{sid} changes contract '{key}', which lld.md does not declare: `amend` "
                         f"the design with '- {key}: compatible' or 'breaking (ADR NNNN)' under Interfaces")
     broken = breaking_users(change) if merged else {}

@@ -121,6 +121,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("n", type=int)
     s.add_argument("--by", help="name of the human signing off (required in chat mode)")
     s.add_argument("--accept-gaps", metavar="REASON", help="allow scenarios without tests, with a recorded reason")
+    s.add_argument("--accept-findings", metavar="REASON",
+                   help="accept the verifier's open Major findings, with a recorded reason")
     s.set_defaults(fn=cmd_signoff)
     s = sub.add_parser("gates", help="run the gates that apply to sprint N (project.md Quality Gates, or per component with a system map) and record evidence")
     s.add_argument("id")

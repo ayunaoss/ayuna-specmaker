@@ -17,8 +17,10 @@
 
 ## Deviations
 
-<!-- Files changed outside task file lists, and design questions raised during the build.
-- [x] path/or/decision - reason (resolved; L-NNN)
+<!-- Files changed outside task file lists, and design questions raised during the build. Ask the user first.
+     Each bullet is shown to the person signing off and becomes part of what they sign.
+     Bullets only, each opening with the path in backticks or the decision. Leave the section empty if there are none.
+- [x] `path` or decision - reason (resolved; L-NNN)
 - [ ] open question - waiting on <who>        (blocks sign-off until resolved) -->
 
 ## Verification

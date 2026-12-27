@@ -47,6 +47,11 @@ def mark(title):
     R.log.append(f"#### {title}\n")
 
 
+def verified(n):
+    return (f"# Verification: sprint {n}\n\n## Design conformance\n\n| Design says | Source | Built at | Result |\n"
+            "|---|---|---|---|\n| as designed | doc:lld.md | code | match |\n\n## Findings\n\nNone above a Nit.\n\nVerdict: PASS\n")
+
+
 REVIEW = "# Readiness\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n"
 
 
@@ -111,7 +116,7 @@ def sprint(cid, code, show_gates=False):
 
         ## Sign-off
         """)
-    write(c + "reviews/sprint-01-verification.md", "# Verification: sprint 1\n\nVerdict: PASS\n")
+    write(c + "reviews/sprint-01-verification.md", verified(1))
     commit(f"{cid}: sprint 1")
     S("gates", cid, "1", show=show_gates)
 
@@ -792,7 +797,7 @@ def replay_tracks(work: Path) -> str:
 
         ## Sign-off
         """)
-    write(c + "reviews/sprint-01-verification.md", "# Verification: sprint 1\n\nVerdict: PASS\n")
+    write(c + "reviews/sprint-01-verification.md", verified(1))
     commit("idle-reason-code: sprint 1")
     S("gates", "idle-reason-code", "1")
     S("signoff", "idle-reason-code", "1", "--by", "Alex")
@@ -1253,7 +1258,7 @@ def replay_unknowns(work: Path) -> str:
       "assumption holds and the plan stands.")
     sprint_file(cid, 1, "We know links work on phones.", "| S1 | 2 | - | done |",
                 "- S1: U3 answered, see docs/share-links.md.")
-    write(c + "reviews/sprint-01-verification.md", "# Verification: sprint 1\n\nVerdict: PASS\n")
+    write(c + "reviews/sprint-01-verification.md", verified(1))
     commit("share-notes: sprint 1")
     S("gates", cid, "1", show=False)
     S("signoff", cid, "1", "--by", "Alex")
@@ -1291,7 +1296,7 @@ def replay_unknowns(work: Path) -> str:
     bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
     sprint_file(cid, 2, "Links open and revoke.", "| S2 | 3 | SHARE-01.1, SHARE-01.2 | done |\n        "
                 "| S3 | 2 | SHARE-02.1 | done |", "- S2, S3 done, after CR-001 fixed the token alphabet.")
-    write(c + "reviews/sprint-02-verification.md", "# Verification: sprint 2\n\nVerdict: PASS\n")
+    write(c + "reviews/sprint-02-verification.md", verified(2))
     commit("share-notes: sprint 2")
     S("gates", cid, "2")
     S("signoff", cid, "2", "--by", "Alex")

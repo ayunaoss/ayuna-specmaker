@@ -17,7 +17,7 @@ HEADER = "| ID | Unknown | Affects | Class | Answer, assumption or tripwire |\n|
 
 def lld_with(rows: str) -> str:
     """The test LLD with its Unknowns section replaced by a register of these rows."""
-    text = lld()
+    text = lld().replace("Content for file boundary: ", "Content for file boundary: tests/bench_session.py, ")
     head, _, _ = text.partition("## 15. Unknowns")
     return head + "## 15. Unknowns\n\n" + HEADER + rows
 

@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Propose: LLD, specs, decisions
@@ -101,9 +101,12 @@ Rules for the LLD:
   rule that overrides it in `project.md` → Conventions.
 - **Implementation Phases** must leave the system buildable and testable after
   each phase. These become the backbone of the sprint plan.
-- **File Boundary** lists the exact repository paths to create, modify or
-  delete. Use a glob only for generated output. The sprint phase enforces this
-  list.
+- For deployment, configuration and pipeline work, the values **are** the
+  design: write each one down, and what is left out on purpose ("no
+  autoscaler"). The sprint may add nothing that is not written.
+- **File Boundary** lists the exact repository files to create, modify or
+  delete, never a folder. Use a glob only for generated output. The backlog
+  and the sprint are held to this list.
 - A section that truly does not apply says `N/A - <reason>`. Do not delete it.
 
 ### 4. Delta specs

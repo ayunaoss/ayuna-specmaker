@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from .files import guarded
 from .gates import gates_file
 from .util import canonical, die, digest, now, read, Report, SCRIPT, sha256, strip_comments, VERSION
 from .workspace import git, Workspace
@@ -204,6 +205,10 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
         bad = [k for k, v in facts.items() if not k.startswith("_") and pay.get(k) != v]
         if action == "cr-decide" and facts.get("_cid") not in (pay.get("requests") or []):
             bad.append("requests")
+        if action in ("accredit", "signoff") and pay.get("plan_guard") != (True if guarded(c) else None):
+            bad.append("plan_guard")
+        if action == "signoff":   # present only when the person accepted some
+            bad += [k for k in ("deviations", "accepted_findings") if pay.get(k) != rec.get(k)]
         for k, v in (facts.get("_bind") or {}).items():
             if k not in pay:
                 if c.dir.parent != c.ws.archive:   # an archived change cannot be signed again: nothing to act on

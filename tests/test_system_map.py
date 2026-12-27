@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (  # noqa: E402
-    REPO, lld, ADR, BACKLOG, SPRINT, Project, chat_gates, set_gates, design, reviews, living_spec, ADD_REQUIREMENT,
+    REPO, lld, ADR, BACKLOG, SPRINT, VERIFIED, Project, chat_gates, set_gates, design, reviews, living_spec, ADD_REQUIREMENT,
 )
 from specmaker_core import backlog, gates, merge, phases, workspace  # noqa: E402
 from specmaker_core.system import check as system_check  # noqa: E402
@@ -260,7 +260,7 @@ class SystemMap(unittest.TestCase):
         bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
         p.sh("git add -A && git commit -qm build")
         p.run("gates", "session-expiry", "1")
-        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", "# v\n\nVerdict: PASS\n")
+        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", VERIFIED)
         out = p.run("signoff", "session-expiry", "1", "--by", "Ravi", ok=False).stdout
         self.assertIn("other/x.py changed but belongs to no component", out)
         p.sh("git rm -q other/x.py && git commit -qm drop")

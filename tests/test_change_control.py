@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (  # noqa: E402
-    SCRIPT, HLD, BACKLOG, SPRINT, Project, chat_gates, set_gates, design, reviews,
+    SCRIPT, HLD, BACKLOG, SPRINT, VERIFIED, Project, chat_gates, set_gates, design, reviews,
 )
 from specmaker_core import backlog, workspace  # noqa: E402
 
@@ -111,7 +111,7 @@ class ChangeRequests(unittest.TestCase):
     def test_reopen_signed_off_sprint_and_budget(self) -> None:
         p, cid = self.p, "session-expiry"
         p.run("gates", cid, "1")
-        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", "Verdict: PASS\n")
+        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", VERIFIED)
         p.run("signoff", cid, "1", "--by", "Ravi")
         # boundary: non-blocker requests can now be accepted
         p.run("cr", "add", cid, "--title", "Idle limit 20 minutes", "--by", "Product")

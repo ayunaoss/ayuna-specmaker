@@ -88,8 +88,12 @@ harness may say "make reasonable assumptions". In specmaker:
   freely. Illustrative code goes in markdown or a scratch directory outside
   the project. A probe's throwaway code goes in `changes/<id>/probes/U<n>/`;
   it may run project commands that change nothing, never edit project files.
-- **sprint:** only the files named in the sprint's tasks; anything else is a
-  deviation.
+- **sprint:** build what was approved, all of it and nothing else. The
+  accredited design and the plan are the whole scope, not a starting point:
+  add no resource, setting, dependency, option, fallback or file they do not
+  name, and change no value they fix, however sensible it looks. Put ideas to
+  the user or in a change request, never in the code. Change only the files
+  named in the sprint's tasks; anything else is a deviation.
 - **The accredited design is frozen.** Editing `hld.md`, `lld.md`, `adrs/`,
   `specs/` or `contracts/` breaks the lock. Reopen it on purpose: through a
   change request, then `amend`.

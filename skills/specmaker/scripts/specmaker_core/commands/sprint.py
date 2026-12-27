@@ -9,12 +9,12 @@ from typing import List
 
 from ..approvals import check_approvals, confirm_human, covered_req_digest, gate_cmdline
 from ..backlog import check_backlog, plan_approval_problem, plan_digest
-from ..files import code_since_checkpoint, set_checkpoint
+from ..files import code_since_checkpoint, guarded, set_checkpoint
 from ..gates import gate_key, gate_plan, gates_file, run_gate
-from ..phases import check_sprint
+from ..phases import check_sprint, sprint_deviations, verifier_findings
 from ..specs import check_removals
 from ..trace import trace_matrix
-from ..util import die, now, sha256
+from ..util import die, now, read, sha256
 from ..workspace import append_ledger, git, Workspace
 
 
@@ -174,26 +174,45 @@ def cmd_signoff(a: argparse.Namespace) -> int:
                 for rid in b.stories[sid].removes + [sc.rsplit(".", 1)[0] for sc in b.stories[sid].covers]}
         rrep = check_removals(c, only_reqs=mine)
         rep.extend(rrep)  # never accepted as a gap: leftover tests of removed behaviour are wrong, not missing
+    gf, vf = gates_file(c, n), c.verification_file(n)
+    majors = verifier_findings(read(vf), "major") if guarded(c) and vf.is_file() else []
+    if majors and not a.accept_findings:
+        rep.err(c.rel(vf), "open Major finding(s): " + "; ".join(majors) + " (fix them and run a new verifier round, "
+                "or a person accepts them with --accept-findings \"<reason>\")")
+    deviations = sprint_deviations(c, n) if guarded(c) else []
     print(rep.render(f"sign-off sprint {n}"))
     if not rep.ok:
         return 1
-    parts = ["signoff", c.id, str(n)] + (["--accept-gaps", a.accept_gaps] if a.accept_gaps else [])
-    gf, vf = gates_file(c, n), c.verification_file(n)
+    parts = ["signoff", c.id, str(n)] + (["--accept-gaps", a.accept_gaps] if a.accept_gaps else []) + \
+        (["--accept-findings", a.accept_findings] if a.accept_findings else [])
+    accepted = {"findings": majors, "reason": a.accept_findings} if majors else None
+    for kind, items in (("deviation from the plan", deviations), ("verifier finding", majors)):
+        for x in items:
+            print(f"signing off accepts this {kind}: {x}")
     covered_reqs = sorted({sc.rsplit(".", 1)[0] for sid in (b.plan.get(n, []) if b else []) if sid in b.stories
                            for sc in b.stories[sid].covers})
     payload = {"action": "signoff", "sprint": n, "run": s.get("run"), "base_sha": s.get("base_sha"),
                "accepted_gaps": gaps,
+               **({"plan_guard": True} if guarded(c) else {}),
+               **({"deviations": deviations} if deviations else {}),
+               **({"accepted_findings": accepted} if accepted else {}),
                "gates_digest": sha256(gf) if gf.is_file() else None,
                "verification": vf.name if vf.is_file() else None,
                "verification_digest": sha256(vf) if vf.is_file() else None,
                "covered_reqs": covered_reqs, "req_digest": covered_req_digest(c, covered_reqs)}
     by, via, ctx = confirm_human(ws, f"sign off sprint {n} of change '{c.id}'"
-                            + (f" ACCEPTING untested scenarios {', '.join(gaps)}" if gaps else ""), a.by,
+                            + (f" ACCEPTING untested scenarios {', '.join(gaps)}" if gaps else "")
+                            + (f" ACCEPTING {len(deviations)} deviation(s): {'; '.join(deviations)}" if deviations else "")
+                            + (f" ACCEPTING verifier finding(s): {'; '.join(majors)}" if majors else ""), a.by,
                                  gate_cmdline(ws, *parts), c, payload)
     s.update({"status": "signed-off", "by": by, "via": via, "at": now(), "context": ctx})
     set_checkpoint(c, f"sprint {n} sign-off")
     if gaps:
         s["accepted_gaps"] = {"scenarios": gaps, "reason": a.accept_gaps}
+    if deviations:
+        s["deviations"] = deviations
+    if accepted:
+        s["accepted_findings"] = accepted
     c.log("signoff", f"sprint {n} by {by} (via {via})")
     c.save()
     print(f"{c.id}: sprint {n} signed off by {by} (via {via})")

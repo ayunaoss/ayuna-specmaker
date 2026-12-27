@@ -11,15 +11,15 @@ license: MIT
 compatibility: Requires the specmaker skill alongside; git recommended (file-boundary and evidence checks use it).
 metadata:
   author: ayuna
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Sprint: build, verify, sign off
 
 **Goal:** the sprint's stories work. Every scenario they cover has a passing
 test that names its ID. Nothing outside the agreed files changed without being
-recorded. A human signs off based on evidence: the gate results, the trace, and
-the verifier's report, not ticked boxes.
+recorded, and nothing was built that the approved design does not name. A human
+signs off based on evidence: the gate results, the trace, and the verifier's report, not ticked boxes.
 
 **Locate specmaker** (your harness may not say where this skill lives):
 
@@ -66,24 +66,31 @@ In dependency order:
 2. **Tests first:** one test per covered scenario, named with its ID
    (`test_idle_session_expires__AUTH_01_1` plus `covers: AUTH-01.1`). Watch
    them fail for the right reason.
-3. **Implement** exactly as the LLD and ADRs say, with the names the LLD
-   fixed. Name anything new by `$SM/references/naming.md`, after the
-   repository's own rules.
+3. **Implement** exactly as the LLD and ADRs say, with the names and values
+   the LLD fixed, and only the tasks listed. Name anything new by
+   `$SM/references/naming.md`, after the repository's own rules.
 4. **Run** the story's tests and the relevant existing suite.
 5. **Tick** tasks in `backlog.md` only when done and passing. Never tick
    `owner: human` tasks; the user does.
 6. **Log** one line in the sprint file's Progress section. Commit at story
    boundaries if the user's workflow allows.
 
-You may delegate a story to a subagent; review its diff before ticking.
+You may delegate a story to a subagent: give it the story, its LLD sections
+and the rules below, and review its diff before ticking.
 
 **Stay inside the design:**
 
-- Change only files in the sprint's task `files:` lists. Any other file goes
-  under `## Deviations` with a reason **before** you change it.
+- **Build nothing extra** (conventions §5). Before ticking a task, read its
+  diff: each added block traces to a line of the LLD, an ADR, a spec or the
+  task. Remove what does not. If the design seems wrong or incomplete, say
+  so; do not fix it in the code.
+- Change only files in the sprint's task `files:` lists. If another file must
+  change, ask the user first, then record it under `## Deviations` with the
+  reason. The person signing off accepts every deviation by name.
 - If a design decision is missing:
   - **Small and invisible** (a private helper's name): decide, and note it as
-    `- [x] <decision> - reason`.
+    `- [x] <decision> - reason`. In deployment, configuration and pipeline
+    files no setting is invisible: ask.
   - **Anything observable, or contradicting the LLD, an ADR, a spec or a
     contract:** stop. Add `- [ ] <question>`, record
     `ledger <id> --kind deviation`, and ask the user. Design changes go
@@ -108,18 +115,20 @@ When every committed story is done:
    user at sign-off (`--accept-gaps "manually verified: <how>"`).
 3. **Verifier:** dispatch one fresh-context reviewer (`review-protocol.md`) with
    persona [references/personas/verifier.md](references/personas/verifier.md)
-   and `Mode: VERIFY`. Give it the delta specs, the LLD, the sprint file,
-   `backlog.md`, the gates JSON, the trace, and the git base SHA from
+   and `Mode: VERIFY`. Give it the delta specs, `lld.md`, `adrs/*`,
+   `contracts/**`, `hld.md` if present, the sprint file, `backlog.md`, the gates JSON, the trace, and the git base SHA from
    `status <id> --json`. It writes `reviews/sprint-NN-verification.md`, ending
-   with `Verdict: PASS | PASS-WITH-NOTES | FAIL`. On FAIL, fix the code (not
-   the specs), re-run the gates, and use a **new** verifier writing `-r2`,
-   then `-r3`.
+   with `Verdict: PASS | PASS-WITH-NOTES | FAIL`. On FAIL, fix the
+   reported defects and nothing else, in the code (not the specs), re-run the
+   gates, and use a **new** verifier writing `-r2`, then `-r3`. Fix Majors the same way; one that stays needs the person's
+   `--accept-findings "<reason>"` at sign-off.
 4. `check <id> sprint:N` passes.
 
 ## 4. Sign off
 
 Fill in the sprint file's Verification section: the gates, trace and verifier
-results, deviations, and known issues. Add a short demo: commands or steps
+results, deviations, and known issues. List every deviation and open Major
+to the user: signing accepts them. Add a short demo: commands or steps
 that show the sprint goal working. Then ask:
 **"Do you sign off sprint N? Reply yes with your approver identity, or tell me
 what is missing."** End your turn. If you cannot ask, stop (conventions §4a).

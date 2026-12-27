@@ -87,11 +87,8 @@ skills-lock.json                                  <- lets `npx skills update` / 
 - Without `--skill '*'` the CLI asks which skills to install. Pick all seven;
   `--skill '*'` installs them all.
 - Add `-g` for a global install.
-- Use `npx skills update` to upgrade and `npx skills remove --all` to
-  uninstall.
-- Upgrading needs no migration step: changes already in flight keep the rules
-  they started with, and `S doctor` names anything that needs a hand (for
-  example, a pending cold-read prompt written by an older version).
+- To move to a new release, see [1g](#1g-update); to uninstall, see
+  [1f](#1f-uninstall).
 
 ### 1b. As a Claude Code plugin
 
@@ -187,8 +184,8 @@ python3 .agents/skills/specmaker/scripts/specmaker.py doctor
 PASS  python        3.12.3
 PASS  openssh       9.6
 PASS  git           found
-PASS  install       script 0.3.0 at /home/alex/shop/.agents/skills/specmaker
-WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.3.0: update or remove it
+PASS  install       script 0.4.0 at /home/alex/shop/.agents/skills/specmaker
+WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.4.0: update or remove it
 WARN  workspace     no specmaker/project.md here: run `init` in the project root
 ...
 0 failure(s), 2 warning(s)
@@ -252,6 +249,51 @@ is then empty, it is removed too, along with the default `.agents/` around it.
 **Reinstalling** is the same as installing (1a to 1e). Existing changes carry
 on where they were, including ones recorded or signed by an older version.
 Run `doctor`, then `status`, to confirm.
+
+### 1g. Update
+
+You don't need to uninstall to move to a new release. Update the way you
+installed:
+
+| Installed with | Harnesses | Update |
+|---|---|---|
+| 1a, the skills CLI | OpenCode, Claude Code, Codex, Cursor and others | `npx skills update --source ayunaoss/ayuna-specmaker` (add `-g` for a global install). Plain `npx skills update` updates every skill the CLI manages. `npx skills check` shows what is out of date without changing anything |
+| 1b, a Claude Code plugin | Claude Code | `claude plugin marketplace update ayuna`, then `claude plugin update specmaker@ayuna` |
+| 1c, a Codex plugin | Codex | `codex plugin marketplace upgrade ayuna`, then check the version (below) |
+| 1d, an Antigravity plugin | Antigravity | No update command is documented: run `agy plugin install https://github.com/ayunaoss/ayuna-specmaker` again, then check the version (below) |
+| 1e, `install.sh` | Any | `git -C ../ayuna-specmaker pull`, then the same install command with `--force`. With `--link`, the pull alone is enough |
+
+Then, for every harness:
+
+1. Start a new agent session, so that it loads the new skill text. In a running
+   Claude Code session, `/reload-plugins` does the same for the plugin.
+2. Ask the agent to run `doctor`. Its `install` line shows the version in use,
+   and it warns about an older copy in another folder that an agent might load
+   instead.
+3. If the skills are committed in your repository, commit the updated folders
+   (and `skills-lock.json`), so that the whole team moves together.
+
+Notes per harness:
+
+- **Claude Code:** automatic updates are off by default for third-party
+  marketplaces. Turn them on for `ayuna` under `/plugin` → Marketplaces if you
+  want them.
+- **Codex:** its documentation does not say whether the upgrade also refreshes a
+  plugin that is already installed. If `doctor` still shows the old version, run
+  `codex plugin add specmaker@ayuna`.
+- **Antigravity:** its documentation does not say whether installing again
+  replaces the old version. If `doctor` still shows it, uninstall the plugin
+  (1f) and install it again.
+- **`install.sh`:** `--force` replaces only the seven specmaker folders,
+  including any edits you made in them. Pass the options you installed with
+  again (`--agent`, `--global`, `--target`, `--explicit-only`).
+
+**What an update leaves alone:** your project's `specmaker/` folder,
+`AGENTS.md` and `CLAUDE.md`, and the signer list. There is no migration step
+and no need to run `init` again. Changes already in flight keep the script
+checks they started with; new checks apply to changes you create after the
+update. `doctor` names anything that needs a hand, for example a pending
+cold-read prompt written by an older version.
 
 ## 2. Talk to specmaker
 
@@ -382,8 +424,9 @@ the exceptions under `project.md` → Conventions:
 ```
 
 The LLD fixes every new public name, and the sprint uses those names exactly.
-The critic reviewer and the sprint verifier flag naming breaks as Nit, or as
-Major when a public API or contract is affected.
+The sprint verifier treats a different name as a departure from the design. The
+critic reviewer and the verifier flag other naming breaks as Nit, or as Major
+when a public API or contract is affected.
 
 ## 4. Build a feature, end to end (full track)
 
@@ -696,8 +739,10 @@ For each story, the agent:
 4. ticks the tasks
 5. logs progress in `sprints/sprint-01.md`
 
-It changes only the files the tasks name. Anything else is a recorded
-deviation (see [§13](#13-handle-deviations-and-change-requests)).
+It builds what the approved design names, with the same values, and nothing
+else: no extra resource, setting, dependency or option. It changes only the
+files the tasks name. If another file must change it asks you first, and
+records a deviation (see [§13](#13-handle-deviations-and-change-requests)).
 
 Then it collects evidence:
 
@@ -706,8 +751,9 @@ S gates idle-session-timeout 1                                      # runs proje
 S trace idle-session-timeout --out reviews/sprint-01-trace.md       # scenario -> story -> test
 ```
 
-A **fresh-context verifier** compares the specs with the diff and the tests, and
-writes `reviews/sprint-01-verification.md`, ending with `Verdict: PASS`. Then the
+A **fresh-context verifier** compares the specs and the design with the diff and
+the tests, in both directions: is everything the design fixes built with the
+same values, and does the design ask for everything that was built? It writes `reviews/sprint-01-verification.md`, ending with `Verdict: PASS`. Then the
 agent asks you:
 
 ```text
@@ -718,8 +764,8 @@ Agent: Please run in your terminal:
 ```
 
 As with the verdict, you run it and touch your key. The signed statement binds
-the sprint run, the digest of the gate record, and the verifier report's name
-and digest. Re-running gates or replacing the report after you sign is
+the sprint run, the digest of the gate record, the verifier report's name and
+digest, and every deviation and finding you accept. Re-running gates or replacing the report after you sign is
 detected. In `terminal` mode you type your name instead; in `chat` mode the
 agent runs the command with `--by` itself.
 
@@ -731,6 +777,13 @@ The sign-off is refused if:
 - the design lock is broken
 - a file outside the boundary changed without being recorded
 - a covered scenario has no test
+- the verifier's report has no Design conformance table, or it has rows
+  that do not match and the report has no Blocker or Major finding
+- a Major finding is open. Have it fixed, or accept it yourself with
+  `--accept-findings "<reason>"`
+
+Before you confirm, `signoff` prints every deviation and accepted finding.
+They are part of the statement you sign.
 
 Results: [`sprints/`](../examples/acme-notes/specmaker/changes/idle-session-timeout/sprints/),
 [`sprint-01-gates.json`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-gates.json),
@@ -1040,12 +1093,12 @@ S coverage --capability identity/session  # all living scenarios
 ## 13. Handle deviations and change requests
 
 **During a sprint, a file outside the plan must change** (for example, a shared
-fixture). The agent adds it under `## Deviations` in the sprint file before
-editing it:
+fixture). The agent asks you, then adds it under `## Deviations` in the sprint
+file before editing it. You accept each one by name when you sign off:
 
 ```markdown
 ## Deviations
-- [x] tests/conftest.py - shared FakeClock fixture also used by test_notes.py (L-007)
+- [x] `tests/conftest.py` - shared FakeClock fixture also used by test_notes.py (L-007)
 ```
 
 If an undeclared file changed, sign-off fails:
@@ -1058,7 +1111,8 @@ ERROR   boundary: src/unplanned.py changed but is outside the sprint's task file
 **The build needs a design decision the LLD did not make.**
 
 - If it is invisible from outside (a private helper's name, the order of internal
-  steps), the agent decides and records it as `- [x]`.
+  steps), the agent decides and records it as `- [x]`. In deployment,
+  configuration and pipeline files no setting counts as invisible.
 - If anything is observable, or it contradicts the LLD, an ADR or a spec, the
   agent stops, records `- [ ] <question>`, and asks you. An open `- [ ]`
   deviation blocks sign-off.
@@ -1599,7 +1653,12 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `contract '<c>/<k>' changed, but lld.md does not declare it` / `S1 changes contract ...` | `amend` the design: add `- <c>/<k>: compatible` or `breaking (ADR NNNN)` under Interfaces |
 | `'<user>' uses '<contract>', which this change breaks, but no task changes '<user>'` | Add a story whose tasks update that component in this change |
 | `gate '<component>/<name>' was not run` / `ran ... but is now ...` | The sprint's scope or a gate command changed since the run (a shared file, a new component file, an edited gate): run `S gates <id> N` again |
-| `<file> changed but is outside the sprint's task files` | Revert it, or record it under `## Deviations` |
+| `<file> changed but is outside the sprint's task files` | Revert it, or record it under `## Deviations`. Generated output in `build/`, `dist/` and similar folders belongs in `.gitignore` |
+| `'<path>' is not in the approved File Boundary` | Plan only files the LLD lists. If the file is needed, add it to the design (`amend` once approved) |
+| `File Boundary names the folder ...` / `names no file` / `cannot read the File Boundary entry ...` | List exact files, each entry opening with the path in backticks; a pattern only for generated output |
+| `Deviations has text outside a bullet` / `cannot read the finding ...` | Use the formats shown in the message: text in another form would be missed at sign-off |
+| `open Major finding(s): ...` | Fix them and run a new verifier round, or a person accepts them: `signoff ... --accept-findings "reason"` |
+| `has no '## Design conformance' table` / `row(s) that do not match the design` | Run a new verifier round with the current persona: it lists what the design fixes and reports every difference as a finding |
 | `scenarios with no test referencing their ID` | Add tests named with the IDs (§12), or the human accepts with `--accept-gaps "reason"` |
 | `sprint N is active and the sprint freeze is on` | Working as intended: park the request; triage it at the sprint boundary, or mark it `--blocker` only if continuing would build something wrong |
 | `CR-NNN must be applied first` | A request decided as `amend` is waiting: `amend --cr CR-NNN`, re-accredit, then start the sprint |
@@ -1650,7 +1709,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `sprint-start` | `S sprint-start add-sso 2 [--accept-prior "<reason>" --by <approver>]` | Previous sprints must be signed off and the plan approved; refuses code changed since the last checkpoint unless a person accepts it (`--accept-prior`, a human gate); records the git base |
 | `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); writes `reviews/sprint-NN-gates.json` |
 | `trace` | `S trace add-sso --out reviews/trace.md --strict` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them |
-| `signoff` | `S signoff add-sso 2 --by alex@example.com` | Human sign-off; re-checks all evidence; same signed, terminal and chat rules as `accredit` |
+| `signoff` | `S signoff add-sso 2 --by alex@example.com` | Human sign-off; re-checks all evidence; `--accept-gaps` and `--accept-findings` record what you accept; same signed, terminal and chat rules as `accredit` |
 | `export` | `S export add-sso --format csv` | Backlog for trackers |
 | `coverage` | `S coverage --capability billing --strict` | Living-scenario test coverage |
 | `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |

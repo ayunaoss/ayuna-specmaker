@@ -15,8 +15,8 @@ from ..approvals import (
     signers_file, writable_by_me,
 )
 from ..backlog import check_backlog, parse_backlog, plan_digest, plan_required, plan_with_verdict
-from ..documents import check_adrs, HLD_REQUIRED, lint_doc, LLD_REQUIRED
-from ..files import set_checkpoint
+from ..documents import check_adrs, check_boundary_paths, HLD_REQUIRED, lint_doc, LLD_REQUIRED
+from ..files import guarded, PLAN_GUARD, set_checkpoint
 from ..merge import apply_archive, base_hashes, merge_change, promote_adrs
 from ..phases import (
     check_review_reports, check_sprint, design_report, gate, next_step, REQUIRED_LENSES, review_lenses,
@@ -60,6 +60,7 @@ def cmd_new(a: argparse.Namespace) -> int:
         "change_uid": uuid.uuid4().hex,
         "specmaker": VERSION,
         UNKNOWNS_FLAG: True,
+        PLAN_GUARD: True,
     }
     (d / STATE_FILE).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     ch = Change(ws, d)
@@ -205,6 +206,7 @@ def cmd_check(a: argparse.Namespace) -> int:
         elif w == "lld":
             r = lint_doc(c, "lld.md", LLD_REQUIRED[c.track])
             r.extend(check_unknowns(c, "lld.md", strict=False))
+            r.extend(check_boundary_paths(c))
         elif w == "specs":
             r = check_specs(c)
         elif w == "adrs":
@@ -356,6 +358,8 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     base, req_hashes = (base_hashes(c), delta_req_hashes(c)) if lock is not None else (None, None)
     payload = {"action": "accredit", "verdict": a.verdict, "conditions": a.condition or [],
                "lock_digest": digest(lock) if lock is not None else None, "round": rnd, "head": head}
+    if guarded(c):
+        payload["plan_guard"] = True
     if lock is not None:
         payload.update(base_digest=digest(base), req_digest=digest(req_hashes))
     if plan is not None:

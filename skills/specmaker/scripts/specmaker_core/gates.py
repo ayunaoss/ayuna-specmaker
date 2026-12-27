@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import List, Tuple
 
-from .files import changed_files, skip_path
+from .files import changed_files, guarded, skip_path
 from .system.contracts import contract_users, contracts_in
 from .system.delta import effective_system
 from .system.map import KIND_PATH, owner_of, path_problem, system_dependents
@@ -46,7 +46,7 @@ def gate_plan(c: Change, n: int) -> Tuple[List[dict], List[str], List[str]]:
     if m is None:
         return project, [], []
     base = c.state.get("sprints", {}).get(str(n), {}).get("base_sha")
-    changed = changed_files(c.ws, base) if base and rep.ok else None
+    changed = changed_files(c.ws, base, guarded(c)) if base and rep.ok else None
     why: List[str] = []
     if changed is None:
         scope = sorted(m.comps)
@@ -136,21 +136,22 @@ def check_gates_evidence(c: Change, n: int) -> Report:
     if not rec.get("passed"):
         failed = [gate_key(g) for g in rec.get("results", []) if g.get("exit") != 0]
         rep.err("gates", "last gate run failed: " + ", ".join(failed))
+    renames = ["--no-renames"] if guarded(c) else []
     head = git(c.ws, "rev-parse", "HEAD")
     if head and not rec.get("sha"):
         rep.err("gates", "the recorded gate run has no commit (it ran before the first commit); run gates again")
     elif head and rec.get("sha") != head:
-        between = git_z(c.ws, "diff", "--name-only", "-z", "--relative", rec["sha"], "HEAD")
-        code_changes = [f for f in (between or ["?"]) if not skip_path(f, c.ws)]
+        between = git_z(c.ws, "diff", "--name-only", *renames, "-z", "--relative", rec["sha"], "HEAD")
+        code_changes = [f for f in (between or ["?"]) if not skip_path(f, c.ws, guarded(c))]
         if code_changes:
             rep.err("gates", f"gates ran at {str(rec.get('sha'))[:10]} but code changed since "
                     f"({', '.join(code_changes[:5])}); re-run gates on the code being signed off")
     if rec.get("dirty"):
         rep.warn("gates", "gates ran on a working tree with uncommitted changes; commit before sign-off for a reproducible record")
     if head:
-        uncommitted = [f for f in (git_z(c.ws, "diff", "--name-only", "-z", "--relative", "HEAD") or [])
+        uncommitted = [f for f in (git_z(c.ws, "diff", "--name-only", *renames, "-z", "--relative", "HEAD") or [])
                        + (git_z(c.ws, "ls-files", "--others", "--exclude-standard", "-z") or [])
-                       if not skip_path(f, c.ws)]
+                       if not skip_path(f, c.ws, guarded(c))]
         if uncommitted:
             rep.err("gates", f"code has uncommitted changes the gates never saw ({', '.join(sorted(set(uncommitted))[:5])}); "
                     f"commit, then run gates again")

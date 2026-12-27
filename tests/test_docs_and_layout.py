@@ -252,17 +252,22 @@ class Brevity(unittest.TestCase):
     BUDGET = {"specmaker": 850,          # core skill: a route map; recipes live in references/recipes.md
               # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
               # +20 for the system-map rule that breaking-contract users are updated in the same change
-              "specmaker-scrum": 1170,
+              # +5: tasks stay inside the approved File Boundary
+              "specmaker-scrum": 1175,
               # consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
               # +20 for declaring contract changes, which propose alone can do;
               # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
-              "specmaker-propose": 1240,
+              # +30: deployment and configuration values are written down, because the sprint may add nothing
+              "specmaker-propose": 1270,
+              # +115 for building only what was approved: the rule has to be in front of the agent that writes the code,
+              # and the verifier must be handed every approved document
+              "specmaker-sprint": 1165,
               # triage discipline summarised in-skill (full rules in review-protocol.md)
               # +75 for approving the plan with the verdict (one decision, same review), and when not to
               # (conditional verdicts, docs-only changes)
               "specmaker-accredit": 1175}
     DEFAULT = 1050                         # each phase skill
-    CONVENTIONS = 900                      # read by every phase
+    CONVENTIONS = 910                      # read by every phase; +10 for "what was approved, and nothing else"
 
     def test_word_budgets(self) -> None:
         over = []

@@ -9,11 +9,12 @@ import shutil
 import subprocess
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (  # noqa: E402
-    SCRIPT, BACKLOG, SPRINT, Project, set_gate_mode, set_gates, design, reviews,
+    SCRIPT, BACKLOG, SPRINT, VERIFIED, Project, set_gate_mode, set_gates, design, reviews,
 )
 
 
@@ -216,9 +217,21 @@ class SignedAttacks(SignedGates):
         bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1").replace("- [ ] T1.2", "- [x] T1.2"))
         p.sh("git add -A && git commit -qm build")
         self.s("gates", "session-expiry", "1")
-        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", "Verdict: PASS\n")
+        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", VERIFIED)
         self.s("signoff", "session-expiry", "1", "--by", "alex@example.com")
         self.s("verify", "--require-signed")
+
+    def test_accepted_departures_are_bound_by_the_signature(self) -> None:
+        with_dev = SPRINT.replace("## Deviations\n", "## Deviations\n- [x] `src/x.py` - agreed with Alex\n")
+        with unittest.mock.patch.object(sys.modules[__name__], "SPRINT", with_dev):
+            self.to_signed_off()
+        self.edit_state(lambda st: st["sprints"]["1"].pop("deviations"))
+        self.fails("verify", "--require-signed", expect="differs from what was signed (deviations)")
+
+    def test_removing_the_plan_guard_is_caught(self) -> None:
+        self.to_signed_off()
+        self.edit_state(lambda st: st.pop("plan_guard"))
+        self.fails("verify", "--require-signed", expect="differs from what was signed (plan_guard)")
 
     def test_deleting_the_lock_is_caught(self) -> None:
         self.to_accredit()
