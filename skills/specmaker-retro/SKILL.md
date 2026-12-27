@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # Retro: learn, merge, archive (and drift checks)
@@ -45,7 +45,9 @@ Copy `assets/templates/retro.md` to `changes/<id>/retro.md`. Gather the facts
 first, from `status <id> --json`, the backlog, the sprint files, the review
 reports and the ledger:
 
-- the points planned and finished per sprint
+- the points planned and finished per sprint, against the appetite, and the
+  stories that were sized wrong and why
+- every STOP (`attempt`, in the ledger) and what got past it
 - the number of review rounds and findings by severity
 - the deviations and amendments, and what caused each
 - the gate failures, verifier FAILs, and accepted gaps

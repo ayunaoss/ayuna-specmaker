@@ -5,17 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from typing import List
+from typing import List, Optional
 
 from ..approvals import check_approvals, confirm_human, covered_req_digest, gate_cmdline
-from ..backlog import check_backlog, plan_approval_problem, plan_digest
+from ..backlog import check_backlog, footprint, sprint_load, plan_approval_problem, plan_digest
 from ..files import code_since_checkpoint, guarded, set_checkpoint
 from ..gates import gate_key, gate_plan, gates_file, run_gate
 from ..phases import check_sprint, sprint_deviations, verifier_findings
+from ..sizing import max_attempts, note_failure, note_time, sized, sprint_capacity, stop_message, stopped_work
 from ..specs import check_removals
 from ..trace import trace_matrix
 from ..util import die, now, read, sha256
-from ..workspace import append_ledger, git, Workspace
+from ..workspace import active_sprint, append_ledger, git, Workspace
 
 
 def cmd_gates(a: argparse.Namespace) -> int:
@@ -27,6 +28,10 @@ def cmd_gates(a: argparse.Namespace) -> int:
     if not plan:
         die("no gates apply: add '## Quality Gates' entries to project.md like: - test: `npm test`, "
             "or '- Gates:' to the components in specmaker/system.md")
+    s = c.state.get("sprints", {}).get(str(a.n), {})
+    watch = sized(c) and s.get("status") == "active"   # the stop rule covers the sprint being built
+    if watch:
+        refuse_if_stopped(c, s, "gates")
     results = []
     for g in plan:
         where = "" if g["cwd"] == "." else f" (in {g['cwd']})"
@@ -46,9 +51,73 @@ def cmd_gates(a: argparse.Namespace) -> int:
     tmp.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, gf)   # a reader never sees half a record
     c.log("gates", f"sprint {a.n}: {'PASS' if rec['passed'] else 'FAIL'}")
+    stop = note_gate_streaks(ws, s, results) if watch else None
     c.save()
     print(f"{'PASS' if rec['passed'] else 'FAIL'} - recorded in {c.rel(gf)}")
+    if stop:
+        print(stop_message(c.id, "gates", stop))
     return 0 if rec["passed"] else 1
+
+
+def note_gate_streaks(ws: Workspace, sprint: dict, results: List[dict]) -> Optional[str]:
+    """Count how often each gate failed in a row. The same gate failing again and again is a repeated failure."""
+    work = sprint.setdefault("work", {}).setdefault("gates", {})
+    streaks = work.setdefault("in_a_row", {})
+    for r in results:
+        key = gate_key(r)
+        streaks[key] = 0 if r["exit"] == 0 else streaks.get(key, 0) + 1
+    worst = max(streaks, key=lambda k: streaks[k], default=None)
+    if worst and streaks[worst] >= max_attempts(ws):
+        work["stopped"] = f"gate '{worst}' failed {streaks[worst]} times in a row"
+    return work.get("stopped")
+
+
+def refuse_if_stopped(c: "Change", sprint: dict, target: str) -> None:
+    for k, why in stopped_work(sprint):
+        if k == target:
+            die(stop_message(c.id, k, why), code=1)
+
+
+def cmd_attempt(a: argparse.Namespace) -> int:
+    """The stop rule: after 3 failed attempts, or 6 hours, on one story the agent asks instead of trying again."""
+    ws = Workspace.locate(a.root)
+    c = ws.change(a.id)
+    if not sized(c):
+        print(f"{c.id} was created before the stop rule existed: attempts are not counted, and nothing was recorded")
+        return 0
+    n = active_sprint(c)
+    if not n:
+        die("no sprint is active; attempts are counted while a sprint is being built")
+    s = c.state["sprints"][n]
+    story = a.target not in ("gates", "verifier")
+    # a stopped story may have left the sprint since (split or moved): it can still be resumed
+    if story and a.target not in s.get("stories", []) and a.target not in s.get("work", {}):
+        die(f"'{a.target}' is not a story of sprint {n} ({', '.join(s.get('stories', []))}), 'gates' or 'verifier'")
+    all_work = s.setdefault("work", {})
+    w = all_work.setdefault(a.target, {})
+    note = " ".join((a.failed or a.resume or "").split())
+    if a.resume is not None:
+        if not note:
+            die("--resume needs what the user decided")
+        all_work[a.target] = {"started": now(), "resumed": w.get("resumed", 0) + 1}
+        lid = append_ledger(c, "decision", f"{a.target} resumed after {w.get('stopped') or 'a pause'}: {note}", a.target)
+        c.save()
+        print(f"{a.target}: counts start again ({lid})")
+        return 0
+    if not w.get("stopped"):
+        w.setdefault("started", now())
+        if a.failed is not None:
+            if not note:
+                die("--failed needs what was tried and what still fails")
+            note_failure(ws, w, note, timed=story)
+        elif story:
+            note_time(ws, w)
+    c.save()
+    if w.get("stopped"):
+        print(stop_message(c.id, a.target, w["stopped"]))
+        return 1
+    print(f"{a.target}: {len(w.get('failed', []))} of {max_attempts(ws)} failed attempts, started {w['started']}")
+    return 0
 
 
 def cmd_approve_plan(a: argparse.Namespace) -> int:
@@ -67,11 +136,16 @@ def cmd_approve_plan(a: argparse.Namespace) -> int:
         print("the current plan is already approved")
         return 0
     sprints = {str(n): ids for n, ids in sorted(b.plan.items())}
-    points = sum(int(st.fields.get("points", "0") or 0) for st in b.stories.values() if st.fields.get("points", "").isdigit())
+    points = sum(st.points for st in b.stories.values())
+    if sized(c):
+        for st in b.stories.values():
+            files, contracts = footprint(c, st)
+            print(f"  {st.id}: {st.size}, {files} file(s)" + (f", {contracts} contract(s)" if contracts else "") + f" - {st.title}")
     payload = {"action": "plan", "backlog_digest": d, "sprints": sprints, "stories": len(b.stories),
                "epics": len(b.epics), "features": len(b.features)}
-    by, via, ctx = confirm_human(ws, f"approve the plan of change '{c.id}': {len(b.epics)} epic(s), "
-                                 f"{len(b.features)} feature(s), {len(b.stories)} stories, {points} points, "
+    by, via, ctx = confirm_human(ws, f"approve the plan of change '{c.id}': "
+                                 + (f"{len(b.epics)} epic(s), {len(b.features)} feature(s), " if b.epics or not sized(c) else "")
+                                 + f"{len(b.stories)} stories, {points} points, "
                                  f"{len(b.plan)} sprint(s)", a.by, gate_cmdline(ws, "approve-plan", c.id), c, payload)
     c.state.setdefault("plan_approvals", []).append({"backlog_digest": d, "sprints": sprints, "by": by, "via": via,
                                                     "at": now(), "context": ctx})
@@ -145,7 +219,9 @@ def cmd_sprint_start(a: argparse.Namespace) -> int:
     prior = sorted(f.name for f in c.p("reviews").glob(f"sprint-{n:02d}-verification*.md")) if c.p("reviews").is_dir() else []
     sprints[str(n)] = {"status": "active", "started": now(), "stories": b.plan[n], "run": (old.get("run") or 0) + 1,
                        "base_sha": git(ws, "rev-parse", "HEAD"), **({"history": history} if history else {}),
-                       **({"prior_verifications": prior} if prior else {})}
+                       **({"prior_verifications": prior} if prior else {}),
+                       # starting an active sprint again does not clear its failure counts
+                       **({"work": old["work"]} if old.get("status") == "active" and old.get("work") else {})}
     c.log("sprint-start", str(n))
     c.save()
     f = c.sprint_file(n)
@@ -174,6 +250,13 @@ def cmd_signoff(a: argparse.Namespace) -> int:
                 for rid in b.stories[sid].removes + [sc.rsplit(".", 1)[0] for sc in b.stories[sid].covers]}
         rrep = check_removals(c, only_reqs=mine)
         rep.extend(rrep)  # never accepted as a gap: leftover tests of removed behaviour are wrong, not missing
+    if b and sized(c):
+        cap = sprint_capacity(c, read(c.p("backlog.md")))[0]
+        if sprint_load(b, n) > cap:
+            rep.err("backlog.md", f"sprint {n} holds {sprint_load(b, n)} points, and its capacity is {cap}: "
+                    f"move the stories added since it started to a later sprint")
+    for target, why in stopped_work(s) if sized(c) else []:
+        rep.err(target, f"stopped ({why}) and not resumed: the user decides first (`attempt {c.id} {target} --resume \"...\"`)")
     gf, vf = gates_file(c, n), c.verification_file(n)
     majors = verifier_findings(read(vf), "major") if guarded(c) and vf.is_file() else []
     if majors and not a.accept_findings:

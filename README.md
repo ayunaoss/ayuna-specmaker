@@ -17,7 +17,7 @@ slash commands to learn: you talk to your agent, and it loads the right phase.
 
 ```mermaid
 flowchart LR
-  I[ideate<br/>HLD] --> P[propose<br/>LLD · specs · ADRs] --> A[accredit<br/>fresh-eyes review<br/>+ human verdict] --> S[scrum<br/>epics · stories · tasks] --> SP[sprint ×N<br/>build · verify · sign-off] --> R[retro<br/>learn · merge · archive]
+  I[ideate<br/>HLD] --> P[propose<br/>LLD · specs · ADRs] --> A[accredit<br/>fresh-eyes review<br/>+ human verdict] --> S[scrum<br/>stories · tasks · sprint plan] --> SP[sprint ×N<br/>build · verify · sign-off] --> R[retro<br/>learn · merge · archive]
 ```
 
 | Phase | Skill | You get |
@@ -25,7 +25,7 @@ flowchart LR
 | ideate | `specmaker-ideate` | `hld.md`: problem, goals, non-goals, success measures, alternatives, risks. Shaped by a challenging, one-question-at-a-time conversation |
 | propose | `specmaker-propose` | An unknowns register, settled by reading, asking or time-boxed probes before the design is locked; `lld.md`, delta specs with requirement and scenario IDs, ADRs for framework, data and deployment decisions, contracts |
 | accredit | `specmaker-accredit` | Reports from context-free reviewers, triage to convergence, `accreditation.md`, a named human's verdict. The design is then **locked** (hashed) |
-| scrum | `specmaker-scrum` | `backlog.md`: epics → features → stories (covering scenario IDs) → tasks (with exact files), estimates, a sprint plan, CSV export |
+| scrum | `specmaker-scrum` | `backlog.md`: stories (covering scenario IDs) → tasks (with exact files), sizes, a sprint plan within the agreed limits, CSV export |
 | sprint | `specmaker-sprint` | Test-first code inside the agreed file boundary; script-run quality gates; scenario→test trace; a fresh verifier; a named human's sign-off |
 | retro | `specmaker-retro` | Metrics and lessons fed back into `project.md`; delta specs merged into living specs by ID; ADRs promoted; the change archived. Also runs drift checks |
 
@@ -60,9 +60,13 @@ reviewer applies.
   records them against a commit, keeps each sprint inside its file boundary,
   traces every scenario to a test, and a fresh verifier checks spec against
   code.
-- **An agile planning layer.** Epics, features, stories tied to scenario IDs,
-  and tasks with exact files; estimates, a sprint plan, and CSV export for
-  issue trackers.
+- **An agile planning layer.** Roadmap milestones as epics, changes as features,
+  stories tied to scenario IDs, and tasks with exact files; a sprint plan, and
+  CSV export for issue trackers.
+- **Limits that match human review.** Stories are sized XS to L by the effort to
+  review them, and map to story points. A change has an appetite in sprints, a
+  sprint has a capacity, and an agent stops and asks after 3 failed attempts or
+  6 hours on a story.
 - **Decisions that outlive the change.** ADRs are promoted to a project-wide
   decision log when a change is archived.
 - **Change requests under control.** Requests are recorded and parked, and

@@ -10,7 +10,8 @@ from typing import Dict, List
 
 from ..backlog import parse_backlog
 from ..files import scan_refs
-from ..roadmap import check_roadmap, living_roadmap, ROADMAP_FILE, roadmap_progress
+from ..roadmap import check_roadmap, living_roadmap, milestone_of, ROADMAP_FILE, roadmap_progress
+from ..sizing import sized
 from ..specs import check_living, load_living, Requirement
 from ..system.check import check_living_system, check_system
 from ..system.contracts import contract_users
@@ -44,6 +45,15 @@ def cmd_export(a: argparse.Namespace) -> int:
     b, _ = parse_backlog(read(c.p("backlog.md")))
     sprint_of = {sid: n for n, ids in b.plan.items() for sid in ids}
     rows = []
+    top = ""   # the parent of a story that has none in the backlog
+    if sized(c) and not b.epics and not b.features:   # the epic is the roadmap milestone, the feature is the change
+        blank = {k: "" for k in ("points", "priority", "sprint", "covers", "depends", "status")}
+        ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), c.id)
+        if ms:
+            rows.append({"id": ms["name"], "type": "Epic", "title": ms["goal"] or ms["name"], "parent": "", **blank})
+        rows.append({"id": c.id, "type": "Feature", "title": c.state.get("title") or c.id,
+                     "parent": ms["name"] if ms else "", **blank})
+        top = c.id
     for eid, title in b.epics.items():
         rows.append({"id": eid, "type": "Epic", "title": title, "parent": "", "points": "", "priority": "",
                      "sprint": "", "covers": "", "depends": "", "status": ""})
@@ -52,7 +62,7 @@ def cmd_export(a: argparse.Namespace) -> int:
                      "sprint": "", "covers": "", "depends": "", "status": ""})
     for s in b.stories.values():
         rows.append({"id": s.id, "type": s.fields.get("type", "Story").capitalize(), "title": s.title,
-                     "parent": s.feature or s.epic or "", "points": s.fields.get("points", ""),
+                     "parent": s.feature or s.epic or top, "points": s.fields.get("points") or str(s.points or ""),
                      "priority": s.fields.get("priority", ""), "sprint": sprint_of.get(s.id, ""),
                      "covers": " ".join(s.covers), "depends": " ".join(s.depends),
                      "status": "Done" if s.done else "To Do"})
@@ -62,6 +72,7 @@ def cmd_export(a: argparse.Namespace) -> int:
                          "status": "Done" if done else "To Do"})
     for r in rows:
         r["change"] = c.id
+        r["size"] = b.stories[r["id"]].size if r["id"] in b.stories else ""
     if a.format == "json":
         print(json.dumps(rows, indent=2))
     else:

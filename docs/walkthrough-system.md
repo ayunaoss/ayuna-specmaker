@@ -17,7 +17,7 @@ Every command output below comes from a real run on a copy of
 unattended, the recording used `Human gates: chat`, and a stub stood in for
 `buf`. In practice Alex signs each human gate, as in the first walkthrough.
 
-Each change below takes the **lite track**, so it skips the HLD and epics. Some
+Each change below takes the **lite track**, so it skips the HLD. Some
 of them add a capability or a component, a signal for the full track. Here each
 one is small, its design is clear before work starts, and it leaves no open
 data or infrastructure question, so lite fits (see

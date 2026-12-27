@@ -157,6 +157,9 @@ The agent builds the
 | S1: idle sessions end | SESS-02.1, SESS-02.2, SESS-02.3 | 5 | S3 |
 | S2: 12-hour limit | SESS-03.1 | 2 | S1 |
 
+(This change dates from before version 0.5.0. A new one sizes its stories XS to
+L, and L, two days of review, is 5 points.)
+
 Each story's first task writes the failing tests, and every task names its
 files. The Sprint Plan follows the LLD's two phases. `check backlog` confirms
 that every scenario is covered, there are no cycles, and no dependency is

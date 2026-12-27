@@ -1,6 +1,6 @@
 {
   "name": "specmaker",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Spec-driven development in six phases: ideate (HLD), propose (LLD, specs, ADRs), accredit (fresh-context review + human approval), scrum (backlog), sprint (build, verify, sign-off), retro (merge living specs, archive).",
   "author": {
     "name": "Ayuna specmaker contributors"

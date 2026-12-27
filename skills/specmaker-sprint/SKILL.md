@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill alongside; git recommended (file-boundary and evidence checks use it).
 metadata:
   author: ayuna
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # Sprint: build, verify, sign off
@@ -75,6 +75,11 @@ In dependency order:
 6. **Log** one line in the sprint file's Progress section. Commit at story
    boundaries if the user's workflow allows.
 
+**Stop rule** (`$SM/references/sizing.md`): run `attempt <id> S3` when you begin
+story S3, and `attempt <id> S3 --failed "<what still fails>"` after each fix
+that did not work. After 3 failed attempts or 6 hours it says STOP: report to
+the user and end your turn. Never use `--resume` before they answer.
+
 You may delegate a story to a subagent: give it the story, its LLD sections
 and the rules below, and review its diff before ticking.
 
@@ -118,7 +123,8 @@ When every committed story is done:
    and `Mode: VERIFY`. Give it the delta specs, `lld.md`, `adrs/*`,
    `contracts/**`, `hld.md` if present, the sprint file, `backlog.md`, the gates JSON, the trace, and the git base SHA from
    `status <id> --json`. It writes `reviews/sprint-NN-verification.md`, ending
-   with `Verdict: PASS | PASS-WITH-NOTES | FAIL`. On FAIL, fix the
+   with `Verdict: PASS | PASS-WITH-NOTES | FAIL`. On FAIL, run
+   `attempt <id> verifier --failed "<findings>"`, and unless it says STOP fix the
    reported defects and nothing else, in the code (not the specs), re-run the
    gates, and use a **new** verifier writing `-r2`, then `-r3`. Fix Majors the same way; one that stays needs the person's
    `--accept-findings "<reason>"` at sign-off.

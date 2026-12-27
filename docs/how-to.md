@@ -184,8 +184,8 @@ python3 .agents/skills/specmaker/scripts/specmaker.py doctor
 PASS  python        3.12.3
 PASS  openssh       9.6
 PASS  git           found
-PASS  install       script 0.4.2 at /home/alex/shop/.agents/skills/specmaker
-WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.4.2: update or remove it
+PASS  install       script 0.5.0 at /home/alex/shop/.agents/skills/specmaker
+WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.5.0: update or remove it
 WARN  workspace     no specmaker/project.md here: run `init` in the project root
 ...
 0 failure(s), 2 warning(s)
@@ -602,8 +602,9 @@ sandboxes, and the approval record lives in the project folder the agent may
 write. What an agent cannot produce is a signature from a key it can't use.
 
 The same applies to all human gates: the verdict, sprint sign-offs,
-change-request decisions (`cr decide`), discarding code (`rewind`), and
-amendments that need approval (`--over-budget`, `--wording-only`).
+change-request decisions (`cr decide`), discarding code (`rewind`),
+amendments that need approval (`--over-budget`, `--wording-only`), and changing
+the appetite after the design is approved.
 
 | `Human gates:` | What a decision needs | Can an agent fake it? |
 |---|---|---|
@@ -638,13 +639,15 @@ Results: [`reviews/`](../examples/acme-notes/specmaker/changes/idle-session-time
 @specmaker-scrum sprints are 2 days, capacity about 5 points
 ```
 
-The agent turns the LLD phases into epics, features and stories. Each story
+The agent turns the LLD phases into stories. The epic is the roadmap milestone
+(§19) and the feature is the change itself, so a backlog needs neither; a large
+one may still group its stories under `## E1` and `### F1` headings. Each story
 lists the scenario IDs it **covers**, and each task lists its **files**:
 
 ```markdown
 #### S1 - As a team member, I want idle sessions to end, so that a token left on a shared laptop stops working
 - **Covers**: SESS-02.1, SESS-02.2, SESS-02.3
-- **Points**: 5
+- **Size**: L
 - **Priority**: Must
 - **Depends**: S3
 - [ ] T1.1 Write failing tests for SESS-02.1, SESS-02.2, SESS-02.3 - files: tests/test_session.py
@@ -660,11 +663,33 @@ lists the scenario IDs it **covers**, and each task lists its **files**:
 
 `S check idle-session-timeout backlog` refuses a backlog that:
 
-- isn't a complete tree: an epic with no features, a feature with no stories,
-  or a story with no tasks
+- isn't a complete tree: a story with no tasks, or an empty group
+- has a story larger than L, a sprint over its capacity, or more sprints than
+  the appetite
 - leaves a scenario uncovered
 - has a task without files
 - has a dependency cycle, or a dependency planned in a later sprint
+
+**Sizes and limits.** A size is the human effort to review and verify a story,
+not the time to write it. Each size has a number of points, so capacity can be
+summed and trackers get the number they expect. A team that keeps points writes
+`**Points**` instead of `**Size**`.
+
+| Size | XS | S | M | L | XL |
+|---|---|---|---|---|---|
+| Review effort (a guide) | 2 hours | half a day | a day | two days | more |
+| Points | 1 | 2 | 3 | 5 | 8 or 13: refused, split it |
+
+| Limit | Default | Change it |
+|---|---|---|
+| Appetite: the most sprints a change is worth | 3 (full), 1 (lite) | `S set <id> appetite 4`; a human gate once the design is approved |
+| Capacity of a sprint | 8 points | `project.md` → `Sprint capacity`; a backlog may state less |
+| Failed attempts at one problem | 3 | `project.md` → `Max failed attempts` |
+| Hours on one story | 6 | `project.md` → `Max hours per story` |
+
+All of this applies to changes created by version 0.5.0 or later. A change
+already in flight keeps its points, its epics and the checks it started with.
+Details: [sizing.md](../skills/specmaker/references/sizing.md).
 
 **Approving the plan starts implementation.** Nothing is built until a person
 approves the complete tree and the sprint plan. This is a human gate, like the
@@ -740,6 +765,12 @@ For each story, the agent:
 4. ticks the tasks
 5. logs progress in `sprints/sprint-01.md`
 
+When the same problem has failed three times, or a story has run for six hours,
+the agent stops and asks you instead of trying again
+(`S attempt <id> S1 --failed "..."`; `gates` counts by itself). Answer with a
+hint, a smaller story or a design change; it records your answer with
+`--resume` and carries on.
+
 It builds what the approved design names, with the same values, and nothing
 else: no extra resource, setting, dependency or option. It changes only the
 files the tasks name. If another file must change it asks you first, and
@@ -798,7 +829,7 @@ Results: [`sprints/`](../examples/acme-notes/specmaker/changes/idle-session-time
 
 The agent:
 
-1. gathers metrics (points, review findings, deviations, gate failures)
+1. gathers metrics (points, appetite, wrong sizes, stops, review findings, deviations, gate failures)
 2. asks what helped and what hurt
 3. proposes exact `project.md` rule edits for you to accept
 4. runs `S phase idle-session-timeout retro`, then
@@ -833,7 +864,7 @@ Differences from the full track:
 | ideate → `hld.md` | skipped; a few questions are captured in LLD §1 |
 | LLD: 11 required sections | 4 required: Architecture, Interfaces, Test Strategy, File Boundary |
 | consistency and readiness reviews required; standard preset | readiness review required; quick preset (consistency + readiness) |
-| epics → features → stories | a flat list of stories is fine |
+| appetite: 3 sprints by default | 1 sprint by default |
 | accreditation record: preset, rounds, finding table, comprehension check, residual risks | a 4-line `accreditation-lite.md`; one round unless a Blocker stays open |
 | retro: metrics table, what helped and hurt, lessons | a 3-line `retro-lite.md`: what shipped, drift, one lesson (or `none: <why>`) |
 | a human approves the plan before the sprint (`Plan approval: full`, the default) | no plan approval unless `Plan approval: all` |
@@ -1280,20 +1311,30 @@ The agent never ticks these. It asks you to do the task and tick it.
 S export idle-session-timeout --format csv > backlog.csv
 ```
 
-The first rows (epics and features come first, then each story followed by its tasks):
+The first rows (epic and feature come first, then each story followed by its tasks):
 
 ```text
-id,type,title,parent,points,priority,sprint,covers,depends,status,change
-E1,Epic,Sessions end when they should,,,,,,,,idle-session-timeout
-F1,Feature,Idle expiry,E1,,,,,,,idle-session-timeout
-F2,Feature,Absolute lifetime,E1,,,,,,,idle-session-timeout
-S3,Enabler,Enabler: injectable UTC clock for the session store,F1,1,Must,1,,,Done,idle-session-timeout
-T3.1,Task,Add `Clock` type and `utc_now()` - files: src/notes/clock.py,S3,,,1,,,Done,idle-session-timeout
+id,type,title,parent,points,priority,sprint,covers,depends,status,change,size
+E1,Epic,Sessions end when they should,,,,,,,,idle-session-timeout,
+F1,Feature,Idle expiry,E1,,,,,,,idle-session-timeout,
+F2,Feature,Absolute lifetime,E1,,,,,,,idle-session-timeout,
+S3,Enabler,Enabler: injectable UTC clock for the session store,F1,1,Must,1,,,Done,idle-session-timeout,XS
+T3.1,Task,Add `Clock` type and `utc_now()` - files: src/notes/clock.py,S3,,,1,,,Done,idle-session-timeout,
 ...
 ```
 
 Import the CSV with the tracker's own importer, mapping `parent` to the
-epic/parent link. Use `--format json` for scripts. `backlog.md` stays the
+epic/parent link. When the backlog has no epic or feature headings, the export of
+a change created by 0.5.0 or later adds the roadmap milestone as the Epic and
+the change as the Feature.
+
+| Tracker | `points` go to | `size` goes to |
+|---|---|---|
+| Azure DevOps | Story Points (Agile), Effort (Scrum) or Size (CMMI) | a tag or custom field |
+| GitHub Projects | a number field, such as Estimate | a single-select field, such as Size |
+| Jira | Story Points | a label or custom field |
+
+Use `--format json` for scripts. `backlog.md` stays the
 source of truth.
 
 ## 16. Check specs against code (drift)
@@ -1502,7 +1543,8 @@ inside it as components when you want those boundaries checked.
 ## 19. Plan milestones: the roadmap
 
 When a larger goal takes several changes, list them as milestones in
-`specmaker/roadmap.md` to see progress toward it. It is for planning only:
+`specmaker/roadmap.md` to see progress toward it. A milestone is the epic, and
+each change under it a feature. It is for planning only:
 nothing is gated on it (for a hard order between two changes, use
 `S set <id> depends_on <other>`, §17). It works with or without a system map.
 
@@ -1640,6 +1682,10 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `gates ran at <sha> but code changed since (...)` / `code has uncommitted changes the gates never saw` | Commit, then run `S gates <id> N` again: sign-off needs gates that ran on the code being signed off |
 | `the backlog and sprint plan are not approved` / `the backlog changed since the plan was approved` | A person reviews the plan and runs `S approve-plan <id>` (§4.5) |
 | `epic E2 (...) has no features` / `feature F3 (...) has no stories` | Complete the tree, or remove the empty epic or feature |
+| `XL (8 points) is too large to review safely` | Split the story: by scenario, by layer, or enabler first |
+| `sprint 2 holds 11 points, and its capacity is 8` | Move or split stories, or raise `Sprint capacity` in `project.md` if you can really review that much |
+| `the plan has 5 sprints, and the agreed appetite is 3` | Cut the plan, or decide the change is worth more: `S set <id> appetite 5` |
+| `STOP: S3 has reached its limit` | The agent must ask you. Tell it how to go on; it records that with `attempt <id> S3 --resume "..."` |
 | `code outside specmaker/ changed since the last checkpoint` | Revert work done ahead of the sprint (or stash unrelated work). If it should stay, a person accepts it with `--accept-prior "<reason>"` |
 | `this is a human gate, and human gates for this change are 'terminal'` (exit 3) | Working as intended: run the printed command yourself in an interactive terminal. Agents must not retry it |
 | `no allowed signers file exists` (exit 3) | Register yourself once: `S approvers add --principal <you> --key <key>.pub` (§3) |
@@ -1688,11 +1734,11 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | Command | Example | Notes |
 |---|---|---|
 | `init` | `S init` | Idempotent; never overwrites `project.md` |
-| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose |
+| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--appetite N` is the most sprints it is worth (§4.5) |
 | `list` | `S list --json` | Active changes, plus the latest archived |
 | `status` | `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step** |
 | `check` | `S check add-sso specs backlog` | `hld lld specs adrs system design backlog sprint:N`, or nothing for automatic; exit 1 on errors |
-| `set` | `S set add-sso depends_on other` | Keys: `skip_specs`, `docs_only`, `title`, `track` (until accreditation; the phase follows, since the full track opens with ideate and the lite track has none), `depends_on`, `human_gates` (`signed`/`terminal`/`chat`; loosening is a human gate, `--by` names the approver) |
+| `set` | `S set add-sso depends_on other` | Keys: `skip_specs`, `docs_only`, `title`, `track` (until accreditation; the phase follows, since the full track opens with ideate and the lite track has none), `depends_on`, `human_gates` (`signed`/`terminal`/`chat`; loosening is a human gate, `--by` names the approver), `appetite` (sprints; a human gate once the design is approved) |
 | `approvers add` | `S approvers add --principal alex@example.com --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file |
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
 | `verify` | `S verify [<id>] --require-signed [--require-hardware] [--allowed-signers PATH] [--base REF]` | Verify the signed decision chain of active and archived changes (CI); `--base` also fails if any approval file was deleted or edited since REF; exit 1 on any problem |
@@ -1708,10 +1754,11 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `amend --wording-only` | `S amend add-sso --wording-only --reason "typo"` | Human gate: meaning-neutral fix; no new reviews needed, no sprints reopened; refused if any requirement or scenario ID changes |
 | `approve-plan` | `S approve-plan add-sso --by alex@example.com` | Human gate: approve the complete backlog tree and sprint plan; required before `phase <id> sprint` and again after any plan change (per `Plan approval`) |
 | `sprint-start` | `S sprint-start add-sso 2 [--accept-prior "<reason>" --by <approver>]` | Previous sprints must be signed off and the plan approved; refuses code changed since the last checkpoint unless a person accepts it (`--accept-prior`, a human gate); records the git base |
+| `attempt` | `S attempt add-sso S3 --failed "timeout test still fails"` | Counts failed attempts and hours on a story (or `verifier`) of the active sprint; without an option it starts the clock. Exit 1 and STOP at a limit (§4.5); `--resume "<what the user decided>"` starts the counts again |
 | `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); writes `reviews/sprint-NN-gates.json` |
 | `trace` | `S trace add-sso --out reviews/trace.md --strict` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them |
 | `signoff` | `S signoff add-sso 2 --by alex@example.com` | Human sign-off; re-checks all evidence; `--accept-gaps` and `--accept-findings` record what you accept; same signed, terminal and chat rules as `accredit` |
-| `export` | `S export add-sso --format csv` | Backlog for trackers |
+| `export` | `S export add-sso --format csv` | Backlog for trackers, with `points` and `size` (§15) |
 | `coverage` | `S coverage --capability billing --strict` | Living-scenario test coverage |
 | `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
 | `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (living, or after a change's delta), name the owner of paths (exit 1 if one is unowned), or lint it against the specs and the files (exit 1 on errors) |

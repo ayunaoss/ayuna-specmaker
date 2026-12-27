@@ -10,8 +10,11 @@
 
 | Measure | Value |
 |---|---|
-| Sprints planned / run | |
+| Sprints: appetite / planned / run | |
 | Points planned / done | |
+| Stories sized wrong (and why) | |
+| Stops (failed attempts, hours) | |
+| Longest wait from passing gates to sign-off | |
 | Review rounds (accredit) | |
 | Findings: Blocker / Major / Nit | |
 | Amendments (re-accreditations) | |

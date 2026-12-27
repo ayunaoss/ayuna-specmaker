@@ -2,8 +2,8 @@
 name: specmaker-scrum
 description: >-
   Specmaker scrum phase. Breaks an accredited design into an agile backlog
-  (epics, features, user stories with acceptance criteria tied to spec scenario
-  IDs, and tasks with exact file boundaries), estimates it, and plans sprints that
+  (user stories with acceptance criteria tied to spec scenario IDs, and tasks
+  with exact file boundaries), sizes it by review effort, and plans sprints that
   follow the design's implementation phases. Exports to issue trackers. Use when
   a specmaker change is in the scrum phase, or the user asks to plan, break down
   or estimate the work for one.
@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # Scrum: from design to backlog and sprint plan
@@ -44,8 +44,8 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
   `CONDITION` entry in the ledger must become a story or a task.
 - Run `trace <id>` to list all scenario IDs that need coverage.
 - Ask the user two things, one at a time:
-  - Sprint length and capacity in points. If they have no velocity history,
-    propose a default and say it is a guess.
+  - Sprint capacity in points: how much they can review and sign off in one
+    sprint. The default is `project.md` → `Sprint capacity` (8).
   - Who does the work (agent, humans, or both). Tasks that need a human, such
     as credentials, vendor accounts or manual QA, get `owner: human`.
 
@@ -53,16 +53,17 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 
 Copy `assets/templates/backlog.md` to `changes/<id>/backlog.md`.
 
-- **Epics** (`## E1 - ...`) are large outcomes, usually one per HLD goal or
-  per major component. On the lite track a single epic is fine.
-- **Features** (`### F1 - ...`) are coherent slices of behaviour, usually one
-  per capability or per group of requirements.
+- The **epic** is the roadmap milestone, and the **feature** is this change
+  (`$SM/references/sizing.md`). A backlog needs neither heading. Only a large
+  one groups its stories under `## E1 - ...` and `### F1 - ...`. A change whose
+  `status` shows no appetite predates sizes: on the full track it keeps both
+  headings, and `**Points**` in place of `**Size**`.
 - **Stories** (`#### S1 - As a <role>, I want <capability>, so that <benefit>`)
   are vertical slices that a user or client can observe. Each story has:
   - `**Covers**`: the scenario IDs it makes pass. These are its acceptance
     criteria. Do not restate the scenarios; the IDs point to them.
-  - `**Points**` (1, 2, 3, 5, 8 or 13), `**Priority**` (MoSCoW) and
-    `**Depends**` (story IDs).
+  - `**Size**` (XS, S, M or L; `sizing.md`), `**Priority**` (MoSCoW) and
+    `**Depends**` (story IDs). A team that keeps `**Points**` may use them.
   - `**Type**`: `story` (the default), `enabler` (infrastructure or a
     refactor the stories need), `spike` (time-boxed learning, with a question
     and a time box), or `chore`. Only non-story types may cover no scenario.
@@ -83,22 +84,26 @@ has started.
 
 ### 3. Estimate and plan
 
-- Estimate in Fibonacci points, relative to the smallest story. Split anything
-  at 13 points. Give a spike the points its time box uses, and state the time box.
+- Size each story by the effort to review and verify it, not to write it. XL
+  is refused: split it. Give a spike the size of its time box, and state the
+  time box.
+- **Stay within the appetite**, the sprints agreed for this change (`status`).
+  If the design needs more, say so and let the user cut scope or raise it.
+  Never add a sprint for work nobody approved.
 - **Spikes first** (`$SM/references/unknowns.md`): spike stories in sprint 1;
   stories building what an unknown affects depend on its spike and come later.
 - Fill in the `## Sprint Plan` table. Map LLD phases to sprints in order. Keep
-  dependencies in the same or an earlier sprint. Stay within capacity, and leave
-  slack (about 20%) for review and fixes. Each sprint has a goal that a person
+  dependencies in the same or an earlier sprint. Stay within capacity (`check`
+  refuses more), and leave slack for fixes. Each sprint has a goal that a person
   can demo.
 - Stories marked `Won't` stay in the file, out of the plan, as a record of
   what was dropped.
 
 ### 4. Validate
 
-Run `check <id> backlog` and fix every error (coverage, points, files,
+Run `check <id> backlog` and fix every error (coverage, sizes, limits, files,
 dependencies, plan). Then review the plan with the user: the sprint goals,
-the points against capacity, and the riskiest story.
+the load against capacity and appetite, and the riskiest story.
 
 ### 5. Export (optional)
 
@@ -112,11 +117,11 @@ If the plan was approved with an approved verdict and is unchanged (`status`
 says so), just run `phase <id> sprint`.
 
 Implementation never starts from an incomplete or unapproved plan. The tree
-must be whole (`check` rejects empty epics and features, stories without
-tasks, and tasks without files). Then a person approves it, a human gate
+must be whole (`check` rejects stories without tasks, tasks without files, and
+empty groups). Then a person approves it, a human gate
 (conventions §4): `approve-plan <id>`. It is required on the full track
-(`project.md`: `Plan approval: full | all | off`). Show the user the epics,
-features, stories, points and sprints, and ask for the approval.
+(`project.md`: `Plan approval: full | all | off`). Show the user the
+stories, sizes and sprints, and ask for the approval.
 
 Then run `phase <id> sprint` (in guided mode, ask first and end your turn), and
 hand over to `specmaker-sprint`. Tell the user that it runs one sprint at a
@@ -129,7 +134,7 @@ When scrum is re-entered after a re-approved amendment:
 1. Run `impact <id>`: the changed requirements, their stories, and the
    reopened sprints.
 2. For each affected story, add tasks for the new or changed scenarios. Adjust
-   `**Covers**` when scenario IDs were added or removed, and re-estimate.
+   `**Covers**` when scenario IDs were added or removed, and size it again.
    Stories that the change does not touch keep their ticks.
 3. Requests decided as `backlog` (class 1) are folded in now as new or changed
    stories. Name the request in the story text, for example "(CR-004)".
@@ -145,7 +150,7 @@ The backlog is not locked, because plans change. During the sprint phase:
 - Changes asked for by people outside the team go through change requests
   (`$SM/references/change-requests.md`): they are parked during a sprint and
   folded in at the boundary.
-- Re-planning by the team itself (splitting, reordering, re-estimating) is
+- Re-planning by the team itself (splitting, reordering, re-sizing) is
   fine at any time, but run `check <id> backlog` after every edit.
 - Never delete a story that has finished tasks. Mark it `Won't` with a reason.
 - Removing scenario coverage is not a backlog change. It is a design change,

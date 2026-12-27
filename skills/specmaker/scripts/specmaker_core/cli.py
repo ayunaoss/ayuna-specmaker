@@ -12,7 +12,7 @@ from .commands.changes import cmd_amend, cmd_cr, cmd_impact, cmd_rewind
 from .commands.lifecycle import cmd_accredit, cmd_archive, cmd_check, cmd_list, cmd_new, cmd_phase, cmd_set, cmd_status
 from .commands.records import cmd_coverage, cmd_export, cmd_ledger, cmd_roadmap, cmd_spec, cmd_system, cmd_trace
 from .commands.setup import cmd_approvers, cmd_doctor, cmd_init, cmd_verify
-from .commands.sprint import cmd_approve_plan, cmd_gates, cmd_signoff, cmd_sprint_start
+from .commands.sprint import cmd_approve_plan, cmd_attempt, cmd_gates, cmd_signoff, cmd_sprint_start
 from .util import DEFAULT_ROOT, PHASES, TRACKS, VERSION
 
 
@@ -30,6 +30,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("id")
     s.add_argument("--title")
     s.add_argument("--track", choices=TRACKS, default="full")
+    s.add_argument("--appetite", type=int, metavar="SPRINTS",
+                   help="the most sprints this change is worth (default: 3 on the full track, 1 on lite)")
     s.set_defaults(fn=cmd_new)
     s = sub.add_parser("list", help="list changes")
     s.add_argument("--json", action="store_true")
@@ -43,11 +45,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("what", nargs="*")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_check)
-    s = sub.add_parser("set", help="set skip_specs | docs_only | title | track | depends_on (comma list) | human_gates")
+    s = sub.add_parser("set", help="set skip_specs | docs_only | title | track | depends_on (comma list) | human_gates | appetite (sprints)")
     s.add_argument("id")
     s.add_argument("key")
     s.add_argument("value")
-    s.add_argument("--by", help="approver when loosening human_gates (chat mode name, signed mode principal)")
+    s.add_argument("--by", help="approver when loosening human_gates, or changing the appetite after the design is approved (chat mode name, signed mode principal)")
     s.set_defaults(fn=cmd_set)
     s = sub.add_parser("phase", help="advance to the next phase if its entry gate passes")
     s.add_argument("id")
@@ -129,6 +131,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("n", type=int)
     s.add_argument("--timeout", type=int, default=1800)
     s.set_defaults(fn=cmd_gates)
+    s = sub.add_parser("attempt", help="count failed attempts and hours on a story; says STOP at the limit (project.md)")
+    s.add_argument("id")
+    s.add_argument("target", help="story of the active sprint (S3), or gates, or verifier")
+    x = s.add_mutually_exclusive_group()
+    x.add_argument("--failed", metavar="WHAT", help="record a failed attempt: what was tried and what still fails")
+    x.add_argument("--resume", metavar="DECISION", help="after a STOP: what the USER decided; the counts start again")
+    s.set_defaults(fn=cmd_attempt)
     s = sub.add_parser("ledger", help="append to (or print) the change's decision ledger")
     s.add_argument("id")
     s.add_argument("text", nargs="*")

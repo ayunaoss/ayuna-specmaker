@@ -273,7 +273,7 @@ class PlanBeforeImplementation(unittest.TestCase):
         out = p.run("check", "session-expiry", "backlog", ok=False).stdout
         self.assertIn("feature F9 (Empty feature) has no stories", out)
         bl.write_text(BACKLOG.replace("## Sprint Plan", "## E2 - Lonely epic\n\n## Sprint Plan"))
-        self.assertIn("epic E2 (Lonely epic) has no features", p.run("check", "session-expiry", "backlog", ok=False).stdout)
+        self.assertIn("epic E2 (Lonely epic) has no stories", p.run("check", "session-expiry", "backlog", ok=False).stdout)
 
     def test_plan_approval_gates_the_sprint(self) -> None:
         p, cid = self.p, "session-expiry"

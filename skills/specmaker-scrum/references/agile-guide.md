@@ -4,9 +4,9 @@
 
 | Level | Size | Test of a good one |
 |---|---|---|
-| Epic | Weeks to months | States an outcome someone cares about, not a component name |
-| Feature | One to three sprints | A coherent slice of behaviour you could switch on behind one flag |
-| Story | One to five days (1 to 8 points) | INVEST, below |
+| Epic: a roadmap milestone | Not sized | States an outcome someone cares about, not a component name |
+| Feature: a change | Its appetite, one to three sprints | A coherent slice of behaviour you could switch on behind one flag |
+| Story | XS to L | INVEST, below |
 | Task | A few hours | One clear action on named files; done or not done |
 
 ## INVEST (stories)
@@ -17,7 +17,7 @@
 - **Valuable:** a user or client can observe the result. Enablers are the
   exception, and say which stories they enable.
 - **Estimable:** the team can size it. If it can't, write a spike first.
-- **Small:** 8 points or fewer.
+- **Small:** L or less.
 - **Testable:** its `Covers` scenarios are its acceptance tests.
 
 ## Splitting a story that is too large
@@ -39,11 +39,12 @@ scenario.
 
 ## Estimation
 
-- Points measure relative size: effort, complexity and uncertainty together.
-  They are not hours.
-- Anchor on a known small story (1 or 2 points) and compare.
-- With an agent doing the work, points still matter. They size review effort
-  and risk, and drive sprint scope, so the human sign-off stays manageable.
+- Sizes, their points and the limits are in the core skill's
+  `references/sizing.md`.
+- Size what a person has to do: read the change, check its edge cases and
+  integration, and stand behind it. How long the agent takes to write it does
+  not matter.
+- Anchor on a known small story (XS or S) and compare.
 
 ## Sprint planning
 
@@ -54,6 +55,8 @@ scenario.
 - Put risky or uncertain stories early, so problems surface while there is
   time to adjust.
 - Fill to about 80% of capacity.
+- Keep sprints short. The more an agent builds between two sign-offs, the
+  harder each sign-off is.
 
 ## Priority (MoSCoW)
 
@@ -66,4 +69,4 @@ scenario.
 ## Definition of Ready and Definition of Done
 
 Use the ones in `project.md`. The script checks the mechanical parts: coverage,
-points, files and dependencies. You check the rest.
+sizes, limits, files and dependencies. You check the rest.

@@ -11,7 +11,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # Propose: LLD, specs, decisions
@@ -51,8 +51,8 @@ details), and the system map if there is one (`system`; `$SM/references/system-m
 Read the code areas named in the HLD.
 
 On the **lite track** there is no HLD. Run a short version of the ideate
-conversation instead: problem, goal, non-goals and the chosen approach, in a
-few questions. Record them in the ledger and in LLD section 1.
+conversation instead: problem, goal, non-goals, the chosen approach and the
+appetite (`set <id> appetite <sprints>`, default 1), in a few questions. Record them in the ledger and in LLD section 1.
 
 Then propose a **section plan** to the user: which capabilities get delta specs
 (new or modified, with their ID prefixes), which decisions need ADRs, which

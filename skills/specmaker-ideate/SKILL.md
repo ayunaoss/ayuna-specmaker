@@ -10,7 +10,7 @@ license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared script and references).
 metadata:
   author: ayuna
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # Ideate: from idea to HLD
@@ -58,6 +58,8 @@ Cover these, in whatever order the conversation goes:
   (numbers, not adjectives)?
 - **Boundaries:** what is explicitly out of scope? Ask about the tempting
   neighbour features.
+- **Appetite:** the most sprints this is worth, before anyone designs it. Record
+  it with `set <id> appetite <sprints>` (default 3), and shape the design to fit.
 - **Constraints:** deadlines, budget, compliance, platforms, existing systems
   that must not change, team skills.
 - **Shape:** two or three candidate approaches, including "buy or reuse

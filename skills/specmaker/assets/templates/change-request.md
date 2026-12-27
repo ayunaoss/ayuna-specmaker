@@ -33,7 +33,7 @@ Blocker = continuing the current sprint would build something known to be wrong.
 ## Impact
 
 <!-- Paste or link the output of `specmaker.py impact <id> --reqs <IDs>`: requirements, scenarios,
-stories, files, tests, and signed-off sprints that would reopen. Add effort in points. -->
+stories, files, tests, and signed-off sprints that would reopen. Add the size of the work (XS to L per story). -->
 
 ## Options
 

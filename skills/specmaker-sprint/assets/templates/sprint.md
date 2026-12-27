@@ -8,7 +8,7 @@
 
 ## Committed Stories
 
-| Story | Points | Covers | Status |
+| Story | Size | Covers | Status |
 |---|---|---|---|
 
 ## Progress

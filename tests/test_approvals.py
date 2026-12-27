@@ -130,6 +130,20 @@ class SignedGates(unittest.TestCase):
         self.assertIn("hardware", self.s("verify", "--require-hardware", ok=False).stdout)
         self.s("phase", "session-expiry", "scrum")
 
+    def test_an_old_appetite_change_cannot_be_replayed(self) -> None:
+        self.to_accredit()
+        who = ("--by", "alex@example.com")
+        self.s("accredit", "session-expiry", "--verdict", "approved", *who)
+        self.s("set", "session-expiry", "appetite", "9", *who)
+        self.s("set", "session-expiry", "appetite", "2", *who)
+        self.s("verify", "--require-signed")
+        f = self.p.change() / "change.json"
+        st = json.loads(f.read_text())
+        st["appetite_changes"].append(dict(st["appetite_changes"][0]))
+        st["appetite"] = 9
+        f.write_text(json.dumps(st))
+        self.assertIn("appetite change #3 reuses or precedes", self.s("verify", ok=False).stdout)
+
     def test_unknown_principal_and_wrong_key_are_refused(self) -> None:
         self.to_accredit()
         r = self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "mallory@example.com", ok=False)

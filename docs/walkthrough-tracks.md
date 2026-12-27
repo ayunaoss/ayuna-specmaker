@@ -39,7 +39,8 @@ recording used `Human gates: chat`; in practice Alex signs each human gate.
 | ADRs | - | when a decision needs one | expected (a warning if there are none) |
 | Reviews before the verdict | - | readiness required; the `quick` preset adds consistency | consistency and readiness required; the `standard` preset has 5 reviewers |
 | Human verdict, then the design is locked | - | yes | yes |
-| Backlog | - | a flat list of stories | epics, then features, then stories |
+| Backlog | - | a flat list of stories | stories, grouped only when there are many |
+| Appetite (the most sprints it is worth) | - | 1 by default | 3 by default |
 | Plan approval before the sprint | - | not by default | yes, a human gate; with `Plan approval timing: with-verdict`, part of the design verdict |
 | Every task names its files | - | yes | yes |
 | Sprints: gates, verifier, trace, human sign-off | - | yes | yes |
@@ -137,7 +138,7 @@ idle-reason-code: verdict APPROVED recorded for Alex (via chat)
 locked 2 design file(s). Any later edit breaks the lock and requires `amend`.
 ```
 
-The backlog is a flat list of stories, with no epics or features. Its first
+The backlog is a flat list of stories. Its first
 draft covered only SESS-02.3, the scenario that changed:
 
 ```text
@@ -237,14 +238,13 @@ $ S check share-notes hld
   ERROR   hld.md: missing
 ```
 
-Its backlog must be a tree. A flat list that would pass on the lite track does
-not:
+On either track, a story too large for one person to review safely is refused.
+The agent's first draft puts all of sharing into one story:
 
 ```text
 $ S check share-notes backlog
-== backlog: FAIL (2 error(s), 0 warning(s))
-  ERROR   backlog.md: full track needs at least one epic ('## E1 - <epic>')
-  ERROR   backlog.md:5 S1: story is not under a feature
+== backlog: FAIL (1 error(s), 0 warning(s))
+  ERROR   backlog.md:5 S1: XL (8 points) is too large to review safely: split the story
 ```
 
 Before its first sprint, a person also approves the plan (`approve-plan`).
@@ -286,7 +286,7 @@ first.
 - **Check the living specs before calling anything a skip.** `S spec <ID>`
   shows the requirement in one command. If the request contradicts it, it's
   lite at least.
-- **Lite is lighter in design, not in evidence.** It drops the HLD, epics and the
+- **Lite is lighter in design, not in evidence.** It drops the HLD and the
   plan approval. It keeps IDs, a human verdict, gates, a verifier and a
   sign-off.
 - **A MODIFIED requirement brings all its scenarios.** The backlog proves the

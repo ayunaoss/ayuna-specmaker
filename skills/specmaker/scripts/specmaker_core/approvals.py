@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple
 
 from .files import guarded
 from .gates import gates_file
+from .sizing import sized
 from .util import canonical, die, digest, now, read, Report, SCRIPT, sha256, strip_comments, VERSION
 from .workspace import git, Workspace
 
@@ -40,7 +41,7 @@ def decision_records(c: "Change") -> List[Tuple[str, str, dict, dict]]:
     def acc_facts(acc: dict) -> dict:
         facts = {"verdict": acc.get("verdict"), "conditions": acc.get("conditions") or [],
                  "lock_digest": digest(acc["lock"]) if acc.get("lock") else None, "round": acc.get("round"),
-                 "head": acc.get("head")}
+                 "head": acc.get("head"), "appetite": acc.get("appetite")}
         if acc.get("lock"):   # what archive's drift check and sign-off validity rely on
             facts["_bind"] = {"base_digest": digest(acc.get("base") or {}),
                               "req_digest": digest(acc.get("req_hashes") or {})}
@@ -91,6 +92,9 @@ def decision_records(c: "Change") -> List[Tuple[str, str, dict, dict]]:
                      "checkpoint": ap.get("checkpoint")}))
     for i, g in enumerate(objects(st.get("gate_changes"))):
         out.append((f"human_gates change #{i + 1}", "set-human-gates", g, {"from": g.get("from"), "value": g.get("value")}))
+    for i, g in enumerate(objects(st.get("appetite_changes"))):
+        out.append((f"appetite change #{i + 1}", "set-appetite", g,
+                    {"from": g.get("from"), "value": g.get("value"), "round": g.get("round")}))
     return out
 
 
@@ -159,7 +163,7 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
     signers = signers_file()
     rep, chain = verify_chain(c, signers)
     for key in ("superseded_accreditations", "rewinds", "amendments", "plan_approvals", "accepted_prior",
-                "gate_changes"):
+                "gate_changes", "appetite_changes"):
         v = c.state.get(key)
         if v is not None and (not isinstance(v, list) or any(not isinstance(x, dict) for x in v)):
             rep.err("change.json", f"'{key}' must be a list of records; it was edited by hand")
@@ -207,6 +211,8 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
             bad.append("requests")
         if action in ("accredit", "signoff") and pay.get("plan_guard") != (True if guarded(c) else None):
             bad.append("plan_guard")
+        if action == "accredit" and (pay.get("appetite") is not None) != sized(c):
+            bad.append("sizing")
         if action == "signoff":   # present only when the person accepted some
             bad += [k for k in ("deviations", "accepted_findings") if pay.get(k) != rec.get(k)]
         for k, v in (facts.get("_bind") or {}).items():
@@ -223,21 +229,37 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
             rep.err("approvals", f"{label}: signed with a {entry['keytype'] or 'unknown'} key, not a hardware-backed (sk) key")
         if action == "signoff" and facts.get("_current"):
             rep.extend(check_signoff_still_valid(c, label, facts["_n"], pay, seq, chain))
-    # plan records follow the order they were signed in, one per statement: a copy of an older approval
-    # appended later cannot pass for the current plan
-    last = 0
-    for i, pa in enumerate(objects(c.state.get("plan_approvals"))):
-        seq = sig_of.get(id(pa))
-        if seq is None:
-            continue
-        if seq <= last:
-            rep.err("approvals", f"plan approval #{i + 1} reuses or precedes an earlier plan approval's statement; "
-                    f"change.json may have been edited")
-        last = seq
+    # plan and appetite records follow the order they were signed in, one per statement: a copy of an older
+    # approval appended later cannot pass for the current one
+    for key, name in (("plan_approvals", "plan approval"), ("appetite_changes", "appetite change")):
+        last = 0
+        for i, pa in enumerate(objects(c.state.get(key))):
+            seq = sig_of.get(id(pa))
+            if seq is None:
+                continue
+            if seq <= last:
+                rep.err("approvals", f"{name} #{i + 1} reuses or precedes an earlier {name}'s statement; "
+                        f"change.json may have been edited")
+            last = seq
     for seq in sorted(set(chain) - set(used)):
         rep.err("approvals", f"{c.rel(chain[seq]['file'])} is not referenced by any decision record "
                 f"(was a record deleted from change.json?)")
     rep.extend(check_request_status(c))
+    rep.extend(check_appetite(c))
+    return rep
+
+
+def check_appetite(c: "Change") -> Report:
+    """The appetite in force is the one approved with the design, or a person's later change to it."""
+    rep = Report()
+    acc = c.state.get("accreditation") or {}
+    if sized(c) and acc.get("lock"):
+        later = [g for g in objects(c.state.get("appetite_changes")) if g.get("round") == acc.get("round")
+                 and str(g.get("at", "")) >= str(acc.get("at", ""))]
+        agreed = later[-1].get("value") if later else acc.get("appetite")
+        if c.state.get("appetite") != agreed:
+            rep.err("change.json", f"appetite is {c.state.get('appetite')}, but {agreed} was approved: "
+                    f"a person changes it with `set {c.id} appetite <sprints>`")
     return rep
 
 

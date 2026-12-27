@@ -1,6 +1,7 @@
 # Roadmap
 
-Optional. Use it when a larger goal takes several changes and you want to see
+Optional. A milestone is the **epic**, and each change in it a **feature**
+(`sizing.md`). Use it when a larger goal takes several changes and you want to see
 progress toward it ("M1 identity, M2 storage, M3 agents"). It is for planning
 only: nothing is gated on it. A hard order between two changes is
 `set <id> depends_on <other>`. Without `specmaker/roadmap.md`, nothing on this

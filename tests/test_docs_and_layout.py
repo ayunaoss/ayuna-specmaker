@@ -136,8 +136,8 @@ class PhaseLoad(unittest.TestCase):
     shared files it is told to read first. Like the word budgets, a ceiling is a REVIEW TRIGGER: trim or move
     detail into on-demand references first; raise the number here, with a reason, only if the text is needed."""
 
-    PHASE_BYTES = 24_100          # about 6,000 tokens; the heaviest phase (accredit) is at 24 KB
-                                  # +100 for who runs the signers-file commands
+    PHASE_BYTES = 24_300          # about 6,000 tokens; the heaviest phase (accredit) is at 24 KB
+                                  # +100 for who runs the signers-file commands; +200 for the sprint's stop rule
     DESCRIPTIONS_BYTES = 5_500    # all seven descriptions together, always loaded
 
     def first_reads(self, text: str) -> list:
@@ -254,22 +254,27 @@ class Brevity(unittest.TestCase):
               # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
               # +20 for the system-map rule that breaking-contract users are updated in the same change
               # +5: tasks stay inside the approved File Boundary
-              "specmaker-scrum": 1175,
+              # +60: sizes, capacity, the appetite, and what older changes keep, which the planning agent has to respect (detail in sizing.md)
+              "specmaker-scrum": 1235,
               # consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
               # +20 for declaring contract changes, which propose alone can do;
               # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
               # +30: deployment and configuration values are written down, because the sprint may add nothing
-              "specmaker-propose": 1270,
+              # +5: the lite track agrees its appetite here
+              "specmaker-propose": 1275,
               # +115 for building only what was approved: the rule has to be in front of the agent that writes the code,
               # and the verifier must be handed every approved document
-              "specmaker-sprint": 1165,
+              # +60 for the stop rule: it only works if the agent that keeps failing has it in view
+              "specmaker-sprint": 1225,
+              # +15: wrong sizes and stops are retro facts
+              "specmaker-retro": 1065,
               # triage discipline summarised in-skill (full rules in review-protocol.md)
               # +75 for approving the plan with the verdict (one decision, same review), and when not to
               # (conditional verdicts, docs-only changes)
               "specmaker-accredit": 1175}
     DEFAULT = 1050                         # each phase skill
-    CONVENTIONS = 925                      # read by every phase; +10 for "what was approved, and nothing else",
-                                           # +15 for who runs `approvers add` and the sudo commands it prints (never the agent)
+    CONVENTIONS = 935                      # read by every phase; +10 for "what was approved, and nothing else",
+                                           # +10 for the appetite gate, +15 for who runs `approvers add` and the sudo commands it prints (never the agent)
 
     def test_word_budgets(self) -> None:
         over = []
@@ -296,7 +301,7 @@ class CodeLayout(unittest.TestCase):
     MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
     ENTRY_LINES = 40
     # lower layers never import higher ones
-    LAYERS = ["util", "workspace", "files", "specs", "documents", "unknowns", "system.map", "system.delta",
+    LAYERS = ["util", "workspace", "files", "specs", "documents", "unknowns", "sizing", "system.map", "system.delta",
               "system.contracts", "system.check", "backlog", "trace", "roadmap", "merge", "gates", "approvals", "phases",
               "requests", "doctor", "commands.setup", "commands.lifecycle", "commands.sprint",
               "commands.changes", "commands.records", "cli"]

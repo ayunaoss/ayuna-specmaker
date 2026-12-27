@@ -3,7 +3,7 @@ name: specmaker
 description: >-
   Entry point of Ayuna specmaker, a spec-driven development workflow with phases
   ideate (HLD), propose (LLD, specs, ADRs), accredit (fresh-context review plus
-  human approval), scrum (epics, features, stories, tasks), sprint (build, verify
+  human approval), scrum (stories, tasks, sprint plan), sprint (build, verify
   spec against code, sign-off) and retro (merge specs, archive). Use when the user
   mentions specmaker, wants to start, resume or triage a spec-driven change, asks
   "where are we" on a change, or wants to adopt specs for an existing codebase.
@@ -11,7 +11,7 @@ license: MIT
 compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with python3 >= 3.8 and OpenSSH >= 8.1; git recommended.
 metadata:
   author: ayuna
-  version: "0.4.2"
+  version: "0.5.0"
 ---
 
 # Ayuna specmaker
@@ -39,7 +39,8 @@ phase). Read the others when they apply:
 - `change-requests.md`: someone asks to change a change in flight
 - `recipes.md`: repair paths, adopting an existing codebase
 - `system-map.md`: a repository of many libraries, tools and applications
-- `roadmap.md`: milestones that group changes
+- `roadmap.md`: milestones (epics) that group changes
+- `sizing.md`: story sizes, sprint limits and the stop rule
 
 ## The script
 
@@ -50,7 +51,7 @@ reports an error, fix the artifact; never work around the check.
 | Command | Purpose |
 |---|---|
 | `init` | Create the `specmaker/` workspace (idempotent) |
-| `new <id> --track full\|lite` | Start a change |
+| `new <id> --track full\|lite [--appetite N]` | Start a change, worth at most N sprints |
 | `status [<id>]` | Phase, artifacts, lock, requests and the **next step** |
 | `check <id>` | Lint the change's artifacts |
 | `phase <id> <next>` | Advance if the entry gate passes |

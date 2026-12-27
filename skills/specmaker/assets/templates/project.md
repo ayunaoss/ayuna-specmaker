@@ -69,7 +69,8 @@ ADR, not silently diverge.
 
 <!-- Mode - guided: the agent asks at every phase gate. autopilot: the agent advances on its own
      through gates that are not human gates.
-     Human gates (accreditation verdict, sprint sign-off, change-request decisions, rewinds, gated amends) -
+     Human gates (accreditation verdict, sprint sign-off, change-request decisions, rewinds, gated amends,
+     appetite changes after approval) -
      signed (default, recommended): each decision is a statement signed with the approver's SSH key and verified
        against an allowed signers file outside the repository; with a hardware key (sk-*) it needs a touch.
        Needs OpenSSH 8.1+. Each approver runs `approvers add` once.
@@ -80,6 +81,13 @@ ADR, not silently diverge.
 - Mode: guided
 - Human gates: signed
 
+## Delivery Limits
+
+<!-- See references/sizing.md in the specmaker skill. A missing or unreadable line means the default shown here. -->
+- Sprint capacity: 8 points
+- Max failed attempts: 3
+- Max hours per story: 6
+
 ## Change Control
 
 <!-- How change requests to a change in flight are handled (see references/change-requests.md in the specmaker skill).
@@ -87,7 +95,7 @@ ADR, not silently diverge.
      Max amendments per change: beyond this, `amend` needs --over-budget "<reason>". -->
 - Sprint freeze: on
 - Max amendments per change: 3
-<!-- Plan approval: implementation starts only after a person approves the complete epic/feature/story/task
+<!-- Plan approval: implementation starts only after a person approves the complete story/task
      tree and sprint plan (`approve-plan`, a human gate). full: required on the full track only (default);
      all: every change; off: never. -->
 - Plan approval: full

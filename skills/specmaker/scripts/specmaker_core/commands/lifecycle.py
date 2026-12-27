@@ -24,6 +24,7 @@ from ..phases import (
 )
 from ..requests import delta_req_hashes, reopen_affected_sprints
 from ..roadmap import ARCHIVE_DIR_RE, archived_ids, living_roadmap, milestone_of, ROADMAP_FILE, roadmap_progress
+from ..sizing import DEFAULT_APPETITE, FLAG as SIZING, overdue, sized, sprint_capacity, stopped_work, whole_number
 from ..specs import check_removals, check_specs, delta_req_ids, delta_scenarios
 from ..system.check import check_system
 from ..system.delta import system_plan
@@ -38,6 +39,9 @@ def cmd_new(a: argparse.Namespace) -> int:
     cid = a.id
     if not CHANGE_ID_RE.fullmatch(cid) or len(cid) > 64:
         die("change id must be kebab-case, at most 64 chars (e.g. add-sso-login)")
+    appetite = DEFAULT_APPETITE[a.track] if a.appetite is None else a.appetite
+    if appetite < 1:
+        die("--appetite must be at least 1 sprint")
     d = ws.changes / cid
     if d.exists():
         die(f"change '{cid}' already exists")
@@ -61,12 +65,15 @@ def cmd_new(a: argparse.Namespace) -> int:
         "specmaker": VERSION,
         UNKNOWNS_FLAG: True,
         PLAN_GUARD: True,
+        SIZING: True, "appetite": appetite,
     }
     (d / STATE_FILE).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     ch = Change(ws, d)
     ch.log("created", f"track={a.track}")
     ch.save()
     print(f"created {d.relative_to(ws.project)}/ (track={a.track}, phase={ch.phase})")
+    print(f"appetite: at most {appetite} sprint(s)" + (" (the default)" if a.appetite is None else "")
+          + f"; agree it with the user before the design is approved (`set {cid} appetite <sprints>`)")
     return 0
 
 
@@ -117,13 +124,25 @@ def cmd_status(a: argparse.Namespace) -> int:
         unk = unknowns_summary(c)
         if unk:
             info["unknowns"] = unk
+        if sized(c):
+            info["appetite"] = c.state.get("appetite")
+        act = active_sprint(c)
+        info["stopped"] = [{"target": k, "reason": why} for k, why in
+                           (stopped_work(c.state["sprints"][act]) if act else [])]
         ms = milestone_of(progress, c.id)
         info["milestone"] = ({k: ms[k] for k in ("name", "archived", "total", "current")} if ms else None)
         if c.p("backlog.md").is_file():
             b, _ = parse_backlog(read(c.p("backlog.md")))
             tasks = [t for s in b.stories.values() for t in s.tasks]
             info["backlog"] = {"stories": len(b.stories), "stories_done": sum(s.done for s in b.stories.values()),
-                               "tasks": len(tasks), "tasks_done": sum(t[1] for t in tasks), "sprints_planned": len(b.plan)}
+                               "tasks": len(tasks), "tasks_done": sum(t[1] for t in tasks), "sprints_planned": len(b.plan),
+                               "points": sum(s.points for s in b.stories.values()),
+                               "points_done": sum(s.points for s in b.stories.values() if s.done)}
+            if sized(c) and act:
+                info["stopped"] += [{"target": k, "reason": why} for k, why in overdue(
+                    ws, c.state["sprints"][act], [s.id for s in b.stories.values() if not s.done and s.id in b.plan.get(int(act), [])])]
+            if sized(c):
+                info["backlog"]["capacity"] = sprint_capacity(c, read(c.p("backlog.md")))[0]
         payload.append(info)
     if a.json:
         print(json.dumps(payload if not a.id else payload[0], indent=2))
@@ -154,6 +173,11 @@ def cmd_status(a: argparse.Namespace) -> int:
         if "backlog" in info:
             bk = info["backlog"]
             print(f"  backlog: {bk['stories_done']}/{bk['stories']} stories, {bk['tasks_done']}/{bk['tasks']} tasks, {bk['sprints_planned']} sprint(s) planned")
+        if info.get("appetite"):
+            print(f"  appetite: at most {info['appetite']} sprint(s)"
+                  + (f", {info['backlog']['capacity']} points each" if "backlog" in info else ""))
+        for x in info["stopped"]:
+            print(f"  STOPPED: {x['target']} ({x['reason']}); the user decides how to go on")
         for n, s in sorted(info["sprints"].items(), key=lambda kv: int(kv[0])):
             print(f"  sprint {n}: {s.get('status')}" + (f" by {s.get('by')}" if s.get("by") and s.get("status") == "signed-off" else ""))
         if info["requests"]:
@@ -252,6 +276,24 @@ def cmd_set(a: argparse.Namespace) -> int:
             c.state.setdefault("gate_changes", []).append({"from": cur, "value": a.value, "by": by, "via": via,
                                                            "at": now(), "context": ctx})
         c.state["human_gates"] = a.value
+    elif a.key == "appetite":
+        new, cur = whole_number(a.value), c.state.get("appetite")
+        if new is None or a.value.strip() != str(new):
+            die("appetite is a whole number of sprints, at least 1")
+        if not sized(c):
+            die("this change was created before appetites existed; it keeps the checks it started with")
+        acc = c.state.get("accreditation") or {}
+        if new == cur:
+            print(f"{a.id}: appetite is already {new}")
+            return 0
+        if acc.get("lock"):   # it was approved with the design
+            by, via, ctx = confirm_human(ws, f"change the appetite of '{c.id}' from {cur} to {new} sprint(s)", a.by,
+                                         gate_cmdline(ws, "set", c.id, "appetite", str(new)), c,
+                                         {"action": "set-appetite", "from": cur, "value": new, "round": acc.get("round")})
+            append_ledger(c, "decision", f"appetite changed from {cur} to {new} sprint(s) by {by} (via {via})")
+            c.state.setdefault("appetite_changes", []).append({"from": cur, "value": new, "round": acc.get("round"),
+                                                               "by": by, "via": via, "at": now(), "context": ctx})
+        c.state["appetite"] = new
     elif a.key == "depends_on":
         deps = [x.strip() for x in a.value.split(",") if x.strip()]
         for d in deps:
@@ -265,6 +307,10 @@ def cmd_set(a: argparse.Namespace) -> int:
             die("track must be full or lite")
         if c.state.get("accreditation"):
             die("cannot change track after accreditation")
+        if sized(c) and c.state.get("appetite") == DEFAULT_APPETITE[c.track]:   # still the old track's default
+            c.state["appetite"] = DEFAULT_APPETITE[a.value]
+            print(f"appetite: now {c.state['appetite']} sprint(s), the {a.value} track's default; "
+                  f"`set {c.id} appetite <sprints>` changes it")
         c.state["track"] = a.value
         # the phase follows the track: the full track opens with ideate (the HLD), the lite track has none
         to = ("ideate" if a.value == "full" and c.phase in ("propose", "accredit") and not c.p("hld.md").is_file()
@@ -275,7 +321,7 @@ def cmd_set(a: argparse.Namespace) -> int:
                   + ("opens with the HLD (skill: specmaker-ideate)" if to == "ideate" else "has no ideate phase"))
             c.state["phase"] = to
     else:
-        die("settable keys: skip_specs, docs_only, title, track, depends_on, human_gates")
+        die("settable keys: skip_specs, docs_only, title, track, depends_on, human_gates, appetite")
     c.log("set", f"{a.key}={a.value}")
     c.save()
     print(f"{a.id}: {a.key} = {a.value}")
@@ -360,6 +406,8 @@ def cmd_accredit(a: argparse.Namespace) -> int:
                "lock_digest": digest(lock) if lock is not None else None, "round": rnd, "head": head}
     if guarded(c):
         payload["plan_guard"] = True
+    if sized(c):
+        payload["appetite"] = c.state.get("appetite")
     if lock is not None:
         payload.update(base_digest=digest(base), req_digest=digest(req_hashes))
     if plan is not None:
@@ -367,10 +415,12 @@ def cmd_accredit(a: argparse.Namespace) -> int:
         parts.append("--with-plan")
     what = f"record verdict '{a.verdict.upper()}' for design of change '{c.id}'" + (
         f", and approve its plan: {plan['stories']} stories in {len(plan['sprints'])} sprint(s)" if plan else "")
+    if sized(c) and lock is not None and not c.state.get("docs_only"):
+        what += f", with an appetite of at most {c.state.get('appetite')} sprint(s)"
     by, via, ctx = confirm_human(ws, what, a.by,
                                  gate_cmdline(ws, *parts), c, payload)
     rec = {"verdict": a.verdict, "by": by, "via": via, "at": now(), "conditions": a.condition or [], "round": rnd,
-           "head": head, "context": ctx}
+           "head": head, "context": ctx, **({"appetite": c.state.get("appetite")} if sized(c) else {})}
     if lock is not None:
         rec["lock"] = lock
         rec["base"] = base

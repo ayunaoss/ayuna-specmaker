@@ -8,10 +8,13 @@ from typing import Dict, List, Optional, Tuple
 
 from .documents import outside_boundary
 from .files import guarded, SCENARIO_ID_RE, skip_path, task_paths
+from .sizing import (
+    POINTS_SIZE, SIZE_POINTS, sized, smallest_plausible_size, sprint_capacity,
+)
 from .specs import delta_scenarios, H2_RE, removed_reqs
-from .system.contracts import breaking_users, undeclared_contracts
+from .system.contracts import breaking_users, contracts_in, undeclared_contracts
 from .system.delta import change_unowned, effective_system
-from .system.map import owner_of
+from .system.map import living_system, owner_of
 from .unknowns import design_unknowns, FLAG as UNKNOWNS_FLAG
 from .util import ID_RE, read, Report, Skipper, strip_comments
 from .workspace import Change, project_setting
@@ -21,7 +24,7 @@ EPIC_RE = re.compile(r"^##\s+(E\d+)\s*[-:—–]\s*(.+?)\s*$")
 FEAT_RE = re.compile(r"^###\s+(F\d+)\s*[-:—–]\s*(.+?)\s*$")
 STORY_RE = re.compile(r"^####\s+(S\d+)\s*[-:—–]\s*(.+?)\s*$")
 TASK_RE = re.compile(r"^\s*[-*]\s+\[([ xX~])\]\s+(T(\d+)\.(\d+))\b\s*(.*)$")
-FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type|Resolves)\*\*\s*:\s*(.*)$", re.I)
+FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type|Resolves|Size)\*\*\s*:\s*(.*)$", re.I)
 FIB = {1, 2, 3, 5, 8, 13}
 PRIORITIES = {"must", "should", "could", "won't", "wont"}
 
@@ -47,6 +50,18 @@ class Story:
     @property
     def resolves(self) -> List[str]:
         return re.findall(r"\bU\d{1,3}\b", self.fields.get("resolves", ""))
+
+    @property
+    def size(self) -> str:
+        """The stated size, or the one its points stand for."""
+        size, pts = self.fields.get("size", "").upper(), self.fields.get("points", "")
+        return size if size in SIZE_POINTS else POINTS_SIZE.get(int(pts), "") if pts.isdigit() else ""
+
+    @property
+    def points(self) -> int:
+        """The stated points, or the ones its size stands for."""
+        pts = self.fields.get("points", "")
+        return int(pts) if pts.isdigit() else SIZE_POINTS.get(self.size, 0)
 
     @property
     def depends(self) -> List[str]:
@@ -140,6 +155,55 @@ def parse_backlog(text: str) -> Tuple[Backlog, Report]:
     return b, rep
 
 
+def check_size(rep: Report, where: str, s: Story, planned: bool) -> None:
+    """`**Size**` (XS to L), or `**Points**` for teams that keep them. An XL story is split, not planned."""
+    size, pts = s.fields.get("size", ""), s.fields.get("points", "")
+    if not size and not pts:
+        rep.err(where, "missing **Size** (XS, S, M or L)")
+    if size and size.upper() not in SIZE_POINTS:
+        rep.err(where, f"size '{size}' must be XS, S, M or L")
+    elif pts and not (pts.isdigit() and int(pts) in FIB):
+        rep.err(where, f"points '{pts}' must be one of 1,2,3,5,8,13")
+    elif size and pts and POINTS_SIZE[int(pts)] != size.upper():
+        rep.err(where, f"size {size.upper()} and {pts} points disagree ({pts} is {POINTS_SIZE[int(pts)]}); keep only **Size**")
+    elif s.size == "XL" and planned:
+        rep.err(where, f"XL ({s.points} points) is too large to review safely: split the story")
+
+
+def sprint_load(b: Backlog, n: int) -> int:
+    return sum(b.stories[x].points for x in b.plan.get(n, []) if x in b.stories)
+
+
+def check_limits(change: Change, b: Backlog, text: str) -> Report:
+    """The plan fits the sprint capacity and the change's agreed appetite."""
+    rep = Report()
+    cap, problem = sprint_capacity(change, text)
+    if problem:
+        rep.err("backlog.md", problem)
+    sprints = change.state.get("sprints", {})
+    for n in sorted(b.plan):
+        load = sprint_load(b, n)
+        if load > cap and sprints.get(str(n), {}).get("status") != "signed-off":
+            rep.err("backlog.md", f"sprint {n} holds {load} points, and its capacity is {cap}: move or split stories")
+    appetite = change.state.get("appetite")
+    if isinstance(appetite, int) and len(b.plan) > appetite:
+        rep.err("backlog.md", f"the plan has {len(b.plan)} sprints, and the agreed appetite is {appetite}: cut the plan, "
+                f"or ask the user whether the change is worth more (a person runs `set {change.id} appetite {len(b.plan)}`)")
+    for s in b.stories.values():
+        files, contracts = footprint(change, s)
+        least = smallest_plausible_size(files, contracts)
+        if s.size and SIZE_POINTS[s.size] < SIZE_POINTS[least]:
+            rep.warn(f"backlog.md:{s.line} {s.id}", f"size {s.size} looks small for {files} file(s)"
+                     + (f" and {contracts} contract(s)" if contracts else "") + f"; is it {least}?")
+    return rep
+
+
+def footprint(change: Change, s: Story) -> Tuple[int, int]:
+    """(files, existing contracts) a story's tasks touch: how far its review reaches."""
+    paths = sorted(set(task_paths(s)))
+    return len(paths), len(contracts_in(paths, living_system(change.ws)[0]))
+
+
 def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
     rep = Report()
     f = change.p("backlog.md")
@@ -149,7 +213,7 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
     b, prep = parse_backlog(read(f))
     for e in prep.errors:
         rep.err("backlog.md", e)
-    full = change.track == "full"
+    full = change.track == "full" and not sized(change)   # else the roadmap milestone is the epic, the change the feature
     if not b.stories:
         rep.err("backlog.md", "no stories found ('#### S1 - <story>')")
     if full:
@@ -179,7 +243,9 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
         if full and not s.feature:
             rep.err(where, "story is not under a feature")
         pts = s.fields.get("points", "")
-        if not pts:
+        if sized(change):
+            check_size(rep, where, s, s.fields.get("priority", "").lower() not in ("won't", "wont"))
+        elif not pts:
             rep.err(where, "missing **Points**")
         elif not (pts.isdigit() and int(pts) in FIB):
             rep.err(where, f"points '{pts}' must be one of 1,2,3,5,8,13")
@@ -271,6 +337,8 @@ def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:
                 if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
                     rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
         rep.extend(check_spikes(change, b, where_planned))
+        if sized(change):
+            rep.extend(check_limits(change, b, read(f)))
     guard = guarded(change)
     if guard and change.p("lld.md").is_file():
         for s in b.stories.values():

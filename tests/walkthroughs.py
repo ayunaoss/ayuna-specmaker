@@ -527,7 +527,7 @@ def replay_system(work: Path) -> str:
         > **TL;DR** Change the search API{extra_tldr}.
 
         #### S1 - Page search results
-        - **Points**: 2
+        - **Points**: 3
         - **Priority**: Must
         - **Type**: enabler
         - [ ] T1.1 Add paging to search.proto - files: proto/acme/search/v1/search.proto
@@ -536,7 +536,7 @@ def replay_system(work: Path) -> str:
 
         | Sprint | Goal | Stories | Points |
         |---|---|---|---|
-        | 1 | Search pages its results | S1 | 2 |
+        | 1 | Search pages its results | S1 | 3 |
         """
     plan("search-paging", backlog_paging.replace("{extra_tldr}", "").replace("{extra_task}", ""))
     S("check", "search-paging", "backlog", ok=False)
@@ -817,7 +817,7 @@ def replay_tracks(work: Path) -> str:
         > **TL;DR** Draft.
 
         #### S1 - As a user, I want to share a note, so that a teammate can read it
-        - **Points**: 3
+        - **Size**: XL
         - **Priority**: Must
         - **Type**: enabler
         - [ ] T1.1 Add a share table - files: src/notes/sharing.py
@@ -826,7 +826,7 @@ def replay_tracks(work: Path) -> str:
 
         | Sprint | Goal | Stories | Points |
         |---|---|---|---|
-        | 1 | Notes can be shared | S1 | 3 |
+        | 1 | Notes can be shared | S1 | 8 |
         """)
     S("check", "share-notes", "backlog", ok=False)
 
