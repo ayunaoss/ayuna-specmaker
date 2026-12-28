@@ -3,7 +3,7 @@
 Optional. Use it when the repository holds, or will hold, more than one part,
 for example a monorepo of libraries, tools and applications. A single repo
 (one `go.mod`, `pyproject.toml` or `package.json`) can use it too, to name the
-folders inside it. Without `specmaker/system.md`, the whole project is one
+folders inside it. Without `docs/design/components.md`, the whole project is one
 component and nothing on this page applies.
 
 ## Component kinds
@@ -33,15 +33,14 @@ which lie inside the component or under a shared path (such as `schemas/`).
 - **Users** of a contract: components that list it under **Uses**
   (`<component>/<contract>`, for use that is not a code dependency: HTTP,
   events, a CLI), and, for a library, every component that depends on it.
-- **Declaring a change:** a change that alters a contract declares it in the
-  LLD's Interfaces section, `- lib-a/api: compatible` or
-  `- app-b/http: breaking (ADR 0003)`. A breaking one needs that ADR in the
-  change, and every user needs a backlog task that updates it in the same
+- **Declaring a change:** a change that alters a contract declares it in
+  section 7 of its record under `### Contracts`: `- lib-a/api: compatible` or
+  `- app-b/http: breaking (D3)`. A breaking one needs that decision in
+  section 6, and every user needs a backlog task that updates it in the same
   change.
 - **Enforced:** a backlog task, or a sprint at sign-off, that changes an
-  existing contract the LLD does not declare fails (`amend` the design);
-  design checks fail when the system delta moves or removes an undeclared
-  contract. A contract the change adds has no users yet and needs no
+  existing contract the record does not declare fails (`amend` the design);
+  design checks fail when section 8 moves or removes an undeclared contract. A contract the change adds has no users yet and needs no
   declaration. Users of a changed
   contract join the sprint's gate scope.
 - Whether a change is really compatible is judged by review, or by a
@@ -72,8 +71,8 @@ and names the module folder.
   inside another. `Path: .` (the root) only works for a one-component map;
   that component owns everything the shared paths do not.
 - Each capability has at most one owner. A capability no component lists is
-  system-level, which is allowed. A listed capability must have a living spec,
-  or a delta spec in the change.
+  system-level, which is allowed. A listed capability must have a page in
+  `areas/`, or get one in the change.
 - Depends on and Supports name known components, with no cycles. Uses names
   a contract that exists; a contract path lies in its component or a shared
   path.
@@ -82,23 +81,22 @@ and names the module folder.
   one file.
 - Every file a sprint changes, and every task file in the backlog, lies in a
   component or a shared path.
-- A change answers only for the components its delta names: problems with
-  other components are warnings in its checks (fix them in the living map),
-  while `doctor` and `system --lint` report them as errors.
+- A change answers only for the components its section 8 names: problems with
+  other components are warnings in its checks, while `doctor` and `system --lint` report them as errors.
 
-## The living map: `specmaker/system.md`
+## The page: `docs/design/components.md`
 
-Front matter holds map-wide settings only, in a strict subset of YAML:
-`key: value` lines and `  - item` lists. Components are Markdown blocks.
+One block of shared paths, and one per component:
 
 ```markdown
----
-schema: 1
-shared:
-  - README.md
-  - .github/
----
-# System map
+# Components
+
+## Shared paths
+
+### Shared paths
+
+- `README.md`
+- `.github/`
 
 ## Components
 
@@ -127,9 +125,10 @@ shared:
 - Uses: app-b/http
 ```
 
-`shared` lists paths that belong to no component (root manifests, CI config,
-docs). A folder covers everything inside it. Patterns match one folder level
-per segment: `*.md` is Markdown at the root only, `docs/*.md` one level down.
+Shared paths belong to no component: root manifests, CI config, docs and
+`AGENTS.md`. A folder covers everything inside it. Patterns match one folder
+level per segment: `*.md` is Markdown at the root only, `docs/*.md` one level
+down.
 
 ## Gates per component
 
@@ -140,52 +139,57 @@ component's gates run in its folder; a script's from the project root. The
 `project.md` gates run as well when a shared path or a file in no component
 changed, or a component in scope has no gates. A `project.md` gate named
 `<name> (always)`, such as ``- guard (always): `<whole-repo check>` ``, runs
-in every sprint: use it for checks that span components. When the scope is unknown (no git base, or a delta that
-does not merge), every gate runs. A component whose folder does not exist yet
+in every sprint: use it for checks that span components. When the scope is unknown (no git base, or a section 8
+that does not fit the page), every gate runs. A component whose folder does not exist yet
 (added in a later sprint) is skipped. Sign-off needs a passing run of exactly
 that set, and warns about components in scope that no gate covers.
 
-**Adopting:** write `system.md` by hand to describe what exists, check it
-with `system --lint`, and commit it as one reviewed change. After that,
-components change only through changes, as below. Settings (front matter)
-change only by a direct reviewed edit.
+## Changing the map
 
-## The system delta: `changes/<id>/system.md`
-
-Written in propose when a change adds, alters or retires a component. It
-mirrors delta specs, is locked by accreditation, and is merged by `archive`:
+Like the rest of the master, the page changes only through a change: section 8
+of its record lists the blocks (`record-format.md`), and `archive` updates the
+page.
 
 ```markdown
-## ADDED Components
+## Page: components.md
+
+## Components
 
 ### Component: tool-c
+Change: added
+
 - Kind: tool
 - Path: tools/tool-c
 - Supports: app-b
 
-## MODIFIED Components
-
 ### Component: app-b
+Change: modified
+
 - Kind: application
 - Path: apps/app-b
 - Capabilities: area-x/api, area-x/admin
 - Depends on: lib-a
 
-## REMOVED Components
-
 ### Component: legacy-e
-- Reason: replaced by tool-c
+Change: removed
+
+Reason: replaced by tool-c
+
+Migration: none
 ```
 
-A MODIFIED block replaces the whole component, so copy it from the map first.
-A REMOVED component's capabilities must move to another component, or their
-requirements must be REMOVED in a delta spec. Its path must be gone by
-retro. Front matter is allowed in a delta only when the change creates the
-map.
+A modified block replaces the whole component, so copy it from the page first.
+A removed component's capabilities must move to another component, or their
+requirements must be removed in the same section 8. Its path must be gone by
+retro.
+
+**Adopting:** describe what exists in a docs-only change that adds the shared
+paths and one block per component. If it adds no requirement, run
+`set <id> skip_specs true`.
 
 ## Commands
 
-- `system`: the living map; `--change <id>`: the map after that change.
+- `system`: the map as built; `--change <id>`: the map after that change.
 - `system --owner <path>...`: which component owns each path.
 - `system --lint` (or `--lint --change <id>`): every rule above.
 - `check <id> system`, `impact <id>`: per change. `impact` lists touched

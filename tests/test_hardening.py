@@ -14,21 +14,22 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
-    ADR,
     BACKLOG,
-    HLD,
+    FULL,
+    NO_TOPICS,
     REPORT_PASS,
-    SPEC,
     SPECMAKER,
     SPRINT,
+    TITLES,
     VERIFIED,
     Project,
     chat_gates,
     docs_only_to_retro,
-    living_spec,
-    lld,
+    on_page,
+    requirement,
     set_gate_mode,
     set_gates,
+    write_area,
 )
 
 from ayuna_specmaker import approvals, backlog, files, gates, phases, workspace
@@ -47,6 +48,7 @@ class GateHardening(unittest.TestCase):
         self.p.run("new", "probe")
         m = json.loads(self.p.run("status", "probe", "--json").stdout)["human_gates"]
         shutil.rmtree(self.p.change("probe"))
+        self.p.record("probe").unlink()
         return m
 
     def test_mode_parsing_fails_closed(self) -> None:
@@ -108,12 +110,13 @@ class GitRobustness(unittest.TestCase):
                       .replace('- test: `echo "replace with your test command" && exit 1`', "- test: `python3 -c 'pass'`"))
         run("new", "session-expiry")
         c = "specmaker/changes/session-expiry/"
-        lld_accents = lld().replace("Content for file boundary: ", "Content for file boundary: src/café.py, tests/test_sessión.py, ")
-        for rel, text in ((c + "hld.md", HLD), (c + "lld.md", lld_accents), (c + "specs/identity/session/spec.md", SPEC),
-                          (c + "adrs/0001-cookie-last-seen.md", ADR)):
-            (proj / rel).parent.mkdir(parents=True, exist_ok=True)
-            (proj / rel).write_text(text)
-        run("phase", "session-expiry", "propose")
+        f = proj / "docs/design/decisions/session-expiry.md"
+        head = f.read_text().split("\n## ")[0]
+        body = {**FULL, 7: FULL[7].replace("`src/session.py`", "`src/session.py`, `src/café.py`, `tests/test_sessión.py`")}
+        for last in (5, 8):                                              # propose comes after sections 1 to 5
+            f.write_text(head + "\n\n" + "\n".join(f"## {n}. {TITLES[n]}\n\n{body[n]}" for n in range(1, last + 1)))
+            if last == 5:
+                run("phase", "session-expiry", "propose")
         run("phase", "session-expiry", "accredit")
         for lens in ("consistency", "readiness"):
             (proj / c / f"reviews/accredit-r1-{lens}.md").write_text(REPORT_PASS)
@@ -207,8 +210,7 @@ class IntegrityGuards(unittest.TestCase):
 
     def test_gate_mode_is_the_change_s_own_with_a_fail_closed_fallback(self) -> None:
         p = self.p
-        docs_only_to_retro(p, "x", living_spec("docs/one", "ONE").replace("## Requirements", "## ADDED Requirements"),
-                           "docs/one")                                       # accredited in chat mode, unsigned
+        docs_only_to_retro(p, "x", NO_TOPICS + on_page("docs/one", requirement("ONE-01"), new=True))   # accredited in chat mode, unsigned
         self.assertEqual(approvals.check_approvals(self.change("x")).errors, [])
         # a project that adopts signed mode later does not fail what it recorded legitimately before
         set_gate_mode(p, "signed")
@@ -254,18 +256,15 @@ class IntegrityGuards(unittest.TestCase):
         self.assertIn("sprint 2 is active but no longer in the sprint plan",
                       "\n".join(phases.gate(self.change("y"), "retro").errors))
 
-    def test_archive_keeps_an_h1_section_after_the_requirements(self) -> None:
+    def test_a_master_page_with_text_outside_its_groups_is_refused_not_lost(self) -> None:
         p = self.p
-        living = p.write("specmaker/specs/docs/one/spec.md", living_spec("docs/one", "ONE")
-                         + "\n# Appendix: compliance notes\n\nRetention is 30 days.\n")
-        docs_only_to_retro(p, "more", "# docs/one\n\n## ADDED Requirements\n\n### Requirement: [ONE-02] More\n"
-                           "The system SHALL do more.\n\n#### Scenario: [ONE-02.1] More\n- **WHEN** asked\n"
-                           "- **THEN** it does more\n", "docs/one")
-        p.run("archive", "more")
-        text = living.read_text()
-        self.assertIn("[ONE-02] More", text)
-        self.assertIn("# Appendix: compliance notes\n\nRetention is 30 days.", text)
-        self.assertLess(text.index("[ONE-02]"), text.index("# Appendix"))
+        write_area(p, "docs/one", "ONE")
+        docs_only_to_retro(p, "more", NO_TOPICS + on_page("docs/one", requirement("ONE-02")))
+        page = p.tmp / "docs/design/areas/docs/one.md"
+        page.write_text(page.read_text() + "\n# Appendix: compliance notes\n\nRetention is 30 days.\n")
+        before = page.read_text()
+        self.assertIn("'Retention is 30 days.' is in no block", p.run("archive", "more", ok=False).stdout)
+        self.assertEqual(page.read_text(), before)
 
     def test_rewind_checks_before_asking(self) -> None:
         p = Project()                                                        # a repository with no commits

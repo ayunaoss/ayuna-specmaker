@@ -10,8 +10,7 @@ constraint that needs it.
 
 ## Look for
 
-- **Problem fit:** does the design address the problem in the HLD (or in LLD
-  section 1 on the lite track)? Is any goal left without a mechanism?
+- **Problem fit:** does the design address the problem in section 1? Is any goal left without a mechanism?
 - **Scope:** is anything built that no goal needs? Does any non-goal leak back
   in?
 - **Proportion:** name each part that is more complex than the goals and

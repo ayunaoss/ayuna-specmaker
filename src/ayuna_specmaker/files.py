@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from .util import ID_RE, now
-from .workspace import Change, Workspace, git, git_z
+from .workspace import MASTER_PAGE_RE, Change, Workspace, git, git_z
 
 SCENARIO_ID_RE = re.compile(r"\b(" + ID_RE + r"\.\d{1,3})\b")
 
@@ -55,7 +55,8 @@ def project_files(ws: Workspace) -> list[Path]:
             continue
         if ws_root == rf or ws_root in rf.parents:
             continue
-        if any(part in SKIP_DIRS for part in f.relative_to(root).parts[:-1]):
+        if any(part in SKIP_DIRS for part in f.relative_to(root).parts[:-1]) or \
+                MASTER_PAGE_RE.fullmatch(f.relative_to(root).as_posix()):
             continue
         keep.append(f)
     return keep
@@ -66,11 +67,11 @@ def ws_rel(ws: Workspace) -> str:
 
 
 def skip_path(path: str, ws: Workspace, guard: bool = False) -> bool:
-    """Not project code: the workspace, tool caches and, unless `guard`, folders named like build output.
+    """Not project code: the workspace, the pages of the master design, tool caches and, unless `guard`, folders named like build output.
     With `guard` those folders count: output that git does not ignore is a change like any other."""
     w = ws_rel(ws)
     skip = SKIP_DIRS - OUTPUT_DIRS if guard else SKIP_DIRS
-    return path == w or path.startswith(w + "/") or any(part in skip for part in path.split("/")[:-1])
+    return path == w or path.startswith(w + "/") or bool(MASTER_PAGE_RE.fullmatch(path)) or any(part in skip for part in path.split("/")[:-1])
 
 
 def guarded(c: Change) -> bool:

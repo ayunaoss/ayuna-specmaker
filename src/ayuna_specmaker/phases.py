@@ -6,11 +6,13 @@ import re
 
 from .approvals import FINDING_KINDS, check_approvals
 from .backlog import Backlog, check_backlog, parse_backlog, plan_approval_problem, plan_required, plan_with_verdict
-from .documents import HLD_REQUIRED, LLD_REQUIRED, check_adrs, check_boundary_paths, lint_doc, list_entry, tidy_path
+from .checks.record import check_record
+from .documents import check_boundary_paths, list_entry, tidy_path
 from .files import OUTPUT_DIRS, changed_files, guarded, path_allowed, path_named, task_paths
 from .gates import check_gates_evidence
 from .markdown import outline, sections, strip_comments, unclosed
-from .specs import check_removals, check_specs
+from .model.design_files import lock_drift
+from .specs import check_removals
 from .system.check import check_system
 from .system.contracts import undeclared_contracts
 from .system.delta import change_unowned
@@ -20,19 +22,11 @@ from .workspace import Change
 
 
 def design_report(change: Change) -> Report:
-    rep = Report()
-    track = change.track
-    if track == "full" or change.p("hld.md").is_file():
-        rep.extend(lint_doc(change, "hld.md", HLD_REQUIRED[track]))
-        rep.extend(check_unknowns(change, "hld.md", strict=False))
-    rep.extend(lint_doc(change, "lld.md", LLD_REQUIRED[track]))
-    rep.extend(check_unknowns(change, "lld.md", strict=True))
+    """The whole design, as it must be before it is approved."""
+    rep = check_record(change, strict=True)
+    rep.extend(check_unknowns(change, strict=True))
     rep.extend(check_boundary_paths(change))
-    rep.extend(check_specs(change))
-    rep.extend(check_adrs(change))
     rep.extend(check_system(change))
-    if track == "full" and not change.adrs():
-        rep.warn("adrs/", "no ADRs; record framework, data, and deployment decisions unless project.md already settles them")
     return rep
 
 
@@ -153,21 +147,21 @@ def gate(change: Change, target: str) -> Report:
         acc = change.state.get("accreditation") or {}
         if acc.get("verdict") not in ("approved", "conditional"):
             rep.err("accreditation", "design is not accredited")
-        if change.lock_drift():
-            rep.err("lock", "design changed after accreditation: " + ", ".join(change.lock_drift()))
+        if lock_drift(change):
+            rep.err("lock", "design changed after accreditation: " + ", ".join(lock_drift(change)))
         return rep
     if target in ("scrum", "sprint", "retro"):
         rep.extend(check_approvals(change))
     if target == "propose":
-        rep.extend(lint_doc(change, "hld.md", HLD_REQUIRED[change.track]))
-        rep.extend(check_unknowns(change, "hld.md", strict=False))
+        rep.extend(check_record(change))
+        rep.extend(check_unknowns(change, strict=False))
     elif target == "accredit":
         rep.extend(design_report(change))
     elif target == "scrum":
         acc = change.state.get("accreditation") or {}
         if acc.get("verdict") not in ("approved", "conditional"):
             rep.err("accreditation", "design is not accredited; run the accredit phase and record a human verdict")
-        drift = change.lock_drift()
+        drift = lock_drift(change)
         if drift:
             rep.err("lock", "design changed after accreditation: " + ", ".join(drift))
     elif target == "sprint":
@@ -176,7 +170,7 @@ def gate(change: Change, target: str) -> Report:
         problem = plan_approval_problem(change)
         if problem and brep.ok:
             rep.err("plan", problem.replace("<id>", change.id))
-        drift = change.lock_drift()
+        drift = lock_drift(change)
         if drift:
             rep.err("lock", "design changed after accreditation: " + ", ".join(drift))
     elif target == "retro":
@@ -204,9 +198,9 @@ def gate(change: Change, target: str) -> Report:
 def next_step(change: Change) -> str:
     ph = change.phase
     if ph == "ideate":
-        return "Converse to shape the HLD (skill: specmaker-ideate), then `phase <id> propose`."
+        return "Settle sections 1 to 5 of the record with the user (skill: specmaker-ideate), then `phase <id> propose`."
     if ph == "propose":
-        return "Draft LLD, delta specs and ADRs (skill: specmaker-propose), then `phase <id> accredit`."
+        return "Complete the record, sections 6 to 8 last (skill: specmaker-propose), then `phase <id> accredit`."
     if ph == "accredit":
         acc = change.state.get("accreditation") or {}
         if acc.get("verdict") == "rejected":
@@ -251,7 +245,7 @@ def next_step(change: Change) -> str:
     if ph == "retro":
         if change.p("retro.md").is_file():
             return "Review `archive <id> --dry-run` with the user, then `archive <id>` (skill: specmaker-retro)."
-        return "Write retro.md and merge specs (skill: specmaker-retro), then `archive <id>`."
+        return "Write retro.md (skill: specmaker-retro), then `archive <id>`."
     return "Archived."
 
 
@@ -385,7 +379,7 @@ def check_sprint(c: Change, n: int, for_signoff: bool) -> Report:
                 rep.err(c.rel(vf), "verification verdict is FAIL")
             if guarded(c):
                 rep.extend(check_conformance(read(vf), c.rel(vf), verdict))
-        drift = c.lock_drift()
+        drift = lock_drift(c)
         if drift:
             rep.err("lock", "design changed after accreditation: " + ", ".join(drift))
         rep.extend(check_boundary(c, n, b))
@@ -479,9 +473,9 @@ def check_boundary(c: Change, n: int, b: Backlog) -> Report:
                 f"change (`check {c.id} system`)")
     for f in stray or []:
         rep.err("boundary", f"{f} changed but belongs to no component and no shared path in the system map; "
-                f"`amend` to add the component, or list the path under 'shared' in specmaker/system.md")
+                f"`amend` to add the component, or list the path under 'Shared paths' in components.md")
     if stray is not None:
         for key in undeclared_contracts(c, changed):
-            rep.err("boundary", f"contract '{key}' changed, but lld.md does not declare it: `amend` the design "
-                    f"with '- {key}: compatible' or 'breaking (ADR NNNN)' under Interfaces")
+            rep.err("boundary", f"contract '{key}' changed, but the record does not declare it: `amend` the design "
+                    f"with '- {key}: compatible' or 'breaking (D<n>)' under Contracts in section 7")
     return rep

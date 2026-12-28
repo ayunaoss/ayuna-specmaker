@@ -7,19 +7,18 @@ and settles as much of it as it can before the design is locked.
 
 ## The register
 
-`hld.md` (section 9, Risks and Unknowns) and `lld.md` (section 14, Unknowns)
-hold one table:
+Section 4 of the record (Unknowns and risks) holds one table:
 
 | ID | Unknown | Affects | Class | Answer, assumption or tripwire |
 |---|---|---|---|---|
-| U1 | Does the session store support TTL on update? | AUTH-01, ADR 0001 | probe | Yes: `touch()` resets TTL (probes/U1-store-ttl.md) |
+| U1 | Does the session store support TTL on update? | AUTH-01, D1 | probe | Yes: `touch()` resets TTL (probes/U1-store-ttl.md) |
 | U2 | Does p99 stay under 50 ms with the extra write? | AUTH-01 | spike | Assume yes; fallback: batch last-seen writes every 10 s |
 | U3 | Will support accept a 30-minute default? | AUTH-01.1 | assume | Tripwire: more than 5 complaints in the first week |
 
-- **ID** `U1`, `U2`… is permanent. The LLD carries every HLD row with the
-  same ID; a settled row stays, with its answer.
+- **ID** `U1`, `U2`… is permanent. A row is never removed; a settled one
+  stays, with its answer.
 - **Affects** names what depends on it: requirement IDs (`AUTH-01`, or a
-  scenario `AUTH-01.2`), ADRs, design sections. A spike must name at least one
+  scenario `AUTH-01.2`), decisions, goals. A spike must name at least one
   requirement of this change: scrum uses them to hold stories behind it.
 - **Class** says how it gets settled:
 
@@ -98,9 +97,6 @@ escaped unknown, what question at propose would have found it, and turns the
 answer into a rule in `project.md`. The goal is no escaped unknowns after
 sprint 1.
 
-## Compatibility
+## On the lite track
 
-The register is required on the full track for changes created once this
-check existed (`new` writes `"unknowns_register": true` to `change.json`).
-Lite changes may keep one; if they do, it is checked. On older changes the
-checks only warn, so nothing that passed before fails after an upgrade.
+Section 4 may say `none`, with the reason. When it has the table, it is checked.

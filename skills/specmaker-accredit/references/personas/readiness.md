@@ -10,8 +10,8 @@ making a design choice of their own. Every choice the implementer would
 otherwise make is a finding: a schema field, an API path, a dependency, a
 config key, a timeout, an error message, the handling of an edge case.
 
-An honest unknown is not an open decision. A question registered in the
-design's Unknowns section, with a class and its answer, working assumption,
+An honest unknown is not an open decision. A question registered in
+section 4 (Unknowns and risks), with a class and its answer, working assumption,
 fallback or tripwire, passes this rule: it is how the design says what it does
 not know. A guess presented as a settled decision fails it, and so does a
 choice nobody has made (which library, which timeout) registered as an
@@ -25,17 +25,17 @@ unknown: unknowns are facts to learn, not decisions to defer.
   library's behaviour, an API limit, a data volume, a latency, how existing
   code behaves) and is not in the Unknowns register. Name the guess and the
   evidence that it is one. A Major; a Blocker when being wrong would change
-  requirements or the File Boundary.
+  requirements or the file boundary.
 - **Unknowns register:** each row has a fitting class. A question an agent
   could answer in an hour is a probe, not a spike. A spike names the
   requirement IDs it affects and a fallback. An assumption names its tripwire.
   A probe's answer is reflected in the design.
-- **Phasing:** each Implementation Phase leaves the system buildable and
+- **Phasing:** each phase in section 7 leaves the system buildable and
   tested. The order respects dependencies. Each phase has an exit check.
-- **File Boundary:** exact files (no folders) to create, modify or delete. No phase needs a
+- **File boundary:** exact files (no folders) to create, modify or delete. No phase needs a
   file outside the boundary.
 - **Testability:** every scenario can be tested as written, at the level the
-  Test Strategy assigns it. The Test Strategy says how tests name scenario IDs.
+  test strategy assigns it. The test strategy says how tests name scenario IDs.
 - **Migration and rollout:** concrete steps, a rollback trigger and a rollback
   method, where they apply.
 - **Environment:** config, secrets, infrastructure and CI changes the build
@@ -46,8 +46,8 @@ unknown: unknowns are facts to learn, not decisions to defer.
 - **Names:** every new public module, type, function, field, config key, error
   code and file is named in the design. An unnamed one is a decision left to
   the implementer.
-- **Track fit:** your prompt names the track. A lite change has no HLD, a
-  short LLD and fewer reviewers. If the design you read has open questions,
+- **Track fit:** your prompt names the track. A lite change has a
+  short record and fewer reviewers. If the design you read has open questions,
   new data or infrastructure decisions, or reaches across several
   capabilities or components, the lite track may be hiding work: say what you
   see as a Major, and the person decides (`set <id> track full` works until

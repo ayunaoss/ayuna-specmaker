@@ -1,5 +1,5 @@
 # Verifier review - sprint 2
-- Target: sprint 2 (S2); specs/identity/session/spec.md; lld.md
+- Target: sprint 2 (S2); docs/design/decisions/idle-session-timeout.md
 - Mode: VERIFY | Model: (reviewer model) | Isolation: full
 - Verdict: PASS-WITH-NOTES
 
@@ -14,6 +14,6 @@
 - Suggested fix: assert `session_invalid` on a second call.
 
 Scope: only src/notes/session.py and tests/test_session.py changed. The order
-of the lifetime and idle checks matches LLD section 5.
+of the lifetime and idle checks matches the flow "Validating a token".
 
 Verdict: PASS-WITH-NOTES

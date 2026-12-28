@@ -14,13 +14,14 @@ skill wins for that phase.
 
 ## 2. Writing for people
 
-- Each document opens with a `> **TL;DR**` of up to 5 lines: what is proposed,
-  the main trade-off, and what the reader must decide.
+- Each document, and section 1 of a record, opens with a `> **TL;DR**` of up to
+  5 lines: what is proposed, the main trade-off, and what the reader must
+  decide.
 - Use plain, direct English. No buzzwords, and no promotional adjectives such
   as "seamless" or "robust". Diagrams only where they replace text.
 - Keep within the word budgets `check` warns about; move detail into
-  `contracts/` or an appendix.
-- Specs are in present tense ("The system SHALL…"), never change wording
+  `contracts/`.
+- Requirements are in present tense ("The system SHALL…"), never change wording
   ("now…", "no longer…").
 
 ## 3. Talking with the user
@@ -32,9 +33,10 @@ skill wins for that phase.
   then.
 - Stress-test before agreeing: name the weakest point and the strongest
   alternative. No flattery, no filler apologies.
-- **Contradiction stop:** if a request contradicts the HLD, an accepted ADR,
-  `project.md` or the ledger, edit nothing that turn. Point out the
-  contradiction, ask, and record the answer with `ledger --kind decision`.
+- **Contradiction stop:** if a request contradicts the record, the master, a
+  decision, `project.md` or the ledger, edit nothing that turn. Point out the
+  contradiction, ask, and record the answer with `ledger --kind decision` and in
+  section 3 while the design is open.
 - Never invent people or attributions. The author comes from
   `git config user.name`, or ask.
 
@@ -50,6 +52,7 @@ skill wins for that phase.
   - `signoff`
   - `cr decide`
   - `rewind`
+  - `archive --dropped`, once a person decided anything
   - `amend --over-budget` and `amend --wording-only`
   - loosening `human_gates`
   - `set <id> appetite` once the design is approved
@@ -86,8 +89,8 @@ harness may say "make reasonable assumptions". In specmaker:
 
 ## 5. Scope
 
-- **ideate, propose, accredit:** write only inside `specmaker/`. Read code
-  freely. Illustrative code goes in markdown or a scratch directory outside
+- **ideate, propose, accredit:** write only the change's record in
+  `docs/design/decisions/` and inside `specmaker/`. Read code freely. Illustrative code goes in markdown or a scratch directory outside
   the project. A probe's throwaway code goes in `changes/<id>/probes/U<n>/`;
   it may run project commands that change nothing, never edit project files.
 - **sprint:** build what was approved, all of it and nothing else. The
@@ -96,27 +99,29 @@ harness may say "make reasonable assumptions". In specmaker:
   name, and change no value they fix, however sensible it looks. Put ideas to
   the user or in a change request, never in the code. Change only the files
   named in the sprint's tasks; anything else is a deviation.
-- **The accredited design is frozen.** Editing `hld.md`, `lld.md`, `adrs/`,
-  `specs/` or `contracts/` breaks the lock. Reopen it on purpose: through a
-  change request, then `amend`.
+- **The master is never edited by hand** (`docs/design/` outside `decisions/`):
+  only `archive` changes it.
+- **The accredited design is frozen.** Editing the record, a probe note or
+  `contracts/` breaks the lock. Reopen it on purpose: through a change request,
+  then `amend`.
 
 ## 5a. Naming
 
 Code, schema, config and file names follow [naming.md](naming.md), after the
-repository's own rules. The LLD fixes every new public name; the sprint uses
+repository's own rules. The record fixes every new public name; the sprint uses
 those names exactly.
 
 ## 6. Identifiers
 
 | Thing | Format | Example |
 |---|---|---|
-| Change | kebab-case | `add-sso-login` |
+| Change | kebab-case; an ID is used once | `add-sso-login` |
 | Requirement / scenario | `[AREA-NN]` / `[AREA-NN.n]` | `[AUTH-03]`, `[AUTH-03.2]` |
 | Epic, feature, story, task | `E<n>`, `F<n>`, `S<n>`, `T<story>.<n>` | `S12`, `T12.3` |
-| ADR | `NNNN-kebab-title.md` | `0002-use-postgres.md` |
+| Decision | `D<n>`; elsewhere `<change-id>/D<n>` | `add-sso-login/D2` |
 | Ledger entry / request | `L-NNN` / `CR-NNN` (assigned by the script) | `L-014`, `CR-003` |
 
-IDs are permanent: a rename keeps its ID (MODIFIED), and a removed ID is never
+IDs are permanent: a rename keeps its ID (`modified`), and a removed ID is never
 reused. Tests name the scenarios they prove, with the dotted ID somewhere in
 the test file (`covers: AUTH-03.2`); that is how `trace` finds them.
 

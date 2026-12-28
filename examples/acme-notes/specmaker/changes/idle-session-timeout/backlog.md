@@ -9,7 +9,7 @@
 
 ## E1 - Sessions end when they should
 
-Serves HLD goals G1, G2 and G3.
+Serves goals G1, G2 and G3.
 
 ### F1 - Idle expiry
 

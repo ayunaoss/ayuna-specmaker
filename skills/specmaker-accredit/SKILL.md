@@ -62,11 +62,12 @@ Persona files are in [references/personas/](references/personas/). Each
 reviewer gets:
 
 - its persona `references/personas/<lens>.md` and the reviewer rules
-- the design files: `hld.md` (if present), `lld.md`, `specs/**`, `adrs/*`,
+- the design files: `docs/design/decisions/<id>.md`, `probes/*.md`,
   `contracts/**`
-- files inside the repository that the design links to
+- the master pages that section 8 changes, and pages or records the design
+  links to
 - `ledger.md` and `project.md`; for the **codebase** and **consistency**
-  lenses, also the living specs and permission to read the repository
+  lenses, also the whole master and permission to read the repository
 - `Mode: REVIEW`, the track, round and scope (whole design, or the diff)
 
 The **comprehension** reviewer gets only the design files: it tests whether

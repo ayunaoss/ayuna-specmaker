@@ -13,13 +13,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
     BACKLOG,
-    HLD,
     SPECMAKER,
     SPRINT,
     VERIFIED,
     Project,
     chat_gates,
     design,
+    record,
     reviews,
     set_gates,
 )
@@ -41,7 +41,6 @@ class ChangeRequests(unittest.TestCase):
         pm.write_text(text.replace("- Max amendments per change: 3", "- Max amendments per change: 2"))
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
@@ -105,7 +104,7 @@ class ChangeRequests(unittest.TestCase):
         # parked CR-001 blocks retro later; decide it at the boundary
         p.run("cr", "decide", cid, "CR-001", "--outcome", "reject", "--reason", "not needed for G1", "--by", "Ravi")
         # redesign: change AUTH-01 to 15 minutes, re-approve
-        spec = p.change() / "specs/identity/session/spec.md"
+        spec = p.record()
         spec.write_text(spec.read_text().replace("30 minutes", "15 minutes"))
         p.run("phase", cid, "propose")
         p.run("phase", cid, "accredit")
@@ -127,7 +126,7 @@ class ChangeRequests(unittest.TestCase):
         p.run("cr", "add", cid, "--title", "Idle limit 20 minutes", "--by", "Product")
         p.run("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "agreed at review", "--by", "Ravi")
         p.run("amend", cid, "--reason", "idle 20", "--cr", "CR-001")
-        spec = p.change() / "specs/identity/session/spec.md"
+        spec = p.record()
         spec.write_text(spec.read_text().replace("30 minutes", "20 minutes"))
         p.run("phase", cid, "accredit")
         reviews(p, rnd=2)
@@ -164,7 +163,6 @@ class ChangeControlGaps(unittest.TestCase):
         set_gates(p)
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
@@ -188,7 +186,7 @@ class ChangeControlGaps(unittest.TestCase):
         p, cid = self.p, "session-expiry"
         self.assertIn("--cr", p.run("amend", cid, "--reason", "typo", ok=False).stderr)
         p.run("amend", cid, "--reason", "typo in AUTH-01", "--wording-only", "--by", "Ravi")
-        spec = p.change() / "specs/identity/session/spec.md"
+        spec = p.record()
         spec.write_text(spec.read_text().replace("last authenticated request", "most recent authenticated request"))
         p.run("phase", cid, "accredit")
         out = p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi").stdout  # no fresh review needed
@@ -218,7 +216,7 @@ class ChangeControlGaps(unittest.TestCase):
 
 class TrackChanges(unittest.TestCase):
     """A change's track can change until accreditation, and its phase follows: the full track opens with
-    ideate (the HLD), and the lite track has no ideate phase."""
+    ideate, and the lite track has no ideate phase."""
 
     def setUp(self) -> None:
         self.p = Project()
@@ -235,8 +233,11 @@ class TrackChanges(unittest.TestCase):
         self.assertEqual((p.state("x")["track"], p.state("x")["phase"]), ("full", "ideate"))
         self.assertIn("phase ideate -> propose", p.run("set", "x", "track", "lite").stdout)
         self.assertEqual(p.state("x")["phase"], "propose")
-        # an HLD already written: the change stays in propose and the gate checks the HLD
-        p.write("specmaker/changes/x/hld.md", HLD)
+        # ideate already finished once: the change stays in propose, and its text stays
+        p.run("set", "x", "track", "full")
+        record(p, "x", {6: "", 7: "", 8: ""})
+        p.run("phase", "x", "propose")
+        p.run("set", "x", "track", "lite")
         self.assertNotIn("->", p.run("set", "x", "track", "full").stdout)
         self.assertEqual(p.state("x")["phase"], "propose")
         self.assertIn("phase", [h["event"] for h in p.state("x")["history"]])
@@ -246,7 +247,6 @@ class TrackChanges(unittest.TestCase):
         set_gates(p)
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
@@ -266,7 +266,6 @@ class PlanBeforeImplementation(unittest.TestCase):
         p.sh("git add -A && git commit -qm initial")        # a commit exists, so design approval records a checkpoint
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")

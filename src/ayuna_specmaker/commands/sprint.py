@@ -10,6 +10,9 @@ from ..approvals import check_approvals, confirm_human, covered_req_digest, gate
 from ..backlog import check_backlog, footprint, parse_backlog, plan_approval_problem, plan_digest, sprint_load, stories_to_read
 from ..files import code_since_checkpoint, guarded, set_checkpoint
 from ..gates import gate_key, gate_plan, gates_file, run_gate
+from ..git.compare import differ
+from ..git.states import NoComparison, Repo
+from ..model.design_files import lock_drift
 from ..phases import check_sprint, deviated_files, sprint_deviations, verifier_findings
 from ..sizing import (
     end_wait,
@@ -27,8 +30,30 @@ from ..sizing import (
 )
 from ..specs import check_removals
 from ..trace import trace_matrix
-from ..util import die, now, read, sha256
+from ..util import die, now, read, sha256, write_text
 from ..workspace import Change, Workspace, active_sprint, append_ledger, git
+
+
+def record_own_files(c: Change, n: int, sprint: dict) -> None:
+    """For a run of a sprint on a branch: where the branch met main, and the run's own files with their content.
+    Dropping the change needs them once the branch is merged, and perhaps gone. A later run has a file of its own."""
+    f = c.p(f"reviews/sprint-{n:02d}-run-{sprint.get('run') or 1}-files.json")
+    was = json.loads(read(f)) if f.is_file() else {}
+    try:
+        repo = Repo(c.ws)
+        if not sprint.get("base_sha") or repo.on_main():
+            return
+        met = repo.meets_main()
+        now_there, main, began = repo.files("HEAD"), repo.files(met), repo.files(sprint["base_sha"])
+        own = {*differ(repo, now_there, began)} & {*differ(repo, now_there, main)}
+    except NoComparison:
+        return
+    # what this run merged earlier equals main by now, but stays its own, unless the run put it back itself
+    earlier = {x: content for x, content in was.get("own", {}).items() if now_there.get(x) != began.get(x)}
+    if own or was:
+        rec = {"at": now(), "began": sprint["base_sha"], "met_main": met,
+               "own": {**earlier, **{x: now_there.get(x) for x in sorted(own)}}}
+        write_text(f, json.dumps(rec, indent=2) + "\n")
 
 
 def cmd_gates(a: argparse.Namespace) -> int:
@@ -39,7 +64,7 @@ def cmd_gates(a: argparse.Namespace) -> int:
         print(f"note: {note}")
     if not plan:
         die("no gates apply: add '## Quality Gates' entries to project.md like: - test: `npm test`, "
-            "or '- Gates:' to the components in specmaker/system.md")
+            "or '- Gates:' to the components in docs/design/components.md")
     s = c.state.get("sprints", {}).get(str(a.n), {})
     watch = sized(c) and s.get("status") == "active"   # the stop rule covers the sprint being built
     if watch:
@@ -63,6 +88,7 @@ def cmd_gates(a: argparse.Namespace) -> int:
     tmp = gf.with_name(gf.name + ".tmp")
     tmp.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, gf)   # a reader never sees half a record
+    record_own_files(c, a.n, s)
     c.log("gates", f"sprint {a.n}: {'PASS' if rec['passed'] else 'FAIL'}")
     stop = note_gate_streaks(ws, s, results) if watch else None
     c.save()
@@ -162,7 +188,7 @@ def cmd_approve_plan(a: argparse.Namespace) -> int:
     c = ws.change(a.id)
     if c.phase not in ("scrum", "sprint"):
         die(f"change is in phase '{c.phase}'; the plan is approved in scrum (or re-approved during sprints)")
-    if c.lock_drift():
+    if lock_drift(c):
         die("design changed after accreditation; `amend` and re-accredit first")
     rep, b = check_backlog(c)
     print(rep.render("backlog"))
@@ -198,7 +224,7 @@ def cmd_sprint_start(a: argparse.Namespace) -> int:
     c = ws.change(a.id)
     if c.phase != "sprint":
         die(f"change is in phase '{c.phase}'; run `phase {c.id} sprint` first")
-    drift = c.lock_drift()
+    drift = lock_drift(c)
     if drift:
         die("design changed after accreditation (" + ", ".join(drift) + "). Run `amend` and re-accredit.")
     brep, b = check_backlog(c)

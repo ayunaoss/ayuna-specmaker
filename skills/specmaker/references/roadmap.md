@@ -27,15 +27,15 @@ file directly and have the edit reviewed; it does not change through a change.
 
 ## How progress is read
 
-- A listed change is **planned** (no change folder), **active** (with its
-  phase) or **archived** (matched by the id in the archived `change.json`).
-  If an active and an archived change share an id, the active one counts.
+- A listed change is **planned** (not started), **active** (with its phase),
+  **archived** or **dropped**. A row keeps the feature's id: when a dropped
+  feature is started again (`new <id> --again`), the newest attempt counts.
 - A milestone is **done** when it lists at least one change and all of them
   are archived. The first milestone that is not done is the **current** one.
 - Adding a change to a done milestone opens it again. That is replanning, and
   `roadmap` names the open change.
-- A change that was dropped or restarted under another id stays **planned**
-  and holds its milestone open: remove or rename it in `roadmap.md`.
+- A dropped change holds its milestone open: start it again, or remove it from
+  `roadmap.md`.
 
 ## Rules the script checks
 
@@ -47,8 +47,6 @@ file directly and have the edit reviewed; it does not change through a change.
   (which may wrap onto indented lines) or one `  - <id>` nested bullet per
   change.
 - Change ids are kebab-case, and a change is listed once, in one milestone.
-- `new` refuses an id that an archived change already used when the roadmap
-  lists that id, because the roadmap would count the new work as done.
 - Warnings: a milestone with no changes yet (it is never done), a change that
   is active while an earlier milestone is open, and an active change in no
   milestone.

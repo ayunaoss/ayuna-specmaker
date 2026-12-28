@@ -3,16 +3,16 @@
 > **TL;DR** <!-- One paragraph: what this system is, who uses it, and the one or two constraints that shape every design. -->
 
 This file is read by every specmaker phase. Keep it short and true. Phases treat
-it as settled context: a design that contradicts it must say so and record an
-ADR, not silently diverge.
+it as settled context: a design that contradicts it must say so and record a
+decision, not silently diverge.
 
 ## Context
 
-<!-- What the system does, for whom, and where it runs. Link the architecture overview if one exists. -->
+<!-- What the system does, for whom, and where it runs. The design itself is in docs/design/. -->
 
 ## Stack
 
-<!-- Languages, frameworks, data stores, hosting, CI. One line each. Decisions listed here need no new ADR; changing them does. -->
+<!-- Languages, frameworks, data stores, hosting, CI. One line each. Choices listed here need no new decision; changing them does. -->
 - Language/runtime:
 - Frameworks:
 - Data:

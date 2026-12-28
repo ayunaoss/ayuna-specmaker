@@ -4,7 +4,7 @@
 
 ## Outcome
 
-<!-- What was delivered against the HLD goals (G1...). Success measures: how and when they will be checked. -->
+<!-- What was delivered against the goals (G1...). Success measures: how and when they will be checked. -->
 
 ## Metrics
 
@@ -38,6 +38,6 @@
 | Lesson | Action | Applied to |
 |---|---|---|
 
-## Spec Merge
+## Changes to the Master
 
 <!-- Paste the `archive --dry-run` summary here before archiving. -->

@@ -36,7 +36,6 @@ class HumanGates(unittest.TestCase):
         set_gate_mode(p, "terminal")
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
 
@@ -105,7 +104,6 @@ class SignedGates(unittest.TestCase):
         self.s("approvers", "add", "--principal", "alex@example.com", "--key", str(self.keys / "alex.pub"))
         self.s("new", "session-expiry")
         design(p)
-        self.s("phase", "session-expiry", "propose")
         self.s("phase", "session-expiry", "accredit")
         reviews(p)
 
@@ -170,7 +168,7 @@ class SignedGates(unittest.TestCase):
         good = cj.read_text()
         # 1. edit the recorded verdict / lock in change.json
         st = json.loads(good)
-        st["accreditation"]["lock"]["lld.md"] = "0" * 64
+        st["accreditation"]["lock"]["record"] = "0" * 64
         cj.write_text(json.dumps(st))
         self.assertIn("differs from what was signed", self.s("verify", ok=False).stdout)
         cj.write_text(good)
@@ -265,8 +263,8 @@ class SignedAttacks(SignedGates):
     def test_deleting_the_lock_is_caught(self) -> None:
         self.to_accredit()
         self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        lld_path = self.p.change() / "lld.md"
-        lld_path.write_text(lld_path.read_text() + "\nchanged after approval\n")
+        record = self.p.record()
+        record.write_text(record.read_text() + "\nchanged after approval\n")
         self.edit_state(lambda st: st["accreditation"].pop("lock"))
         self.fails("verify", "--require-signed", expect="lock")
         self.s("phase", "session-expiry", "scrum", ok=False)

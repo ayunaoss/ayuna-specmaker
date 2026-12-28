@@ -9,27 +9,12 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import REPORT_PASS, SPRINT, VERIFIED, Project, chat_gates, set_gates
+from support import REPORT_PASS, SPRINT, VERIFIED, Project, chat_gates, record, set_gates
 
 from ayuna_specmaker import documents, files, phases, workspace
 
 C = "specmaker/changes/infra/"
-LLD = """\
-# LLD: Deploy app
-
-> **TL;DR** Three replicas behind an internal service.
-
-## Architecture
-One deployment with 3 replicas. No autoscaler, no ingress.
-## Interfaces
-N/A - none
-## Test Strategy
-Render and lint.
-## File Boundary
-| Path | C/M/D | Phase | Note |
-|---|---|---|---|
-{rows}
-"""
+BOUNDARY = "| Path | C/M/D | Phase | Note |\n|---|---|---|---|\n{rows}"
 BACKLOG = """\
 # Backlog
 
@@ -61,7 +46,7 @@ class PlanGuard(unittest.TestCase):
         self.p.cleanup()
 
     def design(self, rows: str = "| `deploy/app.yaml` | C | P1 | see src/other.py |") -> None:
-        self.p.write(C + "lld.md", LLD.format(rows=rows))
+        self.boundary(BOUNDARY.format(rows=rows))
 
     def to_sprint(self) -> None:
         p = self.p
@@ -106,7 +91,7 @@ class PlanGuard(unittest.TestCase):
         self.design("| deploy/ | C | P1 | |")
         self.assertIn("names the folder 'deploy/'", self.p.run("check", "infra", "design", ok=False).stdout)
         self.design("| | | | |")
-        self.assertIn("names no file", self.p.run("check", "infra", "lld", ok=False).stdout)
+        self.assertIn("names no file", self.p.run("check", "infra", "record", ok=False).stdout)
         self.design("| `gen/*.pb.go` | C | P1 | generated |")
         self.p.run("check", "infra", "design")
 
@@ -114,14 +99,12 @@ class PlanGuard(unittest.TestCase):
         self.design("| `deploy/app.yaml`, `Makefile` | C | | see src/other.py |\n| ./a/Dockerfile | M | | |")
         change = workspace.Workspace(self.p.tmp / "specmaker").change("infra")
         self.assertEqual(documents.boundary_paths(change), ["deploy/app.yaml", "Makefile", "a/Dockerfile"])
-        text = (self.p.tmp / C / "lld.md").read_text()
         body = "- Makefile\n- src/a.py - replaces src/b.py\n- none\n\nAlso tests/test_a.py.\n"
-        self.p.write(C + "lld.md", text[:text.index("| Path")] + body)
+        self.boundary(body)
         self.assertEqual(documents.boundary_paths(change), ["Makefile", "src/a.py"])   # prose beside a list explains it
 
     def boundary(self, body: str) -> list:
-        text = LLD[:LLD.index("| Path")]
-        self.p.write(C + "lld.md", text + body + "\n")
+        record(self.p, "infra", {7: f"### Test strategy\nRender and lint.\n\n### File boundary\n{body}\n"})
         return documents.boundary_paths(workspace.Workspace(self.p.tmp / "specmaker").change("infra"))
 
     def test_boundary_reads_real_file_names_whole(self) -> None:
@@ -154,7 +137,7 @@ class PlanGuard(unittest.TestCase):
         for listed in ("deploy/app.yaml, deploy/extra.yaml", "deploy/", "build/compose.yml"):
             self.p.write(C + "backlog.md", BACKLOG.format(files=listed))
             out = self.p.run("check", "infra", "backlog", ok=False).stdout
-            self.assertIn(f"'{listed.split(', ')[-1]}' is not in the approved File Boundary", out)
+            self.assertIn(f"'{listed.split(', ')[-1]}' is not in the approved File boundary", out)
         self.p.write(C + "backlog.md", BACKLOG.format(files="deploy/app.yaml"))
         self.p.run("check", "infra", "backlog")
 
@@ -209,7 +192,7 @@ class PlanGuard(unittest.TestCase):
             return "\n".join(phases.check_conformance(text, "v", verdict).errors)
         self.assertEqual(errors(VERIFIED), "")
         self.assertIn("no '## Design conformance' table", errors("Verdict: PASS\n"))
-        self.assertIn("no '## Design conformance' table", errors(VERIFIED.replace("| as designed | doc:lld.md#2 | code:src | match |\n", "")))
+        self.assertIn("no '## Design conformance' table", errors(VERIFIED.replace("| as designed | record#7 | code:src | match |\n", "")))
         self.assertIn("no Blocker or Major", errors(VERIFIED.replace("| match |", "| extra |")))
         self.assertIn("must be match, differs", errors(VERIFIED.replace("| match |", "| mostly |")))
         two = VERIFIED.replace("## Findings", "| Extra | Source | Built at | Result |\n|---|---|---|---|\n"
@@ -221,8 +204,7 @@ class PlanGuard(unittest.TestCase):
 
     def test_boundary_entries_with_labels_notes_and_other_columns(self) -> None:
         def read(body: str) -> "tuple[list[str], list[str]]":
-            text = LLD.replace("| Path | C/M/D | Phase | Note |\n|---|---|---|---|\n{rows}", "{rows}")
-            self.p.write(C + "lld.md", text.format(rows=body))
+            self.boundary(body)
             return documents.read_boundary(workspace.Workspace(self.p.tmp / "specmaker").change("infra"))
         two = ["src/a.py", "src/b.py"]
         for body in ("- `src/a.py` (C), `src/b.py` (M)", "- Rename: `src/a.py` -> `src/b.py`",
@@ -233,7 +215,7 @@ class PlanGuard(unittest.TestCase):
                      "- `src/a.py`, `src/b.py` - take over from\n  `src/old.py` without editing it",
                      "- src/a.py\n- src/b.py\n\nNot touched: `src/billing.py`. Nothing else under `src/` changes."):
             self.assertEqual(read(body), (two, []), body)
-        for bad in ("- Makefile asked by ops", "- `src/a.py`\n- Not touched: `src/b.py`", "### Not touched\n- `src/b.py`",
+        for bad in ("- Makefile asked by ops", "- `src/a.py`\n- Not touched: `src/b.py`", "#### Not touched\n- `src/b.py`",
                     "- `src/a.py`\n- Out of scope: src/b.py", "- `src/b.py` is not touched", "- `src/b.py` - unchanged",
                     "- `src/a.py`\n  - `src/b.py` is not edited", "- Not touched:\n  - `src/b.py`",
                     "| Path | Note |\n|---|---|\n| src/b.py | not changed |", "Not touched:\n- src/b.py",
@@ -252,11 +234,11 @@ class PlanGuard(unittest.TestCase):
             self.assertEqual(read(row.format(note)), (two, []), note)
             self.assertEqual(read(f"- `src/a.py` - {note}\n- `src/b.py`"), (two, []), note)
         for intro in ("This change touches these files and no others:", "No other file changes. The files are:", "**Phase 1**",
-                      "Exact files (globs only for generated output, no folders):", "### Phase 1 (no migration)"):
+                      "Exact files (globs only for generated output, no folders):", "#### Phase 1 (no migration)"):
             self.assertEqual(read(intro + "\n\n- src/a.py\n- src/b.py"), (two, []), intro)
         self.assertEqual(read("- `src/a.py` - the new module\n  - uses `src/util.py`\n  - adds `foo()`\n- `src/b.py`"), (two, []))
         read("- Makefile asked by ops")
-        self.assertIn("cannot read the File Boundary entry", self.p.run("check", "infra", "design", ok=False).stdout)
+        self.assertIn("cannot read the File boundary entry", self.p.run("check", "infra", "design", ok=False).stdout)
 
     def test_deviations_cannot_hide(self) -> None:
         def read(body: str) -> "tuple[list[str], list[str], bool]":

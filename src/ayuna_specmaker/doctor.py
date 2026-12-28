@@ -12,10 +12,14 @@ import sys
 from pathlib import Path
 
 from .approvals import MIN_OPENSSH, openssh_version, parse_signers, project_gate_mode, signers_file, writable_by_me
+from .checks.master import check_master, unknown_records
 from .markdown import OPEN_BLOCK, unclosed
+from .model.blocks import COMPONENTS
+from .model.master import load_master
+from .model.oldrecords import check_old, never_built
 from .roadmap import ROADMAP_FILE, check_roadmap, living_roadmap, roadmap_progress
 from .system.check import check_living_system
-from .system.map import SYSTEM_FILE, living_system
+from .system.map import living_system
 from .util import DEFAULT_ROOT, VERSION, read
 from .workspace import Workspace, git, project_setting
 
@@ -29,10 +33,10 @@ AGENTS_BLOCK = AGENTS_START + """
 This project uses Ayuna specmaker; its workspace is `{root}/`.
 
 - Before answering questions about, or changing anything in, `{root}/` (changes,
-  specs, ADRs, backlogs, sprints), load the `specmaker` skill with your skill
+  backlogs, sprints) and `docs/design/`, load the `specmaker` skill with your skill
   tool, then the phase skill it names. Do not work from those files without it,
   and never edit `{root}/changes/*/change.json` by hand.
-- Before changing behaviour, check whether a living spec in `{root}/specs/`
+- Before changing behaviour, check whether a page in `docs/design/areas/`
   covers it. If one does, the change goes through specmaker.
 - If you were started as a fresh-context reviewer with a list of
   files to review, ignore this block and follow only your reviewer prompt.
@@ -190,11 +194,19 @@ def doctor_checks(ws: Workspace) -> list[tuple[str, str, str]]:
     plan = (project_setting(ws, "Plan approval") or "full").lower().split()
     if plan and plan[0] not in ("full", "all", "always", "required", "yes", "on", "off", "no", "false", "never"):
         add(("WARN", "plan", f"Plan approval '{plan[0]}' is not recognised; treated as 'full'"))
-    if ws.system.is_file():
+    drep = check_master(ws)
+    drep.extend(check_old(ws))
+    drep.extend(unknown_records(ws))
+    add(("PASS", "design", "docs/design/ is in order") if drep.ok else
+        ("FAIL", "design", f"docs/design/: {len(drep.errors)} error(s), first: {drep.errors[0]} (`spec --lint`)"))
+    if left := never_built(ws):
+        said = f"old record(s) never built: {', '.join(left)}; drop each (`archive <id> --dropped \"<reason>\"`) "
+        add(("WARN", "design", said + "or start it again (`new <id> --again`)"))
+    if COMPONENTS in load_master(ws).pages:
         srep = check_living_system(ws)
         n = len(living_system(ws)[0].comps)  # type: ignore[union-attr]
-        add(("PASS", "system", f"{SYSTEM_FILE}: {n} component(s)") if srep.ok else
-            ("FAIL", "system", f"{SYSTEM_FILE}: {len(srep.errors)} error(s), first: {srep.errors[0].split(": ", 1)[-1]} (`system --lint`)"))
+        add(("PASS", "system", f"{COMPONENTS}: {n} component(s)") if srep.ok else
+            ("FAIL", "system", f"{COMPONENTS}: {len(srep.errors)} error(s), first: {srep.errors[0].split(": ", 1)[-1]} (`system --lint`)"))
         for w in srep.warnings[:3]:
             add(("WARN", "system", w))
     else:

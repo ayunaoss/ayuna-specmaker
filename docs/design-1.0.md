@@ -1375,7 +1375,7 @@ refuse a DOCTYPE. Writing that ourselves would be the mistake.
 |---|---|---|
 | `markdown-it-py` | Used now | One reader (`markdown.py`) replaces three hand-written ones. Kept although it saves no code (X16): it reads code blocks and paragraphs as the standard defines them. A comment hides what a browser hides. An opener that its paragraph doesn't close is plain text; one that its list entry, quote or other block doesn't close is an error. So headings in code no longer count, and an open block is an error |
 | `pydantic` | Added in stage 5 | Today's checks of these files are a few lines each and tolerate unknown fields. Strict ones would change behaviour, and stage 5 replaces the formats |
-| `jinja2` | Added in stage 4 | Today's reports are short tables built from lists, so templates would add code. Stage 4 brings longer documents |
+| `jinja2` | Not used (stage 4) | Reports are short tables built from lists. The two forms for a record need only a title and an ID filled in, and pages of the master are copied, never generated, so a template language would add code |
 | `defusedxml` | Used since stage 3 | It refuses a DOCTYPE in test results. It brings in nothing else |
 | `psutil` | Not used | It would replace 20 lines that note which programs started the command. A compiled library is too much for a note that never decides anything |
 
@@ -1522,7 +1522,7 @@ the old skills' text for the commands it changes.
 | 1 | Trials T1, on a small one-skill copy with a stand-in for `next`, and T2; README lists the known 0.5.0 issues. **Done, except T1 on Codex and Antigravity,** which must be installed first |
 | 2 | uv project with Python 3.12 and direnv; the libraries of 11.5. Same behaviour except where 11.5 says so, all existing tests pass |
 | 3 | Git comparison and test evidence as functions; the probes become tests (7, 8.1, rules 1 and 2 of 8.5). **Done.** Left for later: rewind stopping on a teammate's change (8.4, stage 5), and the speed of `audit` on long histories (stage 6) |
-| 4 | Master design and records: format, checks, archive, dropped changes, starting again (3.6) |
+| 4 | Master design and records: format, checks, archive, dropped changes, starting again (3.6). **Done** for full, lite and `docs` changes. Until sprints sign their `code` (5), `gates` records each run's own files, so that a merged change can be dropped; a draft that nobody decided anything on is deleted with a note of the code changed on main, because Git can't tell whose it is. Left for the stage that builds the input: the statuses and names that come from statements, `ask` for a drop, accepted departures as known differences (5), the check that old records were on main in CI (6), the impact confirmation, the content of section 3, and kinds `roadmap` and `spike` (7), `init --site` (9) |
 | 5 | Statements, `ask`, `sign`, lite and full, review of design changes, reopening, baseline, rewind (5, 6, 8.1 to 8.4). Test evidence is used by gates and sign-off: accepting gaps, exemptions, the gate record, the `doctor` warning (7) |
 | 6 | `audit`, pull request check, CI workflow (8.5, 9, 10) |
 | 7 | Impact analysis with regression checks, challenge, ordering, one approach with the `security` gate, kinds `roadmap` and `spike` (4) |
@@ -1539,7 +1539,6 @@ the old skills' text for the commands it changes.
 | Each replacing library removes more code than it adds | 2 | It is left out |
 | Git edge cases: line endings, LFS, submodules, merge queues | 3 | Settled: see 8.1 |
 | Host settings marked * in section 9 | 6 | That control is described as a convention on that host |
-| **Comparison with Spec Kit:** what we miss, and whether specmaker is still worth keeping | Before 4, where most of the new work starts | If Spec Kit already does all of it, specmaker is dropped |
 | Turn savings (T4) | 9 | No figure is published |
 
 ---

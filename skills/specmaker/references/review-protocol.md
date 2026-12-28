@@ -8,9 +8,9 @@ notices, because it has nowhere else to look.
 
 Three phases use fresh-context reviewers:
 
-- ideate: optional lens review of the HLD.
+- ideate: optional lens review of sections 1 to 5.
 - accredit: mandatory design review.
-- sprint: mandatory spec-to-code verification.
+- sprint: mandatory design-to-code verification.
 
 ## 1. Dispatch
 
@@ -52,8 +52,8 @@ You are a fresh-context reviewer. You have no memory of any conversation. Use on
 1. Read your persona: <ABS>/references/personas/<lens>.md
 2. Read the shared reviewer rules: <ABS-specmaker>/references/review-protocol.md, section "Reviewer rules" only.
    Naming guide, for the critic, readiness and verifier lenses: <ABS-specmaker>/references/naming.md
-3. Review these files: <ABS paths: hld.md, lld.md, specs/..., adrs/..., contracts/..., plus files inside the
-   repository that these documents link to>
+3. Review these files: <ABS paths: docs/design/decisions/<id>.md, contracts/..., probes/*.md, the master pages
+   that section 8 changes, plus pages and records that these documents link to>
 4. Settled review outcomes (do not re-raise them unless you have new evidence): <ABS>/ledger.md
 5. Project charter: <ABS>/specmaker/project.md
 Mode: <REVIEW | BRAINSTORM | VERIFY>. Track: <lite | full>. Round: <N>. Scope: <whole document | sections changed since round N-1: ...>

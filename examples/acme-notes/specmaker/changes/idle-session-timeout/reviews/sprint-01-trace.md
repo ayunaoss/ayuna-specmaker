@@ -1,6 +1,6 @@
 # Traceability: idle-session-timeout
 
-Generated 2026-11-10T17:12:00+05:30 by specmaker.py trace. 4 scenario(s), 4 with tests, 0 without.
+Generated 2026-11-10T17:12:00+05:30 by specmaker trace. 4 scenario(s), 4 with tests, 0 without.
 
 | Scenario | Requirement | Stories | Status | Tests | Other code refs |
 |---|---|---|---|---|---|

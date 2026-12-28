@@ -1,12 +1,12 @@
 ---
 name: specmaker-propose
 description: >-
-  Specmaker propose phase. Turns an HLD (or a clear request, on the lite track)
-  into a Low-Level Design (lld.md), behaviour specs with requirement and scenario
-  IDs (specs/), Architecture Decision Records for framework, data and deployment
-  choices (adrs/), and interface contracts (contracts/), confirming each section
-  with the user. Use when a specmaker change is in the propose phase, or the user
-  asks to design, specify or write the LLD for one.
+  Specmaker propose phase. Turns the settled approach (or a clear request, on the
+  lite track) into a complete design in the change's decision record: decisions
+  with their options, build plan with the file boundary, and the exact new text
+  for the master design, with requirement and scenario IDs, confirming each
+  section with the user. Use when a specmaker change is in the propose phase, or
+  the user asks to design or specify one.
 license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared references).
 metadata:
@@ -14,7 +14,7 @@ metadata:
   version: "0.5.0"
 ---
 
-# Propose: LLD, specs, decisions
+# Propose: decisions, build, changes to the design
 
 **Goal:** a design complete enough that an engineer who was not in the room can
 build it without making a single design decision. That is the bar the accredit
@@ -28,132 +28,125 @@ R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME
 
 Call the printed folder `SM`; run `specmaker` from the project root (missing? `uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`). If nothing prints, ask the user to install all seven specmaker skills side by side, or to set `SPECMAKER_HOME`. This skill's files: `$SM/../specmaker-propose/`.
 
-- Read `$SM/references/conventions.md` and `$SM/references/spec-format.md` first.
+- Read `$SM/references/conventions.md` and `$SM/references/record-format.md` first.
 
-**Outputs, all in `changes/<id>/`:**
+**Outputs:**
 
-| File | Template | Purpose |
-|---|---|---|
-| `lld.md` | `assets/templates/lld.md` | How it is built |
-| `specs/<capability>/spec.md` | `assets/templates/spec.md` | What it must do (delta specs) |
-| `adrs/NNNN-<title>.md` | `assets/templates/adr.md` | Why each significant choice was made |
-| `probes/U<n>-<slug>.md` | `assets/templates/probe.md` | What a probe learned, for each unknown of class probe |
-| `contracts/*` | none | Machine-readable interfaces (OpenAPI, JSON Schema, proto, SQL DDL), where they apply |
-| `system.md` | `assets/templates/system.md` | Components added, changed or removed, when the project has a system map |
+| File | Purpose |
+|---|---|
+| `docs/design/decisions/<id>.md` | The record: sections 6 to 8 on the full track, all eight on lite. `new` created it from the template |
+| `changes/<id>/probes/U<n>-<slug>.md` | What a probe learned, for each unknown of class probe (`assets/templates/probe.md`) |
+| `changes/<id>/contracts/*` | Drafts of machine-readable interfaces (OpenAPI, JSON Schema, proto, SQL DDL), where they apply |
 
 ## Steps
 
 ### 1. Ingest
 
-Run `status`. Read `hld.md` (full track), `ledger.md`, `project.md`, and the
-living specs this change touches (`spec`, then `spec <REQ-ID>` for the
-details), and the system map if there is one (`system`; `$SM/references/system-map.md`).
-Read the code areas named in the HLD.
+Run `status`. Read the record, `ledger.md`, `project.md`, and the master pages
+this change touches (`spec`, then `spec <REQ-ID>` for one requirement; `system`
+for the components, `$SM/references/system-map.md`). Read the code areas named
+in section 2.
 
-On the **lite track** there is no HLD. Run a short version of the ideate
-conversation instead: problem, goal, non-goals, the chosen approach and the
-appetite (`set <id> appetite <sprints>`, default 1), in a few questions. Record them in the ledger and in LLD section 1.
+On the **lite track** sections 1 to 5 are still empty. Run a short version of
+the ideate conversation: problem, goal, non-goals, impact, the chosen approach
+and the appetite (`set <id> appetite <sprints>`, default 1), in a few questions.
+Fill the sections with the answers, impact first.
 
-Then propose a **section plan** to the user: which capabilities get delta specs
-(new or modified, with their ID prefixes), which decisions need ADRs, which
-contracts are needed, and the unknowns you already see. Agree on it before
-writing anything.
+Then propose a **section plan** to the user: which requirements and other blocks
+are added or changed (with ID prefixes for new capabilities), which decisions
+are open, which contracts are needed, and the unknowns you already see. Agree on
+it before writing anything.
 
 ### 1a. Unknowns first, and probes
 
-Read `$SM/references/unknowns.md`. Fill LLD section 14 before the sections that
-depend on it: carry every HLD unknown with its ID, add what the code and the
-section plan raise, and recommend a class for each. Settle the resolve and
-probe rows now: an unknown settled before the lock costs an edit; one found
-after it costs an amendment and reopened sprints. Prefer a probe to a spike
-whenever an agent can answer it in an hour.
+Read `$SM/references/unknowns.md`. Complete section 4 before the sections that
+depend on it: add what the code and the section plan raise, and recommend a
+class for each. Settle the resolve and probe rows now: an unknown settled before
+the lock costs an edit; one found after it costs an amendment and reopened
+sprints. Prefer a probe to a spike whenever an agent can answer it in an hour.
 
-### 2. Decisions first (ADRs)
+### 2. Decisions (section 6)
 
-Read [adr-guide.md](references/adr-guide.md) for the decision topics
-(framework, data, deployment and so on) and when each needs an ADR.
+Read [decision-guide.md](references/decision-guide.md) for the topics
+(framework, data, deployment and so on) and what each decision needs.
 
-- Write an ADR only for a decision that is **new or changed** relative to
-  `project.md`. Choices `project.md` already settles need none.
-- Each ADR compares at least two real options against named decision drivers.
-  Recommend one, explain the reason, and ask the user to choose. Set
-  `Status: Accepted` only after they agree.
-- Settle decisions before the LLD sections that depend on them, so the
-  design is reasoned, not rationalised.
+- Record only what is **new or changed** relative to `project.md`, the master
+  and earlier decisions. What they settle needs none.
+- A costly decision compares at least two real options. Recommend one, explain
+  the reason, and ask the user to choose. Never write it down as decided before
+  they agree.
+- Settle decisions before the sections that depend on them, so the design is
+  reasoned, not rationalised.
+- Answer the lines about new dependencies or services, and about login, secrets,
+  personal data or payments.
 
-### 3. LLD, section by section
+### 3. Changes to the design (section 8)
 
-Copy the LLD template. Work through it in this order, pausing after each group
-for the user's go-ahead (one question per message):
+Follow record-format.md exactly. Work through it in this order, pausing after
+each group for the user's go-ahead (one question per message):
 
-1. Context and Scope → Architecture → Data Model
-2. Interfaces and Contracts → Behaviour and Error Handling
-3. Cross-Cutting Concerns → Technology and Deployment
-4. Alternatives Considered → Test Strategy → Migration and Rollout
-5. Implementation Phases → File Boundary → Risks → Traceability
+1. Structure → Data
+2. Requirements, one capability at a time
+3. Interfaces → Flows and errors
+4. Cross-cutting → Technology and deployment → Key decisions
 
-Rules for the LLD:
-
-- Every decision the implementer would otherwise have to make goes into the LLD
-  or an ADR. Examples: names of new modules, schema fields and types, error
-  codes, retry and timeout values, config keys, library versions.
+- Write and save one page at a time, so an interrupted session keeps its
+  progress. In guided mode, ask "Approve the <page> changes?" after each:
+  archive copies this text word for word.
+- Requirements say *what*, never *how*, in present tense, describing the system
+  **after** the change ("The system SHALL lock the account after 5 failed
+  attempts"), never the change itself ("now locks"). Cover error, limit and
+  permission behaviour, not just the happy path.
+- A non-goal that users might expect gets a requirement or nothing, never a
+  vague mention.
+- Every decision the implementer would otherwise have to make is written down.
+  Examples: names of new modules, schema fields and types, error codes, retry
+  and timeout values, config keys, library versions.
 - Choose those names by `$SM/references/naming.md`. Record any repository
   rule that overrides it in `project.md` → Conventions.
-- **Implementation Phases** must leave the system buildable and testable after
-  each phase. These become the backbone of the sprint plan.
 - For deployment, configuration and pipeline work, the values **are** the
   design: write each one down, and what is left out on purpose ("no
   autoscaler"). The sprint may add nothing that is not written.
-- **File Boundary** lists the exact repository files to create, modify or
+- A change with no behaviour change at all (pure refactor, tooling) runs
+  `set <id> skip_specs true` and says why in section 5. Never invent a
+  requirement to satisfy the checker.
+
+### 4. Build (section 7)
+
+- **Phases** must leave the system buildable and testable after each one. They
+  become the backbone of the sprint plan.
+- **File boundary** lists the exact repository files to create, modify or
   delete, never a folder. Use a glob only for generated output. The backlog
   and the sprint are held to this list.
-- A section that truly does not apply says `N/A - <reason>`. Do not delete it.
-
-### 4. Delta specs
-
-Write and save one capability at a time, so an interrupted session keeps its
-progress. Before each one, tell the user which capability you are writing.
-In guided mode, ask "Approve the <capability> spec?" after each one: archive
-merges this text word for word, so it gets the same go-ahead as each LLD
-section.
-
-- Follow spec-format.md exactly. Requirements say *what*, never *how*.
-- Write them in present tense, describing the system **after** the change
-  ("The system SHALL lock the account after 5 failed attempts"), never the
-  change itself ("now locks"). Archive merges this text word for word.
-- Cover error, limit and permission behaviour, not just the happy path. Every
-  Non-Goal that users might expect gets either a requirement or nothing; never
-  a vague mention.
-- A change with no behaviour change at all (pure refactor, tooling) runs
-  `set <id> skip_specs true` and says why in the LLD. Never invent a
-  requirement to satisfy the checker.
+- **Contracts** declares each contract the change alters
+  (`- lib-a/api: compatible`, or `breaking (D3)`).
+- A field that truly does not apply says `N/A: <reason>`. Do not delete it.
 
 ### 5. Self-consistency pass
 
-Before leaving the phase, check the whole set yourself:
+Before leaving the phase, check the whole record yourself:
 
-- Every HLD goal maps to at least one requirement, or the LLD explains why not.
-- Nothing normative (SHALL or MUST behaviour) appears only in the LLD. Move it
-  into a spec.
-- The LLD, the specs, the ADRs and the contracts agree on names, fields, error
-  codes and limits.
-- Nothing duplicates or contradicts a living spec that this change does not
+- Every goal maps to at least one requirement, or section 3 explains why not,
+  and every requirement has its row in the challenge table.
+- Nothing normative (SHALL or MUST behaviour) appears outside the requirements.
+- Sections 6, 7 and 8 and the contracts agree on names, fields, error codes and
+  limits.
+- Nothing duplicates or contradicts a master page that this change does not
   modify.
-- With a system map: every File Boundary path lies in a component (or the
-  delta adds one), new capabilities name their owner, and Interfaces declares
-  each contract the change alters (`- lib-a/api: compatible`, or
-  `breaking (ADR NNNN)`).
+- With components: every path of the file boundary lies in one (or section 8
+  adds one), and new capabilities name their owner.
 - Every unverified choice is a row in Unknowns, and every probe is answered.
-- List every place where the LLD or an ADR decides differently from the HLD or
-  a ledger decision, and every new external interface or dependency. The user
-  decides each one; never silently change either side to make them agree.
+- List every place where section 6 or 8 decides differently from section 5, the
+  master, an earlier decision or the ledger, and every new external interface or
+  dependency. The user decides each one, and `Contradictions:` says how it was
+  settled; never silently change either side to make them agree.
 
 Fix what you find. Then run `check <id> design` and fix every error. Review the
 warnings with the user.
 
 ### 6. Close
 
-Give the user the file list and the LLD's TL;DR, and ask whether the design is
+Give the user the record's path and TL;DR, and ask whether the design is
 ready for review. On a yes, run `phase <id> accredit` and hand over to
 `specmaker-accredit`. Tell the user that it runs fresh-context reviewers, then
 asks them for a verdict.

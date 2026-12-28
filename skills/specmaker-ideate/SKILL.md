@@ -2,8 +2,9 @@
 name: specmaker-ideate
 description: >-
   Specmaker ideate phase. Free-flowing, challenging conversation that turns a raw
-  idea into a High-Level Design (hld.md): problem, users, goals and non-goals,
-  success measures, solution shape, alternatives, risks. Use when the user wants
+  idea into sections 1 to 5 of a decision record: problem, users, goals and
+  non-goals, success measures, impact, challenge, unknowns, solution shape,
+  alternatives. Use when the user wants
   to brainstorm, explore or shape an idea inside a specmaker workspace, or a
   change is in the ideate phase.
 license: MIT
@@ -13,12 +14,13 @@ metadata:
   version: "0.5.0"
 ---
 
-# Ideate: from idea to HLD
+# Ideate: from idea to a settled approach
 
-**Goal:** a short HLD that a newcomer can read in ten minutes and understand
-*what* problem we are solving, *for whom*, *why this shape of solution*, and
-*what we decided not to do*. It is not an LLD. Data models, APIs and libraries
-come later.
+**Goal:** sections 1 to 5 of the record `docs/design/decisions/<id>.md`, short
+enough that a newcomer can read them in ten minutes and understand *what*
+problem we are solving, *for whom*, *why this shape of solution*, and *what we
+decided not to do*. Data models, APIs and libraries come later, in sections 6
+to 8, which stay empty until then.
 
 **Locate specmaker** (your harness may not say where this skill lives):
 
@@ -28,7 +30,8 @@ R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME
 
 Call the printed folder `SM`; run `specmaker` from the project root (missing? `uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`). If nothing prints, ask the user to install all seven specmaker skills side by side, or to set `SPECMAKER_HOME`. This skill's files: `$SM/../specmaker-ideate/`.
 
-- Read `$SM/references/conventions.md` before starting.
+- Read `$SM/references/conventions.md` and the first part of
+  `$SM/references/record-format.md` ("The record") before starting.
 - Read `$SM/references/review-protocol.md` only if you run the optional lens review.
 
 ## Steps
@@ -37,8 +40,9 @@ Call the printed folder `SM`; run `specmaker` from the project root (missing? `u
 
 - Run `status`. If no change exists, follow the triage step in the `specmaker`
   skill first: a full-track change starts here; a lite change skips this phase.
-- Read `project.md`, `ledger.md` if present, the living-spec inventory
-  (`spec`) and, if `specmaker/system.md` exists, the system map (`system`). In an existing codebase, look at the code areas the idea touches
+- Read `project.md`, `ledger.md` if present, the master design
+  (`docs/design/README.md` and the pages the idea touches) and the inventories
+  of requirements (`spec`) and components (`system`). In an existing codebase, look at the code areas the idea touches
   before asking questions, so your questions are informed.
 - If `specmaker/roadmap.md` exists, run `roadmap` and suggest the milestone
   this change belongs to. Once the user agrees, add the change id to that
@@ -65,8 +69,8 @@ Cover these, in whatever order the conversation goes:
 - **Shape:** two or three candidate approaches, including "buy or reuse
   instead of build" and "do nothing". Push on the weakest point of each.
 - **Risks and unknowns:** what would make this fail? What are we guessing?
-  Register each unknown (HLD section 9: `U1`, `U2`...) with what it affects and
-  a class: resolve, probe, spike or assume (see the template). The propose
+  Register each unknown (section 4: `U1`, `U2`...) with what it affects and
+  a class: resolve, probe, spike or assume (`unknowns.md`). The propose
   phase answers or probes them before the design is locked.
 
 Behaviour during the conversation:
@@ -82,55 +86,60 @@ Behaviour during the conversation:
   sentences so the user can correct drift early.
 - Record firm decisions as they happen:
   `ledger <id> --kind decision "<decision and reason>"`.
-- If the user wants to stop and continue later, write what you have to
-  `hld.md`, with open questions as rows of the Unknowns table, so the next session can pick
-  up from the file.
+- If the user wants to stop and continue later, write what you have to the
+  record, with open questions as rows of the Unknowns table, so the next
+  session can pick up from the file.
 
-### 3. Draft the HLD
+### 3. Write sections 1 to 5
 
 When the problem, scope and shape are clear, ask once: "Ready for me to write
-the HLD?" Then copy `assets/templates/hld.md` to `changes/<id>/hld.md` and fill
-it in.
+it down?" Then fill sections 1 to 5 of the record that `new` created.
 
 - Use the user's words for the problem. Use your own words for the solution
   overview.
-- **Alternatives Weighed** must list each option discussed, with the concrete
-  reason it lost. These carry forward into ADRs in the propose phase.
+- **Impact** (section 2): go through the pages, components and code the idea
+  touches. Say what must keep working.
+- **Challenge** (section 3): one row per goal or feature that will need a
+  requirement. What happens without it? Is there a simpler option? Then the
+  line `Contradictions:`, with the master, a decision or the ledger, and how
+  each was settled, or `none`.
+- **Alternatives** (section 5) lists each option discussed, with the concrete
+  reason it lost. Propose compares them again where a decision is costly.
 - Include a Mermaid context diagram: the system as one box, with the actors and
   external systems around it.
-- Keep it under about 2,500 words. Write the `> **TL;DR**` last.
+- Keep each section within the limit the template names. Write the
+  `> **TL;DR**` last.
 
-Run `check <id> hld` and fix every error.
+Run `check <id> record` and fix every error.
 
 ### 4. Optional lens review
 
 For a risky or novel idea, offer a fresh-context lens review **before** the user
-signs off on the HLD. It costs one reviewer per lens.
+agrees on it. It costs one reviewer per lens.
 
 - Pick three to five lenses from [lenses.md](references/lenses.md) that fit the
   idea (for example, "cost and scale" for a data pipeline, or "migration" for a
   rewrite).
 - Dispatch per review-protocol.md with `Mode: BRAINSTORM`. Each reviewer gets the
   absolute path of `$SM/../specmaker-ideate/references/lenses.md` with the
-  instruction "read only the section `## <lens>`" as its persona, plus `hld.md`, `project.md` and the
-  ledger. Reports go to `reviews/ideate-r1-<lens>.md`.
+  instruction "read only the section `## <lens>`" as its persona, plus the record and `project.md`. Reports go to `reviews/ideate-r1-<lens>.md`.
 - Summarise the two or three objections that matter most. Discuss each with
-  the user, update the HLD, and record each outcome in the ledger.
+  the user, update the record, and record each outcome in the ledger.
 
 ### Re-entry after `amend --to ideate`
 
 A change request altered goals, scope or the solution's shape. Read the
 requests being applied (`cr list` and `requests/CR-NNN.md`). Revise only the
-affected HLD sections, with the user, one question at a time. Record each
+affected sections (1 to 5), with the user, one question at a time. Record each
 revised decision in the ledger with `--ref CR-NNN`. Then continue to propose
 as usual.
 
 ### 5. Close
 
-Show the user the HLD path, the TL;DR, and the unknowns that remain, with
+Show the user the record's path, the TL;DR, and the unknowns that remain, with
 their classes. An unknown that blocks the shape of the solution is answered
 now; the rest go forward to propose with their IDs. Never turn a question into
 a silent assumption: an assumption is a registered unknown of class assume.
 
-When the user agrees the HLD is right, run `phase <id> propose`. Then tell them
+When the user agrees that it is right, run `phase <id> propose`. Then tell them
 the next step is the propose phase (`specmaker-propose`).

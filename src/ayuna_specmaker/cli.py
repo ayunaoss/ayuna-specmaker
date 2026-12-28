@@ -7,8 +7,9 @@ from __future__ import annotations
 import argparse
 
 from .approvals import CR_OUTCOMES, LEDGER_KINDS
+from .commands.archive import cmd_archive
 from .commands.changes import cmd_amend, cmd_cr, cmd_impact, cmd_rewind
-from .commands.lifecycle import cmd_accredit, cmd_archive, cmd_check, cmd_list, cmd_new, cmd_phase, cmd_set, cmd_status
+from .commands.lifecycle import cmd_accredit, cmd_check, cmd_list, cmd_new, cmd_phase, cmd_set, cmd_status
 from .commands.records import cmd_coverage, cmd_export, cmd_ledger, cmd_roadmap, cmd_spec, cmd_system, cmd_trace
 from .commands.setup import cmd_approvers, cmd_doctor, cmd_init, cmd_verify
 from .commands.sprint import cmd_approve_plan, cmd_attempt, cmd_gates, cmd_signoff, cmd_sprint_start
@@ -31,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--track", choices=TRACKS, default="full")
     s.add_argument("--appetite", type=int, metavar="SPRINTS",
                    help="the most sprints this change is worth (default: 3 on the full track, 1 on lite)")
+    s.add_argument("--again", action="store_true", help="start a dropped feature again, as <id>-2")
     s.set_defaults(fn=cmd_new)
     s = sub.add_parser("list", help="list changes")
     s.add_argument("--json", action="store_true")
@@ -39,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("id", nargs="?")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_status)
-    s = sub.add_parser("check", help="lint artifacts: hld lld specs adrs system design backlog sprint:N all")
+    s = sub.add_parser("check", help="check a change: record system design backlog sprint:N all")
     s.add_argument("id")
     s.add_argument("what", nargs="*")
     s.add_argument("--json", action="store_true")
@@ -68,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--reason", required=True)
     s.add_argument("--cr", help="change request(s) decided as 'amend' that this amendment applies, comma-separated")
     s.add_argument("--to", choices=["propose", "ideate"], default="propose",
-                   help="phase to return to: ideate when the HLD (goals, scope, shape) changes, else propose")
+                   help="phase to return to: ideate when goals, scope or approach change, else propose")
     s.add_argument("--over-budget", metavar="REASON", help="HUMAN gate: exceed the project.md amendment budget, with a reason")
     s.add_argument("--wording-only", action="store_true",
                    help="HUMAN gate: meaning-neutral wording fix; signed-off sprints are not reopened, IDs must not change")
@@ -153,11 +155,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", help="write markdown here (relative to the change dir)")
     s.add_argument("--strict", action="store_true", help="exit 1 when any scenario has no test")
     s.set_defaults(fn=cmd_trace)
-    s = sub.add_parser("archive", help="merge delta specs into living specs and archive the change")
+    s = sub.add_parser("archive", help="update the master design with the change and archive it, or drop it")
     s.add_argument("id")
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--dropped", metavar="REASON",
+                   help="end a change that will not be built: a draft is deleted; once a person decided something on it, it stays on record (HUMAN gate)")
+    s.add_argument("--accept", nargs=2, action="append", metavar=("unchanged:FILE", "REASON"),
+                   help="with --dropped: a person accepts a file that differs from what it was without the change")
+    s.add_argument("--by", help="name of the human dropping a change that is no mere draft (chat mode)")
     s.set_defaults(fn=cmd_archive)
-    s = sub.add_parser("coverage", help="scenario -> test coverage across all living specs")
+    s = sub.add_parser("coverage", help="scenario -> test coverage across the master design")
     s.add_argument("--capability", help="limit to one capability path (and its children)")
     s.add_argument("--out", help="write markdown to this path")
     s.add_argument("--strict", action="store_true", help="exit 1 when any scenario has no test")
@@ -181,16 +188,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--allowed-signers", help="allowed signers file to trust (CI: a file the agent cannot change)")
     s.add_argument("--base", help="git ref (e.g. origin/main): fail if any approval file was deleted or modified since")
     s.set_defaults(fn=cmd_verify)
-    s = sub.add_parser("spec", help="list living specs, print one requirement by ID, or lint them (--lint)")
+    s = sub.add_parser("spec", help="list the requirements of the master design, print one by ID, or lint the master (--lint)")
     s.add_argument("req", nargs="?")
     s.add_argument("--json", action="store_true")
-    s.add_argument("--lint", action="store_true", help="lint all living specs; exit 1 on errors")
+    s.add_argument("--lint", action="store_true", help="lint docs/design/; exit 1 on errors")
     s.set_defaults(fn=cmd_spec)
     s = sub.add_parser("system", help="show the system map, lint it (--lint), or name the owner of paths (--owner)")
-    s.add_argument("--change", help="show the map as it will be after this change's system delta")
+    s.add_argument("--change", help="show the map as it will be after this change")
     s.add_argument("--owner", nargs="+", metavar="PATH", help="print the component that owns each path")
     s.add_argument("--json", action="store_true")
-    s.add_argument("--lint", action="store_true", help="lint the living map against the specs and files; exit 1 on errors")
+    s.add_argument("--lint", action="store_true", help="lint the map against the area pages and files; exit 1 on errors")
     s.set_defaults(fn=cmd_system)
     s = sub.add_parser("roadmap", help="show progress toward the milestones in roadmap.md, or lint it (--lint)")
     s.add_argument("--json", action="store_true")

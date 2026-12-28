@@ -29,10 +29,10 @@ that run. `S` stands for the `specmaker` command. Human gates were in chat mode 
 The last row is where agentic speed is lost. Everything below pushes unknowns
 up this table.
 
-## 1. Ideate: the register starts in the HLD
+## 1. Ideate: the register starts in section 4
 
 While shaping the idea, the agent asks "what are we guessing?" and records
-each answer as a row of the HLD's Risks and Unknowns section, with a class:
+each answer as a row of section 4 of the record, with a class:
 
 ```markdown
 | ID | Unknown | Affects | Class | Answer, assumption or tripwire |
@@ -49,37 +49,38 @@ each answer as a row of the HLD's Risks and Unknowns section, with a class:
   Priya, who owns the mobile apps.
 - **assume**: cheap if wrong. It gets a tripwire instead of work.
 
-The answers can wait for the LLD, so the HLD check only warns:
+The answers can wait for the propose phase, so the check only warns:
 
 ```text
 $ S new share-notes --track full
 created specmaker/changes/share-notes/ (track=full, phase=ideate)
+record: docs/design/decisions/share-notes.md
 
-$ S check share-notes hld
-== hld: PASS (0 error(s), 4 warning(s))
-  WARN    hld.md unknown U1: no answer yet: settle it before accreditation (the answer)
-  WARN    hld.md unknown U2: no answer yet: settle it before accreditation (the answer the probe found)
+$ S check share-notes record
+== record: PASS (0 error(s), 4 warning(s))
+  WARN    record unknown U1: no answer yet: settle it before accreditation (the answer)
+  WARN    record unknown U2: no answer yet: settle it before accreditation (the answer the probe found)
 ...
 ```
 
 ## 2. Propose: settle what can be settled now
 
-The propose phase fills the LLD's Unknowns section **first**, before the
-sections that depend on it.
+The propose phase completes the register **first**, before the sections that
+depend on it.
 
 **U1, resolve.** The agent reads `src/notes/session.py`: `validate` returns a
 user id and refreshes the idle timer. A share link that reused it would sign
-the reader in. That answer becomes ADR 0001 ("share links are their own
+the reader in. That answer becomes decision D1 ("share links are their own
 tokens") and a ledger entry.
 
 **U2, probe.** The design for revoking links depends on what sign-out does.
-The LLD names the probe note before the probe has run, so the design check
+The register names the probe note before the probe has run, so the design check
 holds:
 
 ```text
 $ S check share-notes design
 == design: FAIL (1 error(s), 0 warning(s))
-  ERROR   lld.md unknown U2: class probe needs a probe note: probes/U2-<slug>.md with a '## Answer' section
+  ERROR   record unknown U2: class probe needs a probe note: probes/U2-<slug>.md with a '## Answer' section
 ```
 
 The agent writes a throwaway script under `probes/U2/`, never in `src/`, and
@@ -102,8 +103,8 @@ $ S check share-notes design
 == design: PASS (0 error(s), 0 warning(s))
 ```
 
-The HLD's warnings have gone too. The LLD carries every HLD row forward with
-the same ID, which `check` enforces, so the answers live there.
+The warnings have gone too: every row has its answer. Rows are never removed, so
+the reviewers see what was asked and how it was settled.
 
 **U3, spike, and U4, assume.** These stay open, but not vague. The design is
 written on a stated assumption, with a way out:
@@ -173,11 +174,11 @@ $ S check share-notes backlog
 $ S accredit share-notes --verdict approved --by Alex
 == accreditation preconditions: PASS (0 error(s), 0 warning(s))
 share-notes: verdict APPROVED recorded for Alex (via chat)
-locked 5 design file(s). Any later edit breaks the lock and requires `amend`.
+locked 2 design file(s). Any later edit breaks the lock and requires `amend`.
 plan approved in the same decision: 3 stories in 2 sprint(s). A later change to backlog.md needs `approve-plan`.
 ```
 
-The five locked files include the probe note, so an answer the reviewers
+The two locked files are the record and the probe note, so an answer the reviewers
 relied on cannot change quietly later. In signed mode this is one signed
 statement binding both the design lock and the backlog's digest. Alex reviewed the same two things as before; only the
 second signature is gone. Scrum has nothing left to approve:
@@ -221,26 +222,26 @@ request before sprint 2 started, with no code built on the wrong format.
 ## 5. Sprint 2: the unknown nobody listed
 
 As sprint 2 starts, Kim from the web team mentions that the web router
-lower-cases URL paths. The LLD fixed `secrets.token_urlsafe`, whose tokens
+lower-cases URL paths. The design fixed `secrets.token_urlsafe`, whose tokens
 mix upper and lower case: on the web, half the links would break. No one had
 asked how links are routed, so it was never in the register.
 
 The agent records it as an **escaped** unknown. Because the fix contradicts
-the locked LLD, it is also a blocker change request, decided by a person:
+the locked design, it is also a blocker change request, decided by a person:
 
 ```text
 $ S sprint-start share-notes 2
 share-notes: sprint 2 active with S2, S3
 sprint file: sprints/sprint-02.md (create it from the sprint template)
 
-$ S ledger share-notes --kind escaped "The web router lower-cases URL paths (Kim, web team), so the mixed-case tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and LLD section 3."
+$ S ledger share-notes --kind escaped "The web router lower-cases URL paths (Kim, web team), so the mixed-case tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link."
 L-005 recorded
 
-$ S cr add share-notes --title "Share tokens must survive a lower-casing router" --by Kim --reason "The web router lower-cases paths; LLD section 3 fixes token_urlsafe." --blocker
+$ S cr add share-notes --title "Share tokens must survive a lower-casing router" --by Kim --reason "The web router lower-cases paths; the design fixes token_urlsafe." --blocker
 CR-001 recorded as PARKED (blocker): requests/CR-001.md
 blocker: triage it now (impact analysis, then `cr decide`).
 
-$ S cr decide share-notes CR-001 --outcome amend --reason "Wrong token alphabet in the LLD; no code yet." --by Alex
+$ S cr decide share-notes CR-001 --outcome amend --reason "Wrong token alphabet in the design; no code yet." --by Alex
 CR-001: amend (decided by Alex, via chat)
 next: run `impact`, optionally `rewind`, then `amend share-notes --cr CR-001 --to ideate|propose`
 
@@ -248,7 +249,7 @@ $ S amend share-notes --cr CR-001 --to propose --reason "token alphabet (escaped
 share-notes: reopened design (sprint -> propose) for CR-001. Re-accreditation is required; signed-off sprints affected by the change reopen when it is re-approved.
 ```
 
-The agent changes LLD section 3 to `secrets.token_hex(24)` and adds the
+The agent changes the block "Share link" to `secrets.token_hex(24)` and adds the
 lesson to the register as U5 (resolve: "the web router lower-cases paths").
 The two required lenses review the change again, and Alex gives one decision:
 
@@ -259,7 +260,7 @@ $ S check share-notes design
 $ S accredit share-notes --verdict approved --by Alex
 == accreditation preconditions: PASS (0 error(s), 0 warning(s))
 share-notes: verdict APPROVED recorded for Alex (via chat)
-locked 5 design file(s). Any later edit breaks the lock and requires `amend`.
+locked 2 design file(s). Any later edit breaks the lock and requires `amend`.
 plan approved in the same decision: 3 stories in 2 sprint(s). A later change to backlog.md needs `approve-plan`.
 changed requirements since last approval: none
 ```
@@ -301,16 +302,16 @@ The retro's metrics include the register and the escaped count. For each
 escaped unknown it asks one question: what question at propose would have
 found it? Here, "how is every new URL routed, on web and on mobile?" That
 question goes into `project.md` under Rules by Phase, so the next change with
-a URL asks it during propose. Then the specs merge and the change is
+a URL asks it during propose. Then the master is updated and the change is
 archived:
 
 ```text
 $ S archive share-notes
-create  specs/notes/sharing/spec.md
-add     [SHARE-01] -> notes/sharing
-add     [SHARE-02] -> notes/sharing
-verified: 2 added, 0 modified, 0 removed, 3 untouched
-adr     adrs/0001-share-links-are-not-sessions.md -> adrs/0003-share-links-are-not-sessions.md
+added    README.md: Share links are not sessions
+added    areas/notes/sharing.md: Purpose
+added    areas/notes/sharing.md: Requirement: [SHARE-01] Open a shared note
+added    areas/notes/sharing.md: Requirement: [SHARE-02] Revoke a link
+...
 ```
 
 ## What it cost, in decisions
@@ -337,7 +338,3 @@ verifier and sign-off run again.
   stories that depend on them behind them.
 - **Count what escaped, and ask why.** Each escaped unknown turns into a
   propose-time question for the next change.
-- **Older changes are unaffected.** The register is required only on
-  full-track changes started after this feature. The idle-timeout change in
-  this example predates it, and this run begins by archiving it unchanged; the
-  example's `project.md` needed only the one optional line.

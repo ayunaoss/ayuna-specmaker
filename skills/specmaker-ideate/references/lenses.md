@@ -2,8 +2,8 @@
 
 Each lens is a persona for one fresh-context reviewer. A reviewer reads **only
 its own section**, plus the reviewer rules in `review-protocol.md` (its
-absolute path is in your prompt). Every lens works on an HLD, not on code.
-Findings that need detail the HLD does not yet have are `question` findings,
+absolute path is in your prompt). Every lens works on sections 1 to 5
+of a record, not on code. Findings that need detail those do not yet have are `question` findings,
 never Blockers.
 
 ## yagni
@@ -31,7 +31,7 @@ accessibility gaps.
 
 **Migration and compatibility.** What existing users, data, clients or APIs are
 affected? How do they move over, and can that be rolled back halfway? Flag any
-breaking change the HLD does not state explicitly.
+breaking change section 2 does not state explicitly.
 
 ## operability
 

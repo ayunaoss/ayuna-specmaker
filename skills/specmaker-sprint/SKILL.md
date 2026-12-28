@@ -61,13 +61,13 @@ something known to be wrong) is triaged at once, with the user.
 
 In dependency order:
 
-1. **Read** the story's scenarios (`spec <ID>`, delta specs), the LLD
-   sections it touches, and its tasks.
+1. **Read** the story's scenarios and the decisions and blocks it touches
+   (sections 6 to 8 of the record), and its tasks.
 2. **Tests first:** one test per covered scenario, named with its ID
    (`test_idle_session_expires__AUTH_01_1` plus `covers: AUTH-01.1`). Watch
    them fail for the right reason.
-3. **Implement** exactly as the LLD and ADRs say, with the names and values
-   the LLD fixed, and only the tasks listed. Name anything new by
+3. **Implement** exactly as the record says, with the names and values
+   it fixed, and only the tasks listed. Name anything new by
    `$SM/references/naming.md`, after the repository's own rules.
 4. **Run** the story's tests and the relevant existing suite.
 5. **Tick** tasks in `backlog.md` only when done and passing. Never tick
@@ -82,13 +82,13 @@ the user and end your turn. Never use `--resume` before they answer. Whenever
 you end your turn with a story unfinished, first run
 `attempt <id> S3 --wait "<what you need>"`, so waiting does not count.
 
-You may delegate a story to a subagent: give it the story, its LLD sections
+You may delegate a story to a subagent: give it the story, its sections of the record
 and the rules below, and review its diff before ticking.
 
 **Stay inside the design:**
 
 - **Build nothing extra** (conventions §5). Before ticking a task, read its
-  diff: each added block traces to a line of the LLD, an ADR, a spec or the
+  diff: each added block traces to a line of the record or the
   task. Remove what does not. If the design seems wrong or incomplete, say
   so; do not fix it in the code.
 - Change only files in the sprint's task `files:` lists. If another file must
@@ -98,7 +98,7 @@ and the rules below, and review its diff before ticking.
   - **Small and invisible** (a private helper's name): decide, and note it as
     `- [x] <decision> - reason`. In deployment, configuration and pipeline
     files no setting is invisible: ask.
-  - **Anything observable, or contradicting the LLD, an ADR, a spec or a
+  - **Anything observable, or contradicting the record or a
     contract:** stop. Add `- [ ] <question>`, record
     `ledger <id> --kind deviation`, and ask the user. Design changes go
     through a change request. Never edit a locked design file to fit the code,
@@ -113,7 +113,7 @@ When every committed story is done:
 
 1. **Gates:** commit, then `gates <id> N` (with a system map it runs the
    touched components' gates). Fix and re-run until they pass. Changing a
-   contract file the LLD does not declare needs `amend`.
+   contract file the record does not declare needs `amend`.
    Code changes after `gates` need a new run; committing `specmaker/` files
    doesn't.
 2. **Trace:** `trace <id> --out reviews/sprint-NN-trace.md`. Every covered
@@ -122,12 +122,12 @@ When every committed story is done:
    user at sign-off (`--accept-gaps "manually verified: <how>"`).
 3. **Verifier:** dispatch one fresh-context reviewer (`review-protocol.md`) with
    persona [references/personas/verifier.md](references/personas/verifier.md)
-   and `Mode: VERIFY`. Give it the delta specs, `lld.md`, `adrs/*`,
-   `contracts/**`, `hld.md` if present, the sprint file, `backlog.md`, the gates JSON, the trace, and the git base SHA from
+   and `Mode: VERIFY`. Give it the record, `probes/*.md`,
+   `contracts/**`, the sprint file, `backlog.md`, the gates JSON, the trace, and the git base SHA from
    `status <id> --json`. It writes `reviews/sprint-NN-verification.md`, ending
    with `Verdict: PASS | PASS-WITH-NOTES | FAIL`. On FAIL, run
    `attempt <id> verifier --failed "<findings>"`, and unless it says STOP fix the
-   reported defects and nothing else, in the code (not the specs), re-run the
+   reported defects and nothing else, in the code (not the design), re-run the
    gates, and use a **new** verifier writing `-r2`, then `-r3`. Fix Majors the same way; one that stays needs the person's
    `--accept-findings "<reason>"` at sign-off.
 4. `check <id> sprint:N` passes.

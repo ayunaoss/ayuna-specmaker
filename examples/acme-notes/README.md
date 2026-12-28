@@ -8,8 +8,9 @@ yourself.
 | Where | What to look at |
 |---|---|
 | `specmaker/project.md` | A filled project charter, including Quality Gates and two rules added by the retro |
-| `specmaker/specs/identity/session/spec.md` | The living spec **before** the change is merged |
-| `specmaker/changes/idle-session-timeout/` | Every artifact of the change: HLD, LLD, delta spec, ADRs, reviews, accreditation, ledger, backlog, sprints, retro |
+| `docs/design/README.md`, `docs/design/areas/` | The master design **before** the change is archived |
+| `docs/design/decisions/idle-session-timeout.md` | The record of the change: why, decisions, build, and the new text for the master |
+| `specmaker/changes/idle-session-timeout/` | The work and the proof: ledger, reviews, accreditation, backlog, sprints, retro |
 | `src/notes/`, `tests/` | The implementation; tests name scenario IDs (`__SESS_02_3`, `covers: SESS-02.3`) |
 
 Try it from this repository:
@@ -28,8 +29,8 @@ this folder stays as it is:
 ```bash
 cp -r examples/acme-notes /tmp/acme-notes && cd /tmp/acme-notes
 specmaker archive idle-session-timeout
-cat specmaker/specs/identity/session/spec.md   # SESS-02 modified, SESS-03 added
-ls specmaker/adrs                              # ADRs promoted to the project log
+cat docs/design/areas/identity/session.md   # SESS-02 modified, SESS-03 added
+cat docs/design/README.md                   # a key decision and the clock rule added
 ```
 
 The example's `project.md` uses `Human gates: terminal`, so you can run it

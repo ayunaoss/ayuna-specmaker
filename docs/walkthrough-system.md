@@ -2,13 +2,13 @@
 
 [The first walkthrough](walkthrough.md) took one change, idle session timeout,
 from idea to archive. This one picks up where it ends: Acme Notes is one small
-Python service, and product now wants search and an admin tool. Over five
+Python service, and product now wants search and an admin tool. Over six
 changes the repository grows into a small system of a shared library, a contract
 library, two applications and a tool. Two optional files carry the plan and the
 structure:
 
 - `specmaker/roadmap.md`: the milestones, and which changes belong to each.
-- `specmaker/system.md`: the system map, the parts of the repository and how
+- `docs/design/components.md`: the system map, the parts of the repository and how
   they depend on each other.
 
 Every command output below comes from a real run on a copy of
@@ -16,7 +16,7 @@ Every command output below comes from a real run on a copy of
 `S` stands for the `specmaker` command. To run unattended, the recording used `Human gates: chat`, and a stub stood in for
 `buf`. In practice Alex signs each human gate, as in the first walkthrough.
 
-Each change below takes the **lite track**, so it skips the HLD. Some
+Each change below takes the **lite track**, so it skips ideate. Some
 of them add a capability or a component, a signal for the full track. Here each
 one is small, its design is clear before work starts, and it leaves no open
 data or infrastructure question, so lite fits (see
@@ -69,51 +69,71 @@ m3-admin  open  0/1 archived  - operators manage accounts from a command line to
 
 Before any part is added, the map records today's repository: one
 application. The tests at the root and the repository's top-level files belong
-to no component, so they are listed as `shared`.
+to no component, so they are shared paths. The map is a page of the master
+design, so it starts with a change too: `describe-parts`, a docs-only one that
+changes no requirement (`set describe-parts skip_specs true`). Section 8
+of its record holds the new page:
 
 ```markdown
----
-schema: 1
-shared:
-  - README.md
-  - AGENTS.md
-  - .gitignore
-  - tests/
----
-# System map
+## Page: components.md
+
+## Shared paths
+
+### Shared paths
+Change: added
+
+- `README.md`
+- `AGENTS.md`
+- `.gitignore`
+- `docs/`
+- `tests/`
 
 ## Components
 
 ### Component: notes-api
+Change: added
+
 - Kind: application
 - Path: src/notes
 - Capabilities: identity/session
 - Depends on: none
 ```
 
+After a quick review and Alex's approval, `archive` writes the page:
+
 ```text
+$ S archive describe-parts
+added    components.md: Shared paths
+added    components.md: Component: notes-api
+archived to specmaker/archive/2026-11-30-describe-parts
+
 $ S system --lint
 == system map: PASS (0 error(s), 0 warning(s))
 ```
 
-Adopting the map is one reviewed commit. From now on, components change only
-through a change's system delta, the same way specs change through delta specs.
+From now on, components change the same way as requirements: through section 8
+of a change.
 
 ## Step 3: milestone 1, a shared library
 
 ```text
 $ S new extract-notes-core --track lite
 created specmaker/changes/extract-notes-core/ (track=lite, phase=propose)
+record: docs/design/decisions/extract-notes-core.md
 ```
 
-Besides the LLD and a delta spec for the new `notes/storage` capability (its
-prefix, `NOTE`, joins the Spec Areas in `project.md`), the change carries a
-**system delta**, `changes/extract-notes-core/system.md`:
+Section 8 of its record adds a page for the new `notes/storage` capability (its
+prefix, `NOTE`, joins the Spec Areas in `project.md`), takes "Notes" off the
+master's list of what isn't covered yet, and changes the map:
 
 ```markdown
-## ADDED Components
+## Page: components.md
+
+## Components
 
 ### Component: notes-core
+Change: added
+
 - Kind: library
 - Path: libs/notes-core
 - Capabilities: notes/storage
@@ -123,16 +143,16 @@ prefix, `NOTE`, joins the Spec Areas in `project.md`), the change carries a
 - Gates:
   - test: `python3 -m unittest discover -s tests`
 
-## MODIFIED Components
-
 ### Component: notes-api
+Change: modified
+
 - Kind: application
 - Path: src/notes
 - Capabilities: identity/session
 - Depends on: notes-core
 ```
 
-A MODIFIED block replaces the whole component, so the agent copies `notes-api`
+A modified block replaces the whole component, so the agent copies `notes-api`
 from the map and changes one line. `system --change` shows the map as it will
 be once this change is archived:
 
@@ -144,11 +164,11 @@ notes-api  (application, src/notes)
 notes-core  (library, libs/notes-core)
   capabilities: notes/storage
   contract api: libs/notes-core/notes_core/__init__.py (used by notes-api)
-shared: README.md, AGENTS.md, .gitignore, tests
+shared: README.md, AGENTS.md, .gitignore, docs, tests
 ```
 
 The library's `api` file is a **contract**: other parts depend on it. It is new,
-so nobody can be broken by it yet, and the LLD needs no declaration for it.
+so nobody can be broken by it yet, and it needs no declaration.
 `status` now names the milestone:
 
 ```text
@@ -217,17 +237,17 @@ $ S impact extract-notes-core
 
 ## Step 6: the archive completes milestone 1
 
-After sign-off and the retro, `archive` merges the delta spec and the system
-delta, and reports the milestone:
+After sign-off and the retro, `archive` updates the master and reports the
+milestone:
 
 ```text
 $ S archive extract-notes-core
-create  specs/notes/storage/spec.md
-add     [NOTE-01] -> notes/storage
-verified: 1 added, 0 modified, 0 removed, 3 untouched
-add     component notes-core
-modify  component notes-api
-verified: system map has 2 component(s)
+removed  README.md: Notes
+added    components.md: Component: notes-core
+modified components.md: Component: notes-api
+added    areas/notes/storage.md: Purpose
+added    areas/notes/storage.md: Requirement: [NOTE-01] Notes belong to their owner
+added    areas/notes/storage.md: NoteStore
 archived to specmaker/archive/2026-11-30-extract-notes-core
 milestone 'm1-shared-core' complete
 ```
@@ -241,9 +261,9 @@ generated from it. That folder has no behaviour of its own, so it owns no
 capability. It is a **contract library**: a library that only lists contracts.
 
 ```markdown
-## ADDED Components
-
 ### Component: search-proto
+Change: added
+
 - Kind: library
 - Path: proto
 - Capabilities: none
@@ -280,7 +300,7 @@ search-service  (application, apps/search)
   capabilities: notes/search
   depends on: notes-core, search-proto
   contract http: apps/search/openapi.yaml (used by nobody)
-shared: README.md, AGENTS.md, .gitignore, tests
+shared: README.md, AGENTS.md, .gitignore, docs, tests
 ```
 
 `search-service` uses the proto because it **depends on** the contract library.
@@ -297,27 +317,28 @@ reviewed edit:
 - Changes: search-contracts, search-service, search-paging, reindex-tool
 ```
 
-The first backlog edits the proto, but the LLD says nothing about the contract.
+The first backlog edits the proto, but the record declares no change of the
+contract.
 The backlog check stops it:
 
 ```text
 $ S check search-paging backlog
 == backlog: FAIL (1 error(s), 0 warning(s))
-  ERROR   backlog.md: S1 changes contract 'search-proto/search', which lld.md does not declare: `amend` the design with '- search-proto/search: compatible' or 'breaking (ADR NNNN)' under Interfaces
+  ERROR   backlog.md: S1 changes contract 'search-proto/search', which the record does not declare: `amend` the design with '- search-proto/search: compatible' or 'breaking (D<n>)' under Contracts in section 7
 ```
 
-The agent declares it breaking under the LLD's Interfaces section, but forgets
-the ADR:
+The agent declares it breaking under Contracts in section 7, but forgets the
+decision:
 
 ```text
 $ S check search-paging design
 == design: FAIL (1 error(s), 0 warning(s))
-  ERROR   lld.md: breaking contract 'search-proto/search' needs its ADR: 'breaking (ADR NNNN)'
+  ERROR   record: breaking contract 'search-proto/search' needs its decision: 'breaking (D<n>)'
 ```
 
-With `- search-proto/search: breaking (ADR 0003)` and
-`adrs/0003-page-search-results.md` (option 1: page the response; option 2: keep
-the old RPC next to a new one), the design passes. Then the backlog check names
+With `- search-proto/search: breaking (D1)` and the decision D1 in section 6
+(option 1: page the response; option 2: keep the old RPC next to a new one), the
+design passes. Then the backlog check names
 the part that would break:
 
 ```text
@@ -327,7 +348,7 @@ $ S check search-paging backlog
 ```
 
 A second task updates `apps/search/search.py`, and the plan is complete. The
-proto and its only caller change together, in one change, behind one ADR:
+proto and its only caller change together, in one change, behind one decision:
 
 ```text
 $ S impact search-paging
@@ -335,7 +356,7 @@ $ S impact search-paging
 - Touched: search-proto, search-service
 ...
 - Contracts changed:
-  - search-proto/search (breaking, ADR 0003): used by search-service
+  - search-proto/search (breaking, D1): used by search-service
 
 $ S gates search-paging 1
 note: components in scope: search-proto, search-service
@@ -359,6 +380,8 @@ it isn't part of the product, but it calls the search service's HTTP API.
 
 ```markdown
 ### Component: reindex
+Change: added
+
 - Kind: tool
 - Path: tools/reindex
 - Supports: search-service
@@ -374,9 +397,7 @@ it isn't part of the product, but it calls the search service's HTTP API.
 
 ```text
 $ S archive reindex-tool
-...
-add     component reindex
-verified: system map has 5 component(s)
+added    components.md: Component: reindex
 archived to specmaker/archive/2026-11-30-reindex-tool
 milestone 'm2-search' complete
 
@@ -411,33 +432,33 @@ search-service  (application, apps/search)
 reindex  (tool, tools/reindex)
   supports: search-service
   uses: search-service/http
-shared: README.md, AGENTS.md, .gitignore, tests
+shared: README.md, AGENTS.md, .gitignore, docs, tests
 
 $ S doctor
 ...
-PASS  system        system.md: 5 component(s)
+PASS  design        docs/design/ is in order
+PASS  system        components.md: 5 component(s)
 PASS  roadmap       roadmap.md: current milestone m3-admin
 ...
 ```
 
-Nobody edited `specmaker/system.md` after Step 2. Every component arrived
-through a change's system delta, was reviewed and locked with that change's
-design, and was merged by `archive`. So the map, the specs and the code moved
-together. The roadmap needed only two edits, the plan in Step 1 and the added
+Nobody ever edited `docs/design/components.md` by hand. Every component arrived
+through a change, was reviewed and locked with that change's design, and was
+written by `archive`. So the map, the other pages and the code moved together. The roadmap needed only two edits, the plan in Step 1 and the added
 change in Step 9; its progress came from the changes themselves.
 
 ## What to take away
 
 - **Plan with milestones, order with `depends_on`.** `roadmap` shows progress and
   warns when work runs ahead; `depends_on` is the only hard order.
-- **Start the map from what exists.** One reviewed commit; after that, components
-  change only through system deltas.
+- **Start the map from what exists.** One docs-only change; after that, components
+  change with the code.
 - **Gates follow the change.** A sprint runs the gates of the components its
   files touch, their dependents, the users of changed contracts and the tools
   that support them, each in its own folder. The `project.md` gates cover
   anything else.
-- **Contracts make breaking changes explicit.** Declare them in the LLD; a breaking
-  one needs an ADR and a task for every user, and specmaker finds the users.
+- **Contracts make breaking changes explicit.** Declare them in section 7; a breaking
+  one needs a decision and a task for every user, and specmaker finds the users.
 - **Shared definitions are a contract library.** A folder of `.proto` files (or any
   schema) owns no capability; whatever depends on it is a user.
 

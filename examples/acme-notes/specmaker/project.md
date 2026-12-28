@@ -11,7 +11,7 @@ memory. A restart signs everyone out, and that is accepted.
 
 ## Stack
 
-- Language/runtime: Python 3.10+
+- Language/runtime: Python 3.11+
 - Frameworks: none (standard library only)
 - Data: in-process memory
 - Hosting/deployment: single container behind the shared reverse proxy
@@ -27,7 +27,7 @@ memory. A restart signs everyone out, and that is accepted.
 ## Rules by Phase
 
 - propose: every time value (timeouts, lifetimes) is a named module constant.
-- propose: every client-visible error code appears in a spec scenario. (retro idle-session-timeout)
+- propose: every client-visible error code appears in a scenario. (retro idle-session-timeout)
 - sprint: inject the clock; never call `datetime.now()` inside logic.
 - sprint: each verifier finding becomes a task or a ledger decision before sign-off. (retro idle-session-timeout)
 

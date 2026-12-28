@@ -1,0 +1,329 @@
+"""Archive updates the master; a change can be dropped and started again; a project can lose its workspace
+and go on (design 3.6)."""
+
+import json
+import re
+import shutil
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from support import (
+    ADD_REQUIREMENT,
+    BACKLOG,
+    LITE,
+    NAMED_LINES,
+    NO_TOPICS,
+    REPORT_PASS,
+    Project,
+    chat_gates,
+    docs_only_to_retro,
+    on_page,
+    record,
+    requirement,
+    write_area,
+)
+
+from ayuna_specmaker.model.master import Known, apply_changes, load_master
+from ayuna_specmaker.model.record import load_record
+from ayuna_specmaker.workspace import Workspace
+
+SETTLED = "| Status | Settled |"
+
+
+class Case(unittest.TestCase):
+    def setUp(self) -> None:
+        self.p = p = Project()
+        self.addCleanup(p.cleanup)
+        p.run("init")
+        chat_gates(p)
+        self.page = write_area(p, "identity/session", "AUTH")
+        p.write("src/app.py", "x = 1\n")
+        self.commit()
+
+    def commit(self) -> None:
+        self.p.sh("git branch -M main && git add -A && git commit -qm x --allow-empty")
+
+    def approve(self, cid: str, sections: dict[int, str] | None = None, new: bool = True) -> None:
+        p = self.p
+        if new:
+            p.run("new", cid, "--track", "lite")
+        record(p, cid, sections or {8: ADD_REQUIREMENT})
+        p.run("phase", cid, "accredit")
+        p.write(f"specmaker/changes/{cid}/reviews/accredit-r1-readiness.md", REPORT_PASS)
+        p.write(f"specmaker/changes/{cid}/accreditation.md", "# A\n")
+        self.commit()
+        p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
+
+    def head(self, cid: str) -> str:
+        return self.p.record(cid).read_text().split("\n## ")[0]
+
+
+class Archive(Case):
+    def test_only_the_named_blocks_change(self) -> None:
+        p = self.p
+        before = self.page.read_text()
+        docs_only_to_retro(p, "one", NO_TOPICS + on_page("identity/session", requirement("AUTH-01", "Works", "modified"), requirement("AUTH-02")))
+        out = p.run("archive", "one", "--dry-run").stdout
+        self.assertIn("modified areas/identity/session.md: Requirement: [AUTH-01] Works", out)
+        self.assertEqual(self.page.read_text(), before)
+        p.run("archive", "one")
+        text = self.page.read_text()
+        self.assertEqual(text.split("### Requirement")[0], before.split("### Requirement")[0])
+        self.assertEqual(text.count("Last changed by [one](../../decisions/one.md)"), 2)
+        self.assertIn(SETTLED, self.head("one"))
+        # the line belongs to the script: the next change replaces it
+        docs_only_to_retro(p, "two", NO_TOPICS + on_page("identity/session", requirement("AUTH-01", "Works", "modified")))
+        p.run("archive", "two")
+        text = self.page.read_text()
+        self.assertEqual((text.count("by [one]"), text.count("by [two]")), (1, 1))
+        p.run("spec", "--lint")
+
+    def test_two_changes_of_the_same_block(self) -> None:
+        p = self.p
+        change = NO_TOPICS + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))
+        docs_only_to_retro(p, "one", change)
+        docs_only_to_retro(p, "two", change)
+        docs_only_to_retro(p, "three", NO_TOPICS + on_page("identity/session", requirement("AUTH-03")))
+        p.run("archive", "one")
+        out = p.run("archive", "two", ok=False).stdout
+        self.assertIn("base drift: 'AUTH-01' on areas/identity/session.md changed since accreditation", out)
+        p.run("archive", "three")                                            # another block of the page: no drift
+
+    def test_a_page_goes_with_its_last_block(self) -> None:
+        p = self.p
+        gone = "Change: removed\n\nReason: unused\n\nMigration: none\n"
+        docs_only_to_retro(p, "end", NO_TOPICS + "## Page: areas/identity/session.md\n\n## Overview\n\n### Purpose\n" + gone
+                           + "\n## Requirements\n\n### Requirement: [AUTH-01] Works\n" + gone)
+        p.run("archive", "end")
+        self.assertFalse(self.page.exists())
+        self.assertNotIn("areas/identity", (p.tmp / "docs/design/README.md").read_text())
+        p.run("spec", "--lint")
+
+    def test_what_archive_would_refuse_is_refused_before_approval(self) -> None:
+        p = self.p
+        p.run("new", "x", "--track", "lite")
+        two = "### Session\nChange: added\n\nText.\n\n### session\nChange: added\n\nText.\n"
+        record(p, "x", {8: NO_TOPICS + "## Page: areas/identity/session.md\n\n## Data\n\n" + two})
+        p.run("set", "x", "skip_specs", "true")
+        self.assertIn("is changed twice", p.run("check", "x", "record", ok=False).stdout)
+        gone = "## Page: areas/identity/session.md\n\n## Overview\n\n### Purpose\nChange: removed\n\nReason: x\n\nMigration: none\n"
+        record(p, "x", {8: NO_TOPICS + gone})
+        self.assertIn("so its 'Purpose' can't be removed", p.run("check", "x", "record", ok=False).stdout)
+
+    def test_a_superseded_decision_shows_in_the_older_record(self) -> None:
+        p = self.p
+        decision = "### D1: Use a cookie\n- Why: x\n- Decided by: Ravi\n- Costly to reverse: no\n{0}\n" + NAMED_LINES
+        docs_only_to_retro(p, "one", ADD_REQUIREMENT, {6: decision.format("")})
+        p.run("new", "two", "--track", "lite")
+        p.run("set", "two", "docs_only", "true")
+        newer = {6: decision.format("- Supersedes: one/D1\n"), 8: NO_TOPICS + on_page("identity/session", requirement("AUTH-05"))}
+        record(p, "two", newer)
+        self.assertIn("but one is not built, so nothing relies on that decision", p.run("check", "two", ok=False).stdout)
+        p.run("archive", "one")
+        body = p.record("one").read_text().split("\n## ", 1)[1]
+        self.approve("two", newer, new=False)
+        p.run("phase", "two", "retro")
+        p.write("specmaker/changes/two/retro.md", "# R\n")
+        self.assertNotIn("Superseded", self.head("one"))
+        p.run("archive", "two")
+        self.assertIn("| Superseded decisions | D1 by two/D1 |", self.head("one"))
+        self.assertEqual(p.record("one").read_text().split("\n## ", 1)[1], body)
+        p.run("verify")
+
+    def test_an_accepted_departure_is_shown_in_the_master(self) -> None:
+        p = self.p
+        docs_only_to_retro(p, "one", ADD_REQUIREMENT)
+        ws = Workspace(p.tmp / "specmaker")
+        known = [Known("areas/identity/session.md", "AUTH-04", "sessions end\nafter 40 minutes"), Known("", "", "no log is kept")]
+        after, _, problems = apply_changes(ws, load_master(ws).pages, load_record(ws.change("one")).changes, "one", known)
+        self.assertEqual(problems, [])
+        block = next(b for b in after["areas/identity/session.md"].blocks if b.key == "AUTH-04")
+        self.assertEqual(block.known, ("sessions end after 40 minutes",))
+        last = after["README.md"].blocks[-1]
+        self.assertEqual((last.group, last.title, last.known), ("Not covered yet", "Known differences", ("no log is kept",)))
+
+
+class Drop(Case):
+    def test_a_draft_is_deleted(self) -> None:
+        p = self.p
+        p.run("new", "idea", "--track", "lite")
+        self.assertIn("would be deleted", p.run("archive", "idea", "--dropped", "no need", "--dry-run").stdout)
+        self.assertTrue(p.record("idea").exists())
+        p.run("archive", "idea", "--dropped", "no need")
+        self.assertFalse(p.record("idea").exists() or p.change("idea").exists())
+        p.run("new", "idea", "--track", "lite")
+
+    def test_what_a_person_approved_stays_on_record(self) -> None:
+        p = self.p
+        self.approve("idea")
+        master = self.page.read_text()
+        p.run("archive", "idea", "--dropped", "no need", ok=False)           # chat mode names the person
+        self.assertTrue(p.change("idea").exists())
+        self.assertIn("stays", p.run("archive", "idea", "--dropped", "no need", "--dry-run").stdout)
+        p.run("archive", "idea", "--dropped", "no need", "--by", "Ravi")
+        self.assertEqual(self.page.read_text(), master)
+        self.assertIn("| Status | Dropped |", self.head("idea"))
+        self.assertIn("| Reason | no need |", self.head("idea"))
+        folder = next((p.tmp / "specmaker/archive").iterdir())
+        self.assertEqual(json.loads((folder / "change.json").read_text())["dropped"]["by"], "Ravi")
+        self.assertIn("change dropped by Ravi", (folder / "ledger.md").read_text())
+        p.run("verify")
+        p.run("spec", "--lint")
+
+    def test_files_go_back_first(self) -> None:
+        p = self.p
+        self.approve("idea")
+        p.write("src/app.py", "x = 2\n")
+        p.write("src/new.py", "y = 1\n")
+        drop = ["archive", "idea", "--dropped", "no need", "--by", "Ravi"]
+        out = p.run(*drop, ok=False).stderr
+        self.assertIn("src/app.py\n  src/new.py", out)
+        self.assertIn("nothing to accept: src/other.py", p.run(*drop, "--accept", "unchanged:src/app.py", "shared", "--accept",
+                      "unchanged:src/new.py", "shared", "--accept", "unchanged:src/other.py", "x", ok=False).stderr)
+        self.assertIn("--accept takes unchanged:<file>", p.run(*drop, "--accept", "src/app.py", "x", ok=False).stderr)
+        (p.tmp / "src/new.py").unlink()
+        p.run(*drop, "--accept", "unchanged:src/app.py", "others use it")
+        folder = next((p.tmp / "specmaker/archive").iterdir())
+        self.assertEqual(json.loads((folder / "change.json").read_text())["dropped"]["accepted"], {"src/app.py": "others use it"})
+
+    def test_built_code_is_rewound_first(self) -> None:
+        p = self.p
+        self.approve("idea", {7: LITE[7].replace("`src/session.py`", "`src/session.py`, `src/app.py`"), 8: ADD_REQUIREMENT})
+        p.run("phase", "idea", "scrum")
+        p.write("specmaker/changes/idea/backlog.md", BACKLOG.replace("AUTH-01.1, AUTH-01.2", "AUTH-04.1"))
+        p.run("phase", "idea", "sprint")
+        p.run("sprint-start", "idea", "1")
+        self.commit()
+        p.write("src/session.py", "y = 1\n")
+        self.commit()
+        drop = ["archive", "idea", "--dropped", "no need", "--by", "Ravi"]
+        self.assertIn("rewind idea --to change", p.run(*drop, ok=False).stderr)
+        p.run("rewind", "idea", "--to", "change", "--by", "Ravi")
+        p.run(*drop)
+
+    def test_a_feature_is_started_again_under_a_new_id(self) -> None:
+        p = self.p
+        p.write("specmaker/roadmap.md", "# R\n\n## Milestone: m1-a\n- Goal: x\n- Changes: idea\n\n## Milestone: m2-b\n- Goal: y\n- Changes: next\n")
+        self.approve("idea")
+        self.assertIn("only a dropped feature", p.run("new", "idea", "--again", ok=False).stderr)
+        self.assertIn("was never started", p.run("new", "other", "--again", ok=False).stderr)
+        p.run("archive", "idea", "--dropped", "no need", "--by", "Ravi")
+        self.assertRegex(p.run("roadmap").stdout, r"idea\s+dropped")
+        self.assertIn("an ID is used once", p.run("new", "idea", ok=False).stderr)
+        docs_only_to_retro(p, "next", ADD_REQUIREMENT)
+        p.run("set", "next", "depends_on", "idea")
+        self.assertIn("change 'idea' was dropped, so what this change needs isn't there", p.run("archive", "next", ok=False).stdout)
+        p.run("new", "idea", "--again", "--track", "lite")
+        self.assertIn("| Feature | idea |", self.head("idea-2"))
+        self.assertIn("| Epic | m1-a |", self.head("idea-2"))
+        self.assertRegex(p.run("roadmap").stdout, r"idea\s+propose, as idea-2")
+        self.assertIn("change 'idea-2' must be archived first", p.run("archive", "next", ok=False).stdout)
+        self.approve("idea-2", {8: NO_TOPICS + on_page("identity/session", requirement("AUTH-09"))}, new=False)
+        p.run("archive", "idea-2", "--dropped", "again no need", "--by", "Ravi")
+        p.run("new", "idea-2", "--again", "--track", "lite")                 # any attempt names the feature
+        p.run("set", "idea-3", "docs_only", "true")
+        self.approve("idea-3", {8: NO_TOPICS + on_page("identity/session", requirement("AUTH-09"))}, new=False)
+        p.run("phase", "idea-3", "retro")
+        p.write("specmaker/changes/idea-3/retro.md", "# R\n")
+        self.assertIn("milestone 'm1-a' complete", p.run("archive", "idea-3").stdout)
+        p.run("archive", "next")
+
+    def test_a_missing_need_is_named(self) -> None:
+        p = self.p
+        docs_only_to_retro(p, "next", ADD_REQUIREMENT)
+        p.run("set", "next", "depends_on", "nowhere")
+        self.assertIn("nowhere", p.run("archive", "next", ok=False).stdout)
+
+
+class StartingAgain(Case):
+    def lose_workspace(self) -> None:
+        p = self.p
+        docs_only_to_retro(p, "built", ADD_REQUIREMENT)
+        p.run("archive", "built")
+        p.run("new", "half", "--track", "lite")
+        self.commit()
+        shutil.rmtree(p.tmp / "specmaker")
+
+    def entries(self) -> dict:
+        return json.loads((self.p.tmp / "specmaker/old-records.json").read_text())
+
+    def test_the_master_stays_and_the_records_become_history(self) -> None:
+        p = self.p
+        self.lose_workspace()
+        master = {f: f.read_text() for f in (p.tmp / "docs/design").rglob("*.md")}
+        out = p.run("init").stdout
+        self.assertIn("never built: half (Draft)", out)
+        self.assertEqual({f: f.read_text() for f in (p.tmp / "docs/design").rglob("*.md")}, master)
+        self.assertEqual({k: v["status"] for k, v in self.entries().items()}, {"built": "Settled", "half": "Draft"})
+        chat_gates(p)
+        p.run("spec", "--lint")
+        self.assertIn("old record(s) never built: half", p.run("doctor").stdout)
+        before = self.entries()
+        p.run("init")                                                        # written once
+        self.assertEqual(self.entries(), before)
+        # work goes on, based on the master
+        self.assertIn("an ID is used once", p.run("new", "built", ok=False).stderr)
+        docs_only_to_retro(p, "more", NO_TOPICS + on_page("identity/session", requirement("AUTH-08")))
+        p.run("archive", "more")
+
+    def test_never_built_ones_are_dropped_or_started_again(self) -> None:
+        p = self.p
+        self.lose_workspace()
+        p.run("init")
+        chat_gates(p)
+        self.assertIn("was built", p.run("archive", "built", "--dropped", "x", ok=False).stderr)
+        p.run("new", "half", "--again", "--track", "lite")
+        self.assertIn("| Status | Dropped |", self.head("half"))
+        self.assertIn("started again as half-2", self.head("half"))
+        self.assertEqual(self.entries()["half"]["dropped"]["again"], "half-2")
+        p.run("spec", "--lint")
+        self.assertNotIn("never built", p.run("doctor").stdout)
+
+    def test_dropping_an_old_record_needs_no_change_folder(self) -> None:
+        p = self.p
+        self.lose_workspace()
+        p.run("init")
+        p.run("archive", "half", "--dropped", "no | need")
+        self.assertIn("| Reason | no \\| need |", self.head("half"))
+        self.assertIn("already", p.run("archive", "half", "--dropped", "x", ok=False).stderr)
+        p.run("spec", "--lint")
+
+    def test_history_is_not_edited(self) -> None:
+        p = self.p
+        self.lose_workspace()
+        p.run("init")
+        f = p.record("built")
+        good = f.read_text()
+        for old, new in (("The smallest change", "A change"), ("Settled", "Built"), ("| Kind | docs |", "| Kind | code |"),
+                         ("| Feature | built |", "| Feature | built |\n| Reason | x |")):
+            f.write_text(good.replace(old, new, 1))
+            self.assertIn("is an old record and was changed", p.run("spec", "--lint", ok=False).stdout, old)
+        f.unlink()
+        self.assertIn("but is gone: restore it from Git", p.run("spec", "--lint", ok=False).stdout)
+
+    def test_another_format_stops_before_anything_is_created(self) -> None:
+        p = self.p
+        shutil.rmtree(p.tmp / "specmaker")
+        (p.tmp / "AGENTS.md").unlink()
+        p.write("docs/design/overview.md", "# Ours\n")
+        p.write("docs/design/areas/pay.md", "# Pay\n\nWe pay.\n")
+        p.write("docs/design/.pages", "x\n")
+        out = p.run("init", ok=False).stderr
+        self.assertIn("docs/design/overview.md: no page or record", out)
+        self.assertRegex(out, r"docs/design/areas/pay\.md line \d+: ")
+        self.assertNotIn(".pages", out)
+        self.assertFalse((p.tmp / "specmaker").exists() or (p.tmp / "AGENTS.md").exists())
+
+    def test_records_that_main_does_not_have_are_no_history(self) -> None:
+        p = self.p
+        self.lose_workspace()
+        f = p.record("built")
+        f.write_text(re.sub("Settled", "Built", f.read_text(), count=1))
+        self.assertIn("docs/design/decisions/built.md", p.run("init", ok=False).stderr)
+        self.assertFalse((p.tmp / "specmaker").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

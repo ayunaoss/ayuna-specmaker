@@ -40,11 +40,11 @@ def gate_plan(c: Change, n: int) -> tuple[list[dict], list[str], list[str]]:
     them, and of the tools and scripts that support them. A folder component's gates run inside its folder; a script's from the project
     root. The project.md gates run as well when a shared path or a file outside every component
     changes, or a component in scope has no gates; those named '<name> (always)' run in every sprint.
-    When the scope is unknown (no git base, or a delta that does not merge), every gate runs."""
+    When the scope is unknown (no git base, or component changes that do not fit the map), every gate runs."""
     gates = quality_gates(c.ws)
     project = [{"component": None, "name": g, "cmd": cmd, "cwd": "."} for g, cmd, _ in gates]
     always = [{"component": None, "name": g, "cmd": cmd, "cwd": "."} for g, cmd, every in gates if every]
-    m, rep, _, _ = effective_system(c)
+    m, rep = effective_system(c)
     if m is None:
         return project, [], []
     base = c.state.get("sprints", {}).get(str(n), {}).get("base_sha")

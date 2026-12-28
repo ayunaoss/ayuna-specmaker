@@ -48,7 +48,7 @@ scenario.
 
 ## Sprint planning
 
-- One sprint is one LLD Implementation Phase, or a slice of one. A sprint must
+- One sprint is one phase of the record, or a slice of one. A sprint must
   end with the system building and its quality gates passing.
 - Give each sprint a goal that can be demonstrated: "A user can sign in with
   SSO and see their dashboard", not "Auth work".

@@ -96,6 +96,9 @@ def decision_records(c: Change) -> list[tuple[str, str, dict, dict]]:
     for i, g in enumerate(objects(st.get("appetite_changes"))):
         out.append((f"appetite change #{i + 1}", "set-appetite", g,
                     {"from": g.get("from"), "value": g.get("value"), "round": g.get("round")}))
+    dropped = st.get("dropped")
+    if isinstance(dropped, dict):
+        out.append(("drop", "drop", dropped, {"reason": dropped.get("reason"), "accepted": dropped.get("accepted")}))
     return out
 
 
@@ -349,6 +352,7 @@ def flagged_decisions(c: Change) -> list[str]:
         chk(f"{cid} decision", r.get("decision") if isinstance(r, dict) else None)
     for rw in objects(c.state.get("rewinds")):
         chk(f"rewind to {rw.get('to')}", rw)
+    chk("drop", c.state.get("dropped"))
     return out
 
 

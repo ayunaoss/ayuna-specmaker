@@ -6,12 +6,12 @@ Planning only: nothing is gated on it. It is edited directly and reviewed, like 
 
 from __future__ import annotations
 
-import json
 import re
 
 from .markdown import OPEN_BLOCK, scan, strip_comments, unclosed
+from .model.attempts import attempts, newest
 from .system.map import COMP_NAME_RE, NONE_VALUES
-from .util import CHANGE_ID_RE, STATE_FILE, Report, read
+from .util import CHANGE_ID_RE, Report, read
 from .workspace import Workspace
 
 ROADMAP_FILE = "roadmap.md"
@@ -22,7 +22,6 @@ MILESTONE_FIELD_RE = re.compile(r"^[-*]\s+\**(Goal|Changes)\**\s*:\s*(.*?)\s*$",
 
 # one or two words then a colon, as a field would be; a URL ('See https://...') is prose
 FIELD_LIKE_RE = re.compile(r"^[-*]\s+\**([A-Za-z]+(?: [A-Za-z]+)?)\**\s*:(?!//)")
-ARCHIVE_DIR_RE = re.compile(r"\d{4}-\d{2}-\d{2}-(.+)")
 
 
 class Milestone:
@@ -97,25 +96,6 @@ def parse_roadmap(text: str) -> tuple[list[Milestone], Report]:
     return out, rep
 
 
-def archived_ids(ws: Workspace) -> dict[str, str]:
-    """Change id -> archive folder name of its latest archived change. The id comes from change.json
-    (a folder may have been renamed); an unreadable one falls back to the YYYY-MM-DD-<id> folder name."""
-    out: dict[str, str] = {}
-    if ws.archive.is_dir():
-        for d in sorted(ws.archive.iterdir()):
-            if not (d / STATE_FILE).is_file():
-                continue
-            try:
-                cid = json.loads(read(d / STATE_FILE)).get("id")
-            except (OSError, ValueError, AttributeError):
-                cid = None
-            m = ARCHIVE_DIR_RE.fullmatch(d.name)
-            cid = cid if isinstance(cid, str) and cid else (m.group(1) if m else None)
-            if cid:
-                out[cid] = d.name
-    return out
-
-
 def living_roadmap(ws: Workspace) -> tuple[list[Milestone], Report]:
     if not (ws.root / ROADMAP_FILE).is_file():
         return [], Report()
@@ -123,23 +103,25 @@ def living_roadmap(ws: Workspace) -> tuple[list[Milestone], Report]:
 
 
 def roadmap_progress(ws: Workspace, ms: list[Milestone]) -> list[dict]:
-    """Per milestone: its changes with their state (planned | active | archived), done and current flags.
-    An active change wins over an archived one with the same id."""
+    """Per milestone: its changes with their state (planned | active | archived | dropped), done and current flags.
+    A row keeps the name of its feature; its state is that of the newest attempt."""
     if not ms:
         return []
-    active = {cid: ws.change(cid).phase for cid in ws.change_ids()}
-    archived = archived_ids(ws)
+    found = attempts(ws)
     out: list[dict] = []
     current_seen = False
     for m in ms:
         rows = []
-        for cid in m.changes:
-            if cid in active:
-                rows.append({"id": cid, "state": "active", "phase": active[cid]})
-            elif cid in archived:
-                rows.append({"id": cid, "state": "archived", "folder": archived[cid]})
-            else:
-                rows.append({"id": cid, "state": "planned"})
+        for name in m.changes:
+            a = newest(found, name)
+            row = {"id": name, "state": "planned" if a is None or a.state == "old" else a.state}
+            if a and a.id != name:
+                row["attempt"] = a.id
+            if a and a.state == "active":
+                row["phase"] = a.phase
+            elif a and a.folder:
+                row["folder"] = a.folder
+            rows.append(row)
         n = sum(r["state"] == "archived" for r in rows)
         done = bool(rows) and n == len(rows)
         current = not done and not current_seen
@@ -180,17 +162,13 @@ def check_roadmap(ws: Workspace) -> Report:
     if not ms and (ws.root / ROADMAP_FILE).is_file():
         rep.warn(where, "no '## Milestone: <name>' blocks found")
     progress = roadmap_progress(ws, ms)
-    archived = archived_ids(ws)
     for k, p in enumerate(progress):
         for r in p["changes"]:
-            if r["state"] == "active" and r["id"] in archived:
-                rep.warn(where, f"change '{r['id']}' is active and an archived change ({archived[r['id']]}) used the "
-                         f"same id; the roadmap counts the active one")
             if r["state"] != "active":
                 continue
             for e in progress[:k]:
                 if not e["done"]:
-                    still = [x["id"] + (" planned" if x["state"] == "planned" else f" {x.get('phase', '')}")
+                    still = [x["id"] + (f" {x.get('phase') or x['state']}")
                              for x in e["changes"] if x["state"] != "archived"] or ["no changes listed"]
                     rep.warn(where, f"change '{r['id']}' ({p['name']}) is active while earlier milestone "
                              f"'{e['name']}' is open ({', '.join(still)}); if work there was dropped, "
@@ -198,7 +176,7 @@ def check_roadmap(ws: Workspace) -> Report:
                     break
     if ms:
         for cid in ws.change_ids():
-            if cid not in owner:
+            if ws.change(cid).feature not in owner:
                 rep.warn(where, f"active change '{cid}' is in no milestone")
     return rep
 

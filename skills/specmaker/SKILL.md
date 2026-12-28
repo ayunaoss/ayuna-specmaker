@@ -2,11 +2,12 @@
 name: specmaker
 description: >-
   Entry point of Ayuna specmaker, a spec-driven development workflow with phases
-  ideate (HLD), propose (LLD, specs, ADRs), accredit (fresh-context review plus
-  human approval), scrum (stories, tasks, sprint plan), sprint (build, verify
-  spec against code, sign-off) and retro (merge specs, archive). Use when the user
+  ideate (problem and approach), propose (decisions, build plan, changes to the
+  master design), accredit (fresh-context review plus human approval), scrum
+  (stories, tasks, sprint plan), sprint (build, verify design against code,
+  sign-off) and retro (update the master, archive). Use when the user
   mentions specmaker, wants to start, resume or triage a spec-driven change, asks
-  "where are we" on a change, or wants to adopt specs for an existing codebase.
+  "where are we" on a change, or wants to describe an existing codebase.
 license: MIT
 compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with the specmaker command (installed with uv) and OpenSSH >= 8.1; git recommended.
 metadata:
@@ -16,7 +17,7 @@ metadata:
 
 # Ayuna specmaker
 
-Six phases take an idea to accredited specs, a backlog and verified code. Each
+Six phases take an idea to an accredited design, a backlog and verified code. Each
 phase is its own skill. This skill sets up the workspace, decides how much
 process a change needs, and hands over to the right phase.
 
@@ -34,11 +35,12 @@ to run `uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`.
 **Read once per session:** `$SM/references/conventions.md` (rules for every
 phase). Read the others when they apply:
 
-- `spec-format.md`: writing specs
+- `record-format.md`: the master design and the record of a change
 - `naming.md`: naming code
 - `review-protocol.md`: reviewers
 - `change-requests.md`: someone asks to change a change in flight
-- `recipes.md`: repair paths, adopting an existing codebase
+- `recipes.md`: repair paths, dropping a change, adopting an existing codebase,
+  starting again without `specmaker/`
 - `system-map.md`: a repository of many libraries, tools and applications
 - `roadmap.md`: milestones (epics) that group changes
 - `sizing.md`: story sizes, sprint limits and the stop rule
@@ -51,8 +53,8 @@ reports an error, fix the artifact; never work around the check.
 
 | Command | Purpose |
 |---|---|
-| `init` | Create the `specmaker/` workspace (idempotent) |
-| `new <id> --track full\|lite [--appetite N]` | Start a change, worth at most N sprints |
+| `init` | Create the workspace and an empty master design (idempotent) |
+| `new <id> --track full\|lite [--appetite N]` | Start a change and its record; `--again` for a dropped feature |
 | `status [<id>]` | Phase, artifacts, lock, requests and the **next step** |
 | `check <id>` | Lint the change's artifacts |
 | `phase <id> <next>` | Advance if the entry gate passes |
@@ -65,27 +67,31 @@ Phase skills are installed next to this one, in `$SM/../specmaker-<phase>/`.
 ## Workspace
 
 ```text
-specmaker/
+docs/design/                  the solution, complete on its own (`record-format.md`)
+  README.md                   master: purpose, structure, technology, key decisions
+  components.md               optional system map (`system-map.md`)
+  areas/<capability>.md       master: requirements, data, interfaces, flows
+  decisions/<id>.md           the record of each change, written with the user
+specmaker/                    the work and the proof
   project.md                  charter: stack, conventions, quality gates, gate mode
-  system.md                   optional system map of components (`system-map.md`)
   roadmap.md                  optional milestones (`roadmap.md`)
-  specs/<capability>/spec.md  living specs (changed only by `archive`)
-  adrs/                       project-wide decision log
-  changes/<id>/               change.json (script-owned), ledger.md, hld.md, lld.md, specs/,
-                              adrs/, reviews/, approvals/, requests/, backlog.md, sprints/, retro.md
+  changes/<id>/               change.json (script-owned), ledger.md, probes/, contracts/,
+                              reviews/, approvals/, requests/, backlog.md, sprints/, retro.md
   archive/YYYY-MM-DD-<id>/
 ```
+
+Only `archive` changes the master.
 
 ## Phases
 
 | Phase | Skill | Produces | Leaves when |
 |---|---|---|---|
-| ideate | `specmaker-ideate` | `hld.md` | HLD passes `check` and the user agrees |
-| propose | `specmaker-propose` | unknowns and probes, `lld.md`, delta specs, ADRs, contracts | design passes `check` |
+| ideate | `specmaker-ideate` | record, sections 1 to 5 | they pass `check` and the user agrees |
+| propose | `specmaker-propose` | unknowns and probes, record, sections 6 to 8, contracts | design passes `check` |
 | accredit | `specmaker-accredit` | reviews, `accreditation.md`, human verdict | approved; the design is locked |
 | scrum | `specmaker-scrum` | `backlog.md` with sprint plan | the backlog passes `check`; on the full track a person approves the plan |
 | sprint | `specmaker-sprint` | code, tests, evidence, human sign-off | every sprint signed off |
-| retro | `specmaker-retro` | `retro.md`, merged living specs | archived |
+| retro | `specmaker-retro` | `retro.md`, updated master | archived |
 
 ## Start or resume
 
@@ -100,7 +106,7 @@ specmaker/
 
 | Size | Signals | Track |
 |---|---|---|
-| Skip | Typo, obvious small fix, dependency bump, no behaviour change | Just do it. If it changes behaviour a living spec describes, it is not a skip: use lite |
+| Skip | Typo, obvious small fix, dependency bump, no behaviour change | Just do it. If it changes behaviour the master describes, it is not a skip: use lite |
 | Lite | One capability, a few days, no new infrastructure, clear design | `--track lite`: starts at propose, quick review, flat story list |
 | Full | New capability or system, data or infra decisions, real uncertainty | `--track full`: all six phases |
 

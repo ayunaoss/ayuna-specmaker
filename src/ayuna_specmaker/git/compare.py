@@ -5,14 +5,13 @@ None stands for a file that doesn't exist: "deleted" in a signature."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from ..workspace import MASTER_PAGE_RE
 from .states import Content, Files, NoComparison, Repo
 
 Code = dict[str, Content | None]                       # the files that a signature covers
-MASTER_PAGE_RE = re.compile(r"docs/design/(?:(?:README|components)\.md|areas/.+\.md|decisions/[^/]+\.md)")
 
 
 class Start(NamedTuple):
@@ -37,7 +36,7 @@ def is_code(repo: Repo, path: str) -> bool:
     return not path.startswith(folder + "/") and not MASTER_PAGE_RE.fullmatch(path)
 
 
-def _differ(repo: Repo, a: Files | Code, b: Files | Code) -> list[str]:
+def differ(repo: Repo, a: Files | Code, b: Files | Code) -> list[str]:
     return sorted(f for f in a.keys() | b.keys() if a.get(f) != b.get(f) and is_code(repo, f))
 
 
@@ -51,7 +50,7 @@ def next_start(repo: Repo, last: Start) -> Start:
     the same as on main, when a sprint undoes an earlier one."""
     commit = repo.meets_main()
     now, main = repo.files("HEAD"), repo.files(commit)
-    return Start(commit, {f: now.get(f) for f in {*_differ(repo, now, main), *last.ahead}}, repo.on_main())
+    return Start(commit, {f: now.get(f) for f in {*differ(repo, now, main), *last.ahead}}, repo.on_main())
 
 
 def begin_sprint(repo: Repo, start: Start) -> Start:
@@ -87,10 +86,10 @@ def expected(repo: Repo, start: Start, signed: Iterable[Signed]) -> Files:
     except NoComparison as e:
         raise NoComparison(f"the starting point is gone ({e}): fetch the full history, or record a new one") from e
     main, signed = repo.files(_main_now(repo, start)), list(signed)
-    pending = _not_on(repo, repo.files(repo.meets_main()), signed)
+    pending = not_on(repo, repo.files(repo.meets_main()), signed)
     held = {f for f, content in start.ahead.items() if any(f in s.code and s.code[f] == content for s in pending)}
     landed = latest(s for s in signed if s not in pending)      # of these files, only main says what they are
-    since = latest(s for s in _not_on(repo, before, signed) if s not in pending)
+    since = latest(s for s in not_on(repo, before, signed) if s not in pending)
     held -= {f for f, content in since.items() if main.get(f) != content}       # a teammate changed it after it landed
     at_start = {**before, **{f: content for f, content in start.ahead.items() if f in held or f not in landed}}
     # an earlier sprint that landed doesn't replace what a later one signed, but a teammate's change does
@@ -105,8 +104,8 @@ def own_files(repo: Repo, start: Start, signed: Iterable[Signed], now: Files | N
     while that signature isn't on main yet. `now` is the commit checked out, unless given."""
     signed = list(signed)
     now = repo.files("HEAD") if now is None else now
-    pending = latest(_not_on(repo, repo.files(repo.meets_main()), signed))
-    return sorted({*_differ(repo, now, expected(repo, start, signed)),
+    pending = latest(not_on(repo, repo.files(repo.meets_main()), signed))
+    return sorted({*differ(repo, now, expected(repo, start, signed)),
                    *(f for f, content in pending.items() if now.get(f) != content)})
 
 
@@ -118,7 +117,7 @@ def early_code(repo: Repo, start: Start, signed: Iterable[Signed]) -> list[str]:
         return own_files(repo, start, signed)
     now, last = repo.files("HEAD"), latest(signed)
     at_start = {**repo.files(start.commit), **start.ahead}
-    return [f for f in _differ(repo, now, at_start) if f not in last or last[f] != now.get(f)]
+    return [f for f in differ(repo, now, at_start) if f not in last or last[f] != now.get(f)]
 
 
 def latest(signed: Iterable[Signed]) -> Code:
@@ -129,7 +128,7 @@ def latest(signed: Iterable[Signed]) -> Code:
     return out
 
 
-def _not_on(repo: Repo, main: Files, signed: Iterable[Signed]) -> list[Signed]:
+def not_on(repo: Repo, main: Files, signed: Iterable[Signed]) -> list[Signed]:
     """Signatures whose statement isn't among these files. It counts wherever it is, because archiving moves it."""
     head, there = repo.files("HEAD"), {content.id for content in main.values()}
     return [s for s in signed if s.statement not in head or head[s.statement].id not in there]
@@ -139,8 +138,8 @@ def unsigned_in_pull_request(repo: Repo, signed: Iterable[Signed], base: str) ->
     """Rules 1 and 2 of the pull request check, against the branch it goes to: files that it changes without a new
     signature for that content, and files that a new signature covers but that no longer have the signed content."""
     now, main = repo.files("HEAD"), repo.files(repo.meets(base))
-    new = latest(_not_on(repo, main, signed))
-    return sorted({*(f for f in _differ(repo, now, main) if f not in new),
+    new = latest(not_on(repo, main, signed))
+    return sorted({*(f for f in differ(repo, now, main) if f not in new),
                    *(f for f, content in new.items() if now.get(f) != content)})
 
 
@@ -163,5 +162,5 @@ def altered_on_main(repo: Repo, signed: Iterable[Signed]) -> list[str]:
         then = repo.files(commit)
         parent = repo.ask("rev-parse", "--verify", "--quiet", f"{commit}^1")
         found |= {f for f, content in code.items() if then.get(f) != content}
-        found |= {f for f in _differ(repo, then, repo.files(parent)) if f not in code} if parent else set()
+        found |= {f for f in differ(repo, then, repo.files(parent)) if f not in code} if parent else set()
     return sorted(found)

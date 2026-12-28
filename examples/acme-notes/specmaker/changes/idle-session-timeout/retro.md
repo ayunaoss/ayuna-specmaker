@@ -1,7 +1,7 @@
 # Retro: idle-session-timeout
 
 > **TL;DR** Shipped both limits in two sprints, as planned (8/8 points). The
-> lesson that matters: behaviour a client can observe belongs in a spec, even
+> lesson that matters: behaviour a client can observe belongs in a scenario, even
 > when it seems minor. We declined that finding at accreditation and then
 > carried a related test gap through two sprints.
 
@@ -28,7 +28,7 @@ from 2026-11-17.
 
 ## What Helped
 
-- The fake clock (ADR-0002) made the 12-hour test run in milliseconds.
+- The fake clock (D2) made the 12-hour test run in milliseconds.
 - Two reviewers independently raised the precedence question, which made the
   trade-off explicit (L-003) instead of accidental.
 
@@ -43,17 +43,20 @@ from 2026-11-17.
 
 | Lesson | Action | Applied to |
 |---|---|---|
-| Error codes clients can see are contract, not LLD detail | Add rule "propose: every client-visible error code appears in a spec scenario" | project.md (Rules by Phase) |
+| Error codes clients can see are contract, not a detail | Add rule "propose: every client-visible error code appears in a scenario" | project.md (Rules by Phase) |
 | Verifier notes evaporate between sprints | Add rule "sprint: each verifier finding becomes a task or a ledger decision before sign-off" | project.md (Rules by Phase) |
-| Security ticket was not linked | Reference SEC-114 in the HLD of the next session change | team habit |
+| Security ticket was not linked | Reference SEC-114 in the record of the next session change | team habit |
 
-## Spec Merge
+## Changes to the Master
 
-Output of `specmaker.py archive idle-session-timeout --dry-run`:
+Output of `specmaker archive idle-session-timeout --dry-run`:
 
 ```text
-modify  [SESS-02] in identity/session
-add     [SESS-03] -> identity/session
-adr     adrs/0001-server-side-session-records.md -> adrs/0001-server-side-session-records.md
-adr     adrs/0002-inject-the-clock.md -> adrs/0002-inject-the-clock.md
+added    README.md: Time
+added    README.md: Sessions live on the server
+modified areas/identity/session.md: Requirement: [SESS-02] Session validity
+added    areas/identity/session.md: Requirement: [SESS-03] Absolute session lifetime
+modified areas/identity/session.md: Session
+modified areas/identity/session.md: SessionStore
+added    areas/identity/session.md: Validating a token
 ```

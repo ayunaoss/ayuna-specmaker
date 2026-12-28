@@ -9,17 +9,32 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import BACKLOG, Project, chat_gates, design, lld, reviews
+from support import (
+    BACKLOG,
+    FULL,
+    NO_TOPICS,
+    Project,
+    chat_gates,
+    design,
+    docs_only_to_retro,
+    on_page,
+    record,
+    requirement,
+    reviews,
+)
 
 C = "specmaker/changes/session-expiry/"
 HEADER = "| ID | Unknown | Affects | Class | Answer, assumption or tripwire |\n|---|---|---|---|---|\n"
 
 
-def lld_with(rows: str) -> str:
-    """The test LLD with its Unknowns section replaced by a register of these rows."""
-    text = lld().replace("Content for file boundary: ", "Content for file boundary: tests/bench_session.py, ")
-    head, _, _ = text.partition("## 15. Unknowns")
-    return head + "## 15. Unknowns\n\n" + HEADER + rows
+def unknowns(body: str) -> dict[int, str]:
+    """Section 4 with this under Unknowns, and a file boundary that allows the spike."""
+    return {4: f"### Unknowns\n{body}\n\n### Risks\nClock skew between nodes.\n",
+            7: FULL[7].replace("`src/session.py`", "`src/session.py`, `tests/bench_session.py`")}
+
+
+def rows(text: str) -> dict[int, str]:
+    return unknowns(HEADER + text)
 
 
 SPIKE_ROW = "| U1 | Does p99 stay under 50 ms? | AUTH-01 | spike | Assume yes; fallback: batch writes |\n"
@@ -64,7 +79,6 @@ class Register(unittest.TestCase):
         chat_gates(p)
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
 
     def tearDown(self) -> None:
         self.p.cleanup()
@@ -74,8 +88,8 @@ class Register(unittest.TestCase):
 
     def test_new_full_change_needs_a_register(self) -> None:
         self.assertTrue(self.p.state()["unknowns_register"])
-        self.p.write(C + "lld.md", lld().partition("## 15. Unknowns")[0])
-        self.assertIn("missing section 'Unknowns'", self.design_check(ok=False))
+        record(self.p, sections={4: "### Risks\nClock skew.\n"})
+        self.assertIn("needs '### Unknowns'", self.design_check(ok=False))
         self.p.run("phase", "session-expiry", "accredit", ok=False)
 
     def test_existing_change_is_not_affected(self) -> None:
@@ -84,36 +98,34 @@ class Register(unittest.TestCase):
         st = json.loads(cj.read_text())
         del st["unknowns_register"]
         cj.write_text(json.dumps(st))
-        self.p.write(C + "lld.md", lld().partition("## 15. Unknowns")[0])
-        hld = (self.p.change() / "hld.md").read_text().partition("## 11. Unknowns")[0]
-        self.p.write(C + "hld.md", hld)
+        record(self.p, sections=unknowns("We will see."))
         out = self.design_check()
-        self.assertNotIn("Unknowns", out)
+        self.assertNotIn("lists no", out)
         self.p.run("phase", "session-expiry", "accredit")
 
     def test_lite_change_may_skip_the_register(self) -> None:
         p = self.p
         p.run("new", "small", "--track", "lite")
-        p.write("specmaker/changes/small/lld.md", "# LLD\n\n> **TL;DR** x\n\n## Architecture\nx\n## Interfaces\nx\n"
-                "## Test Strategy\nx\n## File Boundary\nsrc/a.py\n")
-        self.assertNotIn("Unknowns", p.run("check", "small", "lld").stdout)
+        p.run("set", "small", "skip_specs", "true")
+        record(p, "small", {4: "One risk: clock skew.\n"})
+        self.assertNotIn("nknowns", p.run("check", "small", "record").stdout)
 
     def test_rows_are_validated(self) -> None:
-        rows = ("| U1 | Store TTL? | | probe | |\n"
+        table = ("| U1 | Store TTL? | | probe | |\n"
                 "| U1 | Again | AUTH-01 | maybe | x |\n"
                 "| X3 | Bad id | AUTH-01 | assume | tripwire: complaints |\n")
-        self.p.write(C + "lld.md", lld_with(rows))
+        record(self.p, sections=rows(table))
         out = self.design_check(ok=False)
         for msg in ("'Affects' is empty", "needs the answer the probe found", "class probe needs a probe note",
                     "duplicate ID", "class 'maybe' is not one of", "IDs are U1, U2"):
             self.assertIn(msg, out)
         # before the design gate, an unanswered row only warns
-        lint = self.p.run("check", "session-expiry", "lld", ok=False).stdout
-        self.assertIn("WARN    lld.md unknown U1: no answer yet", lint)
+        lint = self.p.run("check", "session-expiry", "record", ok=False).stdout
+        self.assertIn("WARN    record unknown U1: no answer yet", lint)
 
     def test_probe_needs_an_answered_note(self) -> None:
         p = self.p
-        p.write(C + "lld.md", lld_with("| U1 | Does the store reset TTL on touch? | ADR 0001 | probe | Yes |\n"))
+        record(p, sections=rows("| U1 | Does the store reset TTL on touch? | D1 | probe | Yes |\n"))
         self.assertIn("probes/U1-<slug>.md", self.design_check(ok=False))
         p.write(C + "probes/U1-store-ttl.md", "# Probe U1\n\n## Answer\n\n")
         self.assertIn("the probe has no answer yet", self.design_check(ok=False))
@@ -123,34 +135,29 @@ class Register(unittest.TestCase):
         self.assertIn("unknowns: 1 registered (1 probe), 1/1 probes answered; escaped after the design: 0",
                       p.run("status", "session-expiry").stdout)
 
-    def test_hld_unknowns_may_wait_for_the_lld(self) -> None:
-        hld = (self.p.change() / "hld.md").read_text().partition("## 11. Unknowns")[0]
-        self.p.write(C + "hld.md", hld + "## 11. Unknowns\n\n" + HEADER + "| U1 | Store TTL? | G1 | probe | |\n")
-        self.p.write(C + "lld.md", lld().partition("## 15. Unknowns")[0])
-        self.assertIn("WARN    hld.md unknown U1: no answer yet", self.p.run("check", "session-expiry", "hld").stdout)
-        # once the LLD keeps a register, the HLD's answers live there: it must carry U1, and the HLD stops warning
-        self.p.write(C + "lld.md", lld())
-        self.assertNotIn("no answer yet", self.p.run("check", "session-expiry", "hld").stdout)
-        self.assertIn("unknown U1 from the HLD (Store TTL?) is not in the LLD register", self.design_check(ok=False))
-        self.p.write(C + "lld.md", lld_with("| U1 | Store TTL? | AUTH-01 | assume | Assumed yes; tripwire: tests |\n"))
+    def test_an_unknown_may_wait_for_its_answer_until_the_design_is_approved(self) -> None:
+        record(self.p, sections=rows("| U1 | Store TTL? | G1 | assume | |\n"))
+        self.assertIn("WARN    record unknown U1: no answer yet", self.p.run("check", "session-expiry", "record").stdout)
+        self.assertIn("ERROR   record unknown U1", self.design_check(ok=False))
+        record(self.p, sections=rows("| U1 | Store TTL? | AUTH-01 | assume | Assumed yes; tripwire: tests |\n"))
         self.design_check()
 
     def test_none_needs_a_reason_and_escaped_pipes_parse(self) -> None:
-        self.p.write(C + "lld.md", lld().replace("None - the cookie store was read before writing this.", "We will see."))
-        self.assertIn("lists none", self.design_check(ok=False))
-        self.p.write(C + "lld.md", lld_with("| U1 | Is a \\| b safe? | AUTH-01 | assume | Assumed yes; tripwire: logs |\n"))
+        record(self.p, sections=unknowns("We will see."))
+        self.assertIn("lists no unknowns", self.design_check(ok=False))
+        record(self.p, sections=rows("| U1 | Is a \\| b safe? | AUTH-01 | assume | Assumed yes; tripwire: logs |\n"))
         self.design_check()
 
     def test_spike_must_name_real_requirements(self) -> None:
-        self.p.write(C + "lld.md", lld_with("| U1 | Fast enough? | the session store design | spike | Assume yes; "
+        record(self.p, sections=rows("| U1 | Fast enough? | the session store design | spike | Assume yes; "
                                             "fallback: batch |\n"))
         self.assertIn("a spike's 'Affects' must name the requirement IDs", self.design_check(ok=False))
-        self.p.write(C + "lld.md", lld_with("| U1 | Fast enough? | AUHT-01 | spike | Assume yes; fallback: batch |\n"))
-        self.assertIn("'Affects' names AUHT-01, which no delta spec of this change defines", self.design_check(ok=False))
+        record(self.p, sections=rows("| U1 | Fast enough? | AUHT-01 | spike | Assume yes; fallback: batch |\n"))
+        self.assertIn("'Affects' names AUHT-01, which section 8 of the record doesn't define", self.design_check(ok=False))
 
     def test_probe_notes_are_locked(self) -> None:
         p = self.p
-        p.write(C + "lld.md", lld_with("| U1 | Does the store reset TTL on touch? | ADR 0001 | probe | Yes |\n"))
+        record(p, sections=rows("| U1 | Does the store reset TTL on touch? | D1 | probe | Yes |\n"))
         p.write(C + "probes/U1-store-ttl.md", "# Probe U1\n\n## Answer\n\nYes.\n")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
@@ -159,39 +166,13 @@ class Register(unittest.TestCase):
         self.assertIn("probes/U1-store-ttl.md (modified)", p.run("status", "session-expiry").stdout)
 
 
-class OlderChanges(unittest.TestCase):
-    """Changes created before the register must never start failing."""
-
-    def test_register_like_sections_only_warn(self) -> None:
-        p = Project()
-        try:
-            p.run("init")
-            chat_gates(p)
-            p.run("new", "session-expiry")
-            design(p)
-            cj = p.change() / "change.json"
-            st = json.loads(cj.read_text())
-            del st["unknowns_register"]
-            cj.write_text(json.dumps(st))
-            hld = (p.change() / "hld.md").read_text().partition("## 9. Risks")[0]
-            p.write(C + "hld.md", hld + "## 9. Risks and Unknowns\n| ID | Risk | Class | Mitigation |\n|---|---|---|---|\n"
-                    "| R1 | Clock skew | ntp | sync clocks |\n")
-            out = p.run("check", "session-expiry", "hld").stdout
-            self.assertIn("WARN    hld.md unknown R1: IDs are U1, U2", out)
-            p.run("phase", "session-expiry", "propose")
-        finally:
-            p.cleanup()
-
-
 class SpikesFirst(unittest.TestCase):
     def setUp(self) -> None:
         self.p = p = Project()
         p.run("init")
         chat_gates(p)
         p.run("new", "session-expiry")
-        design(p)
-        p.write(C + "lld.md", lld_with(SPIKE_ROW))
-        p.run("phase", "session-expiry", "propose")
+        design(p, rows(SPIKE_ROW))
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
 
@@ -217,7 +198,7 @@ class SpikesFirst(unittest.TestCase):
                       self.backlog(SPIKE_BACKLOG.replace("- **Resolves**: U1", "- **Resolves**: U1, U9"), ok=False))
 
     def test_old_backlogs_without_a_register_are_unchanged(self) -> None:
-        self.p.write(C + "lld.md", lld().partition("## 15. Unknowns")[0] + "## 15. Unknowns\n\nNone - all read.\n")
+        record(self.p, sections=unknowns("None - all read."))
         self.backlog(BACKLOG, ok=True)
 
 
@@ -228,7 +209,6 @@ class PlanWithVerdict(unittest.TestCase):
         chat_gates(p)
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
 
@@ -281,7 +261,6 @@ class PlanWithVerdictLimits(unittest.TestCase):
         p = self.p
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         p.write(C + "backlog.md", BACKLOG)
@@ -296,11 +275,9 @@ class PlanWithVerdictLimits(unittest.TestCase):
 
     def test_docs_only_change_needs_no_backlog(self) -> None:
         """The adopt flow: a docs-only baseline is accredited with no backlog, even where every change needs a plan."""
-        from support import docs_only_to_retro, living_spec
         pm = self.p.tmp / "specmaker/project.md"
         pm.write_text(pm.read_text().replace("- Plan approval: full", "- Plan approval: all"))
-        delta = living_spec("identity/session", "AUTH").replace("## Requirements", "## ADDED Requirements")
-        docs_only_to_retro(self.p, "baseline", delta)
+        docs_only_to_retro(self.p, "baseline", NO_TOPICS + on_page("identity/session", requirement("AUTH-01"), new=True))
         self.assertFalse(self.p.state("baseline").get("plan_approvals"))
 
 

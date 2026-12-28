@@ -1,9 +1,8 @@
-"""The system map: components, ownership, map rules and the system delta merge.
+"""The system map: components, ownership and map rules.
 
-Optional layer for a repository that grows into many parts (see references/system-map.md).
-specmaker/system.md lists components; a change edits it through changes/<id>/system.md
-(ADDED / MODIFIED / REMOVED Components), merged at archive like spec deltas. Without the
-file the project is one implicit component and none of this applies.
+Optional layer for a repository that grows into many parts (see references/system-map.md): the page
+components.md of the master design. A change edits it through section 8 of its record. Without the page the
+project is one implicit component and none of this applies.
 """
 
 from __future__ import annotations
@@ -11,34 +10,28 @@ from __future__ import annotations
 import fnmatch
 import re
 
-from ..markdown import OPEN_BLOCK, scan, strip_comments, unclosed
-from ..util import Report, find_cycle, read
+from ..markdown import scan, strip_comments
+from ..model.blocks import COMPONENTS, Block, Page, capability
+from ..model.master import Master, load_master
+from ..util import Report, find_cycle
 from ..workspace import Workspace
 
-SYSTEM_FILE = "system.md"
-SCHEMA_VERSION = "1"
 KIND_PATH = {"library": "folder", "application": "folder", "tool": "folder", "script": "file"}
 OWNS_CAPABILITY = ("library", "application")
 SUPPORT_KINDS = ("tool", "script")
 COMP_NAME_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 CAP_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*")
-COMP_LOOSE_RE = re.compile(r"^###\s+Component:")
 COMP_RE = re.compile(r"^###\s+Component:\s*`?([^`]*?)`?\s*$")
-COMP_SECTION_RE = re.compile(r"^##\s+(ADDED|MODIFIED|REMOVED)\s+Components\s*$", re.IGNORECASE)
-COMP_FIELD_RE = re.compile(r"^[-*]\s+\**(Kind|Path|Capabilities|Depends on|Supports|Uses|Contracts|Gates|Reason)\**\s*:\s*(.*?)\s*$", re.IGNORECASE)
+COMP_FIELD_RE = re.compile(r"^[-*]\s+\**(Kind|Path|Capabilities|Depends on|Supports|Uses|Contracts|Gates)\**\s*:\s*(.*?)\s*$", re.IGNORECASE)
 NONE_VALUES = {"", "-", "—", "–", "none", "n/a"}
-FRONT_KEYS = {"schema": "scalar", "shared": "list"}
 GLOB_CHARS = "*?["
 NESTED_FIELDS = {"gates": "<name>: `<command>`", "contracts": "<name>: `<path>`"}
 CONTRACT_KEY_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 class Component:
-    def __init__(self, name: str, section: str, line_no: int) -> None:
+    def __init__(self, name: str) -> None:
         self.name = name
-        self.section = section    # ADDED | MODIFIED | REMOVED | LIVING
-        self.line_no = line_no
-        self.lines: list[str] = []
         self.fields: dict[str, str] = {}
         self.gates: list[tuple[str, str]] = []
         self.contracts: list[tuple[str, str]] = []   # (name, path)
@@ -73,21 +66,13 @@ class Component:
     def uses(self) -> list[str]:
         return self.items("uses")
 
-    @property
-    def text(self) -> str:
-        return "\n".join(self.lines).rstrip() + "\n"
-
 
 class SystemMap:
-    def __init__(self, settings: dict[str, object], comps: list[Component]) -> None:
-        self.settings = settings
+    def __init__(self, shared: list[str], comps: list[Component]) -> None:
+        self.shared = shared
         self.comps: dict[str, Component] = {}
         for c in comps:
             self.comps.setdefault(c.name, c)
-
-    @property
-    def shared(self) -> list[str]:
-        return [norm_path(s) for s in self.settings.get("shared", []) or []]  # type: ignore[union-attr]
 
 
 def norm_path(p: str) -> str:
@@ -114,139 +99,62 @@ def inside(path: str, base: str) -> bool:
     return base == "." or path == base or path.startswith(base + "/")
 
 
-def parse_front_matter(text: str) -> tuple[dict[str, object], Report, int]:
-    """A strict YAML subset: 'key: value' scalars and '  - item' lists of plain strings.
-    Returns (settings, report, number of lines the front matter takes, 0 if none)."""
-    rep = Report()
-    settings: dict[str, object] = {}
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return settings, rep, 0
-    end = next((k for k in range(1, len(lines)) if lines[k].strip() == "---"), None)
-    if end is None:
-        rep.err("line 1", "front matter is never closed with '---'")
-        return settings, rep, len(lines)
-
-    def scalar(v: str, i: int) -> str | None:
-        v = v.strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
-            return v[1:-1]
-        if v and (v[0] in "[]{}&*!|>%@`" or " #" in v):
-            rep.err(f"line {i}", f"'{v}' uses YAML syntax specmaker does not read; write a plain or quoted string")
-            return None
-        return v
-
-    key: str | None = None
-    for i in range(1, end):
-        ln, no = lines[i], i + 1
-        if not ln.strip() or ln.lstrip().startswith("#"):
-            continue
-        m = re.match(r"^([A-Za-z][\w-]*):(?:\s+(.*?))?\s*$", ln)
+def read_shared(b: Block) -> tuple[list[str], Report]:
+    """Paths that belong to no component: one list entry each."""
+    rep, out = Report(), []
+    for x in scan(b.text)[1:]:
+        m = None if x.kind else re.match(r"^[-*]\s+`([^`]+)`(?:\s+-\s.*)?\s*$", x.seen)
         if m:
-            key, val = m.group(1), (m.group(2) or "")
-            if key not in FRONT_KEYS:
-                rep.err(f"line {no}", f"unknown front matter key '{key}' (allowed: {', '.join(FRONT_KEYS)})")
-                key = None
-            elif key in settings:
-                rep.err(f"line {no}", f"'{key}' is set twice")
-                key = None
-            elif FRONT_KEYS[key] == "list":
-                if val in ("", "[]"):
-                    settings[key] = []
-                else:
-                    rep.err(f"line {no}", f"'{key}' is a list: put one '  - item' per line under '{key}:'")
-                    key = None
-            else:
-                s = scalar(val, no) if val else None
-                if val and s is not None:
-                    settings[key] = s
-                elif not val:
-                    rep.err(f"line {no}", f"'{key}' needs a value")
-            continue
-        m = re.match(r"^\s+-\s+(.+?)\s*$", ln)
-        if m and key and isinstance(settings.get(key), list):
-            s = scalar(m.group(1), no)
-            if s is not None:
-                settings[key].append(s)  # type: ignore[union-attr]
-            continue
-        rep.err(f"line {no}", "front matter takes only 'key: value' lines and '  - item' lists "
-                "(no nesting, anchors or multi-line strings)")
-    return settings, rep, end + 1
+            out.append(norm_path(m.group(1)))
+        elif x.seen.strip():
+            rep.err(f"line {b.line + x.no - 1}", f"'{x.seen.strip()[:50]}' in the shared paths must read '- `<path>`'")
+    return out, rep
 
 
-def parse_components(text: str, delta: bool) -> tuple[list[Component], Report, dict[str, object], int]:
-    """Parse component blocks. Returns (components, report, front matter settings, front matter lines)."""
-    settings, rep, n_fm = parse_front_matter(text)
-    comps: list[Component] = []
-    section = "OTHER"
-    cur: Component | None = None
-    field = ""
-    for i, original, kind, _, line in scan(text)[n_fm:]:
-        if kind:
-            if cur:
-                cur.lines.append(original)
+def read_component(b: Block) -> tuple[Component | None, Report]:
+    """The component in a block of the group "Components". Line numbers are those of the file."""
+    rep = Report()
+    lines = scan(b.text)
+    m = COMP_RE.match(lines[0].seen)
+    if not m:
+        rep.err(f"line {b.line}", f"'{lines[0].text.strip()}' must read '### Component: <name>'")
+        return None, rep
+    c, field = Component(m.group(1).strip()), ""
+    for x in lines[1:]:
+        if x.kind:
             continue
-        if re.match(r"^#{1,2}\s", line):
-            cur, field = None, ""
-            m = COMP_SECTION_RE.match(line)
-            if m and not delta:
-                rep.err(f"line {i}", f"'{line.strip()}' belongs in a change's system delta, not the living map")
-            section = (m.group(1).upper() if (m and delta) else
-                       "LIVING" if (not delta and re.match(r"^##\s+Components\s*$", line, re.IGNORECASE)) else "OTHER")
-            continue
-        if COMP_LOOSE_RE.match(line):
-            m = COMP_RE.match(line)
-            name = m.group(1).strip() if m else ""
-            if section == "OTHER":
-                rep.err(f"line {i}", f"component '{name}' is outside "
-                        + ("an ADDED, MODIFIED or REMOVED Components section" if delta else "'## Components'"))
-            cur, field = Component(name, section, i), ""
-            cur.lines.append(original)
-            comps.append(cur)
-            continue
-        if not cur:
-            continue
-        cur.lines.append(original)
+        line, at = x.seen, f"line {b.line + x.no - 1}"
         if re.match(r"^#{3,6}\s", line):
-            rep.err(f"line {i}", f"heading '{line.strip()[:60]}' inside component '{cur.name}' would be hidden "
-                    f"from checks; use '- Field: value' bullets")
+            rep.err(at, f"heading '{line.strip()[:60]}' inside component '{c.name}' would be hidden "
+                        f"from checks; use '- Field: value' bullets")
             continue
         m = COMP_FIELD_RE.match(line)
         if m:
             field = m.group(1).lower()
-            if field in cur.fields:
-                rep.err(f"line {i}", f"component '{cur.name}' sets '{m.group(1)}' twice")
-            cur.fields[field] = m.group(2)
+            if field in c.fields:
+                rep.err(at, f"component '{c.name}' sets '{m.group(1)}' twice")
+            c.fields[field] = m.group(2)
             if field in NESTED_FIELDS and strip_comments(m.group(2)).strip().lower() not in NONE_VALUES:
-                rep.err(f"line {i}", f"list {field} as nested bullets under '- {m.group(1)}:', "
-                        f"e.g. '  - {NESTED_FIELDS[field]}'")
-            continue
-        if re.match(r"^\s+[-*]\s+", line) and field in NESTED_FIELDS:
+                rep.err(at, f"list {field} as nested bullets under '- {m.group(1)}:', "
+                            f"e.g. '    - {NESTED_FIELDS[field]}'")
+        elif re.match(r"^\s+[-*]\s+", line) and field in NESTED_FIELDS:
             g = GATE_RE.match(line)
             if not g:
-                rep.err(f"line {i}", f"{field[:-1]} in '{cur.name}' must read '  - {NESTED_FIELDS[field]}'")
+                rep.err(at, f"{field[:-1]} in '{c.name}' must read '    - {NESTED_FIELDS[field]}'")
             elif field == "gates":
-                cur.gates.append((g.group(1).strip(), g.group(2).strip()))
+                c.gates.append((g.group(1).strip(), g.group(2).strip()))
             else:
-                cur.contracts.append((g.group(1).strip(), norm_path(g.group(2))))
-            continue
-        if re.match(r"^[-*]\s+", line):
+                c.contracts.append((g.group(1).strip(), norm_path(g.group(2))))
+        elif re.match(r"^[-*]\s+", line):
             field = ""
-            rep.warn(f"line {i}", f"'{line.strip()[:50]}' in component '{cur.name}' is not a component field "
-                     f"(Kind, Path, Capabilities, Depends on, Supports, Uses, Contracts, Gates); it is kept but not checked")
-    never = unclosed(text)
-    if never:
-        rep.err(f"line {never}", OPEN_BLOCK)
-    return comps, rep, settings, n_fm
+            rep.warn(at, f"'{line.strip()[:50]}' in component '{c.name}' is not a component field "
+                         f"(Kind, Path, Capabilities, Depends on, Supports, Uses, Contracts, Gates); it is kept but not checked")
+    return c, rep
 
 
 def lint_component(c: Component, rep: Report, where: str) -> None:
     if not COMP_NAME_RE.fullmatch(c.name):
         rep.err(where, f"component name '{c.name}' must be kebab-case (lib-a, app-b)")
-    if c.section == "REMOVED":
-        if strip_comments(c.fields.get("reason", "")).strip().lower() in NONE_VALUES:
-            rep.err(where, f"REMOVED component '{c.name}' needs a '- Reason: ...' line")
-        return
     kind = c.kind
     if not kind:
         rep.err(where, f"component '{c.name}' needs '- Kind: library | application | tool | script'")
@@ -263,7 +171,7 @@ def lint_component(c: Component, rep: Report, where: str) -> None:
     # a library may instead be a contract library: shared definitions (a .proto set, a schema package)
     # with no behaviour of its own, whose users are the components that depend on it
     if kind in OWNS_CAPABILITY and not c.capabilities and not (kind == "library" and c.contracts):
-        rep.err(where, f"{kind} '{c.name}' must own at least one capability (its behaviour lives in specs)"
+        rep.err(where, f"{kind} '{c.name}' must own at least one capability (its behaviour lives in an area page)"
                 + (", or, as a library of shared definitions, list them under Contracts" if kind == "library" else ""))
     for cap in c.capabilities:
         if not CAP_RE.fullmatch(cap):
@@ -288,7 +196,8 @@ def lint_component(c: Component, rep: Report, where: str) -> None:
             rep.err(where, f"component '{c.name}': Uses '{u}' must name a contract as <component>/<contract>")
 
 
-OUTSIDE_CHANGE = " (not part of this change: fix it in specmaker/system.md; `system --lint`)"
+SHARED = "shared paths"                    # stands for that block where names of components are listed
+OUTSIDE_CHANGE = " (not part of this change: fix it with a change of its own; `system --lint`)"
 
 
 def flag(rep: Report, where: str, msg: str, names: list[str], focus: set | None) -> None:
@@ -300,30 +209,29 @@ def flag(rep: Report, where: str, msg: str, names: list[str], focus: set | None)
         rep.warn(where, msg + OUTSIDE_CHANGE)
 
 
-def build_map(text: str, where: str, focus: set | None = None) -> tuple[SystemMap, Report]:
-    """Parse and lint a whole (living or merged) map text. With `focus`, problems that involve
-    no component in it are warnings (see `flag`)."""
+def build_map(page: Page, where: str, focus: set | None = None) -> tuple[SystemMap, Report]:
+    """The map on a (current or future) components page, and what is wrong with its entries. With `focus`, problems
+    that involve no component in it are warnings (see `flag`)."""
     rep = Report()
-    comps, prep, settings, n_fm = parse_components(text, delta=False)
-    for e in prep.errors:
-        flag(rep, where, e, [], None if OPEN_BLOCK in e else focus)   # it could hide a component of this change
-    for w in prep.warnings:
-        rep.warn(where, w)
-    if not n_fm:
-        flag(rep, where, "needs front matter: '---', 'schema: 1', 'shared:' (list), '---' at the top", [], focus)
-    elif settings.get("schema") != SCHEMA_VERSION:
-        flag(rep, where, f"front matter needs 'schema: {SCHEMA_VERSION}' (got '{settings.get('schema', '')}')",
-             [], focus)
-    seen = set()
-    for c in comps:
-        if c.name in seen:
-            flag(rep, where, f"component '{c.name}' is defined more than once", [c.name], focus)
-        seen.add(c.name)
-        one = Report()
-        lint_component(c, one, where)
+    shared: list[str] = []
+    comps: list[Component] = []
+    for b in page.blocks:
+        if b.group == "Components":
+            c, one = read_component(b)
+            name = c.name if c else b.key
+            if c:
+                comps.append(c)
+                lint_component(c, one, where)
+        else:
+            more, one = read_shared(b)
+            name = SHARED
+            if shared:
+                one.err(where, "the shared paths are in more than one block: keep one")
+            shared += more
         for e in one.errors:
-            flag(rep, where, e.split(": ", 1)[1], [c.name], focus)
-    return SystemMap(settings, comps), rep
+            flag(rep, where, e.removeprefix(f"{where}: "), [name], focus)
+        rep.warnings += [f"{where}: {w}" for w in one.warnings]
+    return SystemMap(shared, comps), rep
 
 
 def check_map(m: SystemMap, ws: Workspace, caps: set, where: str, disk: bool,
@@ -360,8 +268,8 @@ def check_map(m: SystemMap, ws: Workspace, caps: set, where: str, disk: bool,
                 bad(f"capability '{cap}' is owned by both '{owner[cap]}' and '{c.name}'", owner[cap], c.name)
             owner.setdefault(cap, c.name)
             if CAP_RE.fullmatch(cap) and cap not in caps:
-                bad(f"component '{c.name}' owns capability '{cap}', which has no living spec "
-                    f"and no delta spec in this change", c.name)
+                bad(f"component '{c.name}' owns capability '{cap}', which has no page in the "
+                    f"master and none in this change", c.name)
     for c in comps.values():
         for d in c.depends:
             if d == c.name:
@@ -416,17 +324,14 @@ def check_map(m: SystemMap, ws: Workspace, caps: set, where: str, disk: bool,
     return rep
 
 
-NEW_MAP_FRONT = "---\nschema: 1\nshared: []\n---\n"
-
-
 def living_capabilities(ws: Workspace) -> set:
-    return {f.parent.relative_to(ws.specs).as_posix() for f in ws.specs.rglob("spec.md")} if ws.specs.is_dir() else set()
+    return {cap for p in load_master(ws).pages if (cap := capability(p))}
 
 
-def living_system(ws: Workspace) -> tuple[SystemMap | None, Report]:
-    if not ws.system.is_file():
-        return None, Report()
-    return build_map(read(ws.system), SYSTEM_FILE)
+def living_system(ws: Workspace, master: Master | None = None) -> tuple[SystemMap | None, Report]:
+    """The map in the master, or None when the project has none."""
+    page = (master or load_master(ws)).pages.get(COMPONENTS)
+    return build_map(page, COMPONENTS) if page else (None, Report())
 
 
 def shared_owns(path: str, shared: list[str]) -> bool:

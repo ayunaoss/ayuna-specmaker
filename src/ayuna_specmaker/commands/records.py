@@ -8,10 +8,14 @@ import sys
 from pathlib import Path
 
 from ..backlog import parse_backlog
+from ..checks.master import check_master, unknown_records
 from ..files import scan_refs
+from ..model.blocks import COMPONENTS
+from ..model.master import load_master
+from ..model.oldrecords import check_old
 from ..roadmap import ROADMAP_FILE, check_roadmap, living_roadmap, milestone_of, roadmap_progress
 from ..sizing import sized
-from ..specs import Requirement, check_living, load_living
+from ..specs import Requirement, load_living
 from ..system.check import check_living_system, check_system
 from ..system.contracts import contract_users
 from ..system.delta import effective_system
@@ -47,7 +51,7 @@ def cmd_export(a: argparse.Namespace) -> int:
     top = ""   # the parent of a story that has none in the backlog
     if sized(c) and not b.epics and not b.features:   # the epic is the roadmap milestone, the feature is the change
         blank = {k: "" for k in ("points", "priority", "sprint", "covers", "depends", "status")}
-        ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), c.id)
+        ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), c.feature)
         if ms:
             rows.append({"id": ms["name"], "type": "Epic", "title": ms["goal"] or ms["name"], "parent": "", **blank})
         rows.append({"id": c.id, "type": "Feature", "title": c.state.get("title") or c.id,
@@ -103,7 +107,7 @@ def cmd_trace(a: argparse.Namespace) -> int:
 
 
 def cmd_coverage(a: argparse.Namespace) -> int:
-    """Scenario -> test coverage across ALL living specs (drift signal)."""
+    """Scenario -> test coverage across the whole master (drift signal)."""
     ws = Workspace.locate(a.root)
     living = load_living(ws)
     scen = {sid: (cap, r.id, title) for cap, r in living.values() for sid, title, _ in r.scenarios}
@@ -115,7 +119,7 @@ def cmd_coverage(a: argparse.Namespace) -> int:
     for sid in sorted(scen):
         cap, _rid, title = scen[sid]
         rows.append(f"| {cap} | {sid} {title} | {'<br>'.join(refs[sid]['tests']) or '**none**'} |")
-    out = (f"# Living spec coverage\n\nGenerated {now()}. {len(scen)} scenario(s), "
+    out = (f"# Coverage of the master design\n\nGenerated {now()}. {len(scen)} scenario(s), "
            f"{len(scen) - len(missing)} with tests, {len(missing)} without.\n\n" + "\n".join(rows) + "\n")
     if a.out:
         Path(a.out).write_text(out, encoding="utf-8")
@@ -123,18 +127,20 @@ def cmd_coverage(a: argparse.Namespace) -> int:
     else:
         print(out)
     if missing:
-        print(f"{len(missing)} living scenario(s) without tests: {', '.join(missing[:20])}"
+        print(f"{len(missing)} scenario(s) without tests: {', '.join(missing[:20])}"
               + (" ..." if len(missing) > 20 else ""), file=sys.stderr)
     return 1 if (missing and a.strict) else 0
 
 
 def cmd_spec(a: argparse.Namespace) -> int:
-    """Show living spec inventory or one requirement (cheap context loading)."""
+    """Requirements of the master, or one of them (cheap context loading)."""
     ws = Workspace.locate(a.root)
     if a.lint:
-        rep = check_living(ws)
-        print(rep.render("living specs"))
-        if ws.system.is_file():
+        rep = check_master(ws)
+        rep.extend(check_old(ws))
+        rep.extend(unknown_records(ws))
+        print(rep.render("master design"))
+        if COMPONENTS in load_master(ws).pages:
             srep = check_living_system(ws)
             print(srep.render("system map"))
             rep.extend(srep)
@@ -143,7 +149,7 @@ def cmd_spec(a: argparse.Namespace) -> int:
     if a.req:
         hit = living.get(a.req)
         if not hit:
-            die(f"[{a.req}] not found in living specs")
+            die(f"[{a.req}] is not in the master design")
         print(f"# capability: {hit[0]}\n\n{hit[1].text}")
         return 0
     caps: dict[str, list[Requirement]] = {}
@@ -154,7 +160,7 @@ def cmd_spec(a: argparse.Namespace) -> int:
                           for k, v in sorted(caps.items())}, indent=2))
         return 0
     if not caps:
-        print("no living specs yet")
+        print("no requirements in the master design yet")
     for cap, reqs in sorted(caps.items()):
         print(f"{cap}  ({len(reqs)} requirement(s))")
         for r in reqs:
@@ -163,12 +169,12 @@ def cmd_spec(a: argparse.Namespace) -> int:
 
 
 def cmd_system(a: argparse.Namespace) -> int:
-    """Show the system map (living, or as a change will leave it), lint it, or resolve path owners."""
+    """Show the system map (as it is, or as a change will leave it), lint it, or resolve path owners."""
     ws = Workspace.locate(a.root)
     if a.lint:
         if a.change:
             rep = check_system(ws.change(a.change))
-        elif ws.system.is_file():
+        elif COMPONENTS in load_master(ws).pages:
             rep = check_living_system(ws)
         else:
             print("no system map: the project is one component")
@@ -176,7 +182,7 @@ def cmd_system(a: argparse.Namespace) -> int:
         print(rep.render("system map"))
         return 0 if rep.ok else 1
     if a.change:
-        m, rep, _, _ = effective_system(ws.change(a.change))
+        m, rep = effective_system(ws.change(a.change))
     else:
         m, rep = living_system(ws)
     if m is None:
@@ -231,8 +237,8 @@ def cmd_roadmap(a: argparse.Namespace) -> int:
         flag = "done" if p["done"] else "CURRENT" if p["current"] else "open"
         print(f"{p['name']}  {flag}  {p['archived']}/{p['total']} archived  - {p['goal']}")
         for r in p["changes"]:
-            print(f"  {r['id']:40s} " + (r["phase"] if r["state"] == "active" else
-                                         f"archived ({r['folder']})" if r["state"] == "archived" else "planned"))
+            said = r["phase"] if r["state"] == "active" else r["state"] + (f" ({r['folder']})" if r.get("folder") else "")
+            print(f"  {r['id']:40s} {said}" + (f", as {r['attempt']}" if r.get("attempt") else ""))
     for line in rep.errors:
         print(f"ERROR {line}")
     for line in rep.warnings:

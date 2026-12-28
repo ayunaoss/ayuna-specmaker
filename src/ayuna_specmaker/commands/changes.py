@@ -12,10 +12,11 @@ from pathlib import Path
 from ..approvals import CR_DEFAULT_CLASS, CR_OUTCOME_STATUS, confirm_human, gate_cmdline
 from ..backlog import TASK_RE, parse_backlog
 from ..files import set_checkpoint, ws_rel
+from ..model.header import refresh_head
 from ..requests import delta_req_hashes, impact_report
 from ..specs import delta_req_ids, delta_scenarios
 from ..util import TEMPLATES, die, digest, now, read, today
-from ..workspace import Workspace, active_sprint, append_ledger, freeze_on, git, git_z, project_setting
+from ..workspace import MASTER_PATHS, Workspace, active_sprint, append_ledger, freeze_on, git, git_z, project_setting
 
 
 def cmd_amend(a: argparse.Namespace) -> int:
@@ -24,7 +25,7 @@ def cmd_amend(a: argparse.Namespace) -> int:
     if c.phase in ("ideate", "propose", "archived"):
         die(f"nothing to amend in phase '{c.phase}'")
     if a.to == "ideate" and c.track != "full":
-        die("a lite change has no HLD; amend to 'propose'")
+        die("a lite change has no ideate phase; amend to 'propose'")
     crs = [x.strip().upper() for x in (a.cr or "").split(",") if x.strip()]
     reqs = c.state.get("requests", {})
     for cid in crs:
@@ -86,6 +87,7 @@ def cmd_amend(a: argparse.Namespace) -> int:
          **({"approved": approved} if approved else {}),
          **({"over_budget": a.over_budget} if a.over_budget else {})})
     c.state["phase"] = a.to
+    refresh_head(c)
     c.log("amend", f"from {prev} to {a.to}: {a.reason}" + (f" [{', '.join(crs)}]" if crs else ""))
     c.save()
     print(f"{c.id}: reopened design ({prev} -> {a.to})" + (f" for {', '.join(crs)}" if crs else "")
@@ -170,7 +172,7 @@ def cmd_cr(a: argparse.Namespace) -> int:
     print(f"{', '.join(ids)}: {status} (decided by {by}, via {via})")
     hints = {"defer": "start a separate change for it when the time comes: `new <change-id>`",
              "backlog": "add or adjust stories in backlog.md, then `check <id> backlog`",
-             "amend": ("design not locked yet: edit the HLD/LLD/specs directly" if pre_lock else
+             "amend": ("design not locked yet: edit the record directly" if pre_lock else
                        "run `impact`, optionally `rewind`, then `amend <id> --cr " + ",".join(ids) + " --to ideate|propose`")}
     if a.outcome in hints:
         print("next: " + hints[a.outcome].replace("<id>", c.id))
@@ -194,7 +196,7 @@ def cmd_impact(a: argparse.Namespace) -> int:
 
 
 def cmd_rewind(a: argparse.Namespace) -> int:
-    """Discard implementation work (never specmaker/ files) after taking a backup, as a normal new commit."""
+    """Discard implementation work (never specmaker/ or the master design) after taking a backup, as a normal new commit."""
     ws = Workspace.locate(a.root)
     c = ws.change(a.id)
     if git(ws, "rev-parse", "--is-inside-work-tree") != "true":
@@ -216,7 +218,8 @@ def cmd_rewind(a: argparse.Namespace) -> int:
     if to != "head" and (n is None or not sprints.get(str(n), {}).get("base_sha")):
         die(f"no recorded git base for that sprint ({to}); nothing to rewind to")
     wsr = ws_rel(ws)
-    spec = ["--", ".", f":(exclude){wsr}"]
+    keep = [f":(exclude){wsr}", *(f":(exclude,glob){p}" for p in MASTER_PATHS)]
+    spec = ["--", ".", *keep]
     prefix = git(ws, "rev-parse", "--show-prefix") or ""
     dirty = []
     fields = git_z(ws, "status", "--porcelain=v1", "-z", "--untracked-files=all", *spec) or []
@@ -236,7 +239,7 @@ def cmd_rewind(a: argparse.Namespace) -> int:
             die("git diff against the sprint base failed; nothing was changed")
         committed = [(fields[k], fields[k + 1]) for k in range(0, len(fields) - 1, 2)]
     if not dirty and not committed:
-        print("nothing to discard: the working tree already matches the rewind point (outside specmaker/)")
+        print("nothing to discard: the working tree already matches the rewind point (outside specmaker/ and docs/design/)")
         return 0
     label = "uncommitted work" if to == "head" else f"all work since sprint {n} started ({base[:10]})"
     print(f"REWIND {c.id}: discards {label}")
@@ -316,7 +319,7 @@ def cmd_rewind(a: argparse.Namespace) -> int:
         print(f"sprints {', '.join(rewound)} marked rewound; their tasks were unticked in backlog.md ({lid})")
     undo = []
     if paths:
-        undo.append(f"git checkout {tag} -- . ':(exclude){wsr}'")
+        undo.append(f"git checkout {tag} -- . " + " ".join(f"'{x}'" for x in keep))
     if dirty:
         undo.append("git stash pop")
     print("undo the code (specmaker/ state is kept): " + " && ".join(f"`{u}`" for u in undo))

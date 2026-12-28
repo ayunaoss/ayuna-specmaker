@@ -1,59 +1,16 @@
-"""Design document lint (HLD, LLD) and ADR checks."""
+"""The file boundary: section 7 of a record lists the files that the change may touch."""
 
 from __future__ import annotations
 
 import re
 
 from .files import guarded, path_named
-from .markdown import OPEN_BLOCK, outline, sections, strip_comments, unclosed
-from .util import TABLE_RULE_RE, Report, find_section, has_content, read, table_cells
+from .markdown import outline
+from .model.record import WHERE, load_record
+from .util import TABLE_RULE_RE, Report, has_content, table_cells
 from .workspace import Change
 
-HLD_REQUIRED = {
-    "full": ["problem", "goals", "non-goals", "success", "solution overview", "alternatives", "risks"],
-    "lite": ["problem", "goals", "solution overview"],
-}
-
-
-LLD_REQUIRED = {
-    "full": ["architecture", "data model", "interfaces", "error handling", "cross-cutting",
-             "technology", "alternatives", "test strategy", "implementation phases", "file boundary", "risks"],
-    "lite": ["architecture", "interfaces", "test strategy", "file boundary"],
-}
-PLACEHOLDER_RE = re.compile(r"\b(TODO|TBD|FIXME|XXX)\b|<[a-z][a-z \-]*>")
-WORD_BUDGET = {"hld.md": 2500, "lld.md": 6000}
-
-
-def lint_doc(change: Change, name: str, required: list[str]) -> Report:
-    rep = Report()
-    f = change.p(name)
-    if not f.is_file():
-        rep.err(name, "missing")
-        return rep
-    text = read(f)
-    secs = sections(text, 2)
-    for key in required:
-        body = find_section(secs, key)
-        if body is None:
-            rep.err(name, f"missing section containing '{key}'")
-        elif not has_content(body):
-            rep.err(name, f"section '{key}' is empty (write 'N/A - <reason>' if it does not apply)")
-    if unclosed(text):
-        rep.err(name, f"line {unclosed(text)}: {OPEN_BLOCK}")
-    for i, line in enumerate(strip_comments(text).splitlines(), 1):
-        if PLACEHOLDER_RE.search(re.sub(r"`[^`]*`", "", line)):
-            rep.warn(name, f"line {i} looks like an unresolved placeholder: {line.strip()[:80]}")
-    words = len(strip_comments(text).split())
-    budget = WORD_BUDGET.get(name)
-    if budget and words > budget:
-        rep.warn(name, f"{words} words (budget {budget}); people must be able to read this - cut or move detail to appendices")
-    if not re.search(r"^>\s*\**(TL;DR|Summary)", text, re.MULTILINE | re.IGNORECASE):
-        rep.warn(name, "no '> **TL;DR**' summary block near the top")
-    oq = find_section(secs, "open question")
-    if oq and re.search(r"^\s*[-*]\s+\[ \]", oq, re.MULTILINE):
-        rep.warn(name, "has unchecked open questions")
-    return rep
-
+BOUNDARY = "file boundary"
 
 LINK_RE = re.compile(r"\[([^\[\]]+)\]\([^()\s]*\)")
 BOLD_RE = re.compile(r"(?<![\w/*])\*\*(?=[^\s*/])(.+?)(?<![\s/])\*\*(?![\w/*])")
@@ -158,12 +115,11 @@ def tidy_path(path: str) -> str:
 
 
 def read_boundary(change: Change) -> tuple[list[str], list[tuple[str, str]]]:
-    """(paths in the LLD's File Boundary, [(entry that cannot be read, why)]).
+    """(paths in the record's File boundary, [(entry that cannot be read, why)]).
 
     A table's Path (or File) column, list entries, or, when there is neither, lines of prose in the same form.
     Prose beside a table or list explains it, and may name files that are not to be touched."""
-    f = change.p("lld.md")
-    lines = [(ln, fenced) for ln, fenced, name in outline(read(f)) if "file boundary" in name] if f.is_file() else []
+    lines = [(ln, fenced) for ln, fenced, _ in outline(load_record(change).field(7, BOUNDARY) or "")]
     entries: list[tuple[str, bool]] = []   # (text, nested under an entry that names a path)
     prose: list[str] = []
     bad: list[tuple[str, str]] = []
@@ -250,59 +206,28 @@ def boundary_paths(change: Change) -> list[str]:
 
 
 def check_boundary_paths(change: Change) -> Report:
-    """The File Boundary is what the plan and the sprint are held to, so it must name files, not folders."""
+    """The File boundary is what the plan and the sprint are held to, so it must name files, not folders."""
     rep = Report()
-    f = change.p("lld.md")
-    if not guarded(change) or change.state.get("docs_only") or not f.is_file():
+    if not guarded(change) or change.state.get("docs_only"):
         return rep
-    if not has_content(find_section(sections(read(f), 2), "file boundary") or ""):
-        return rep   # missing or empty: lint_doc reports it
-    if unclosed(read(f)):
-        rep.err("lld.md", "a code fence or comment is never closed, so the File Boundary cannot be read reliably")
+    if not has_content(load_record(change).field(7, BOUNDARY) or ""):
+        return rep   # missing or empty: check_record reports it
     paths, unread = read_boundary(change)
     for text, why in unread:
-        rep.err("lld.md", f"cannot read the File Boundary entry '{text[:80]}': it {why}; write '`path` - note', and "
+        rep.err(WHERE, f"cannot read the File boundary entry '{text[:80]}': it {why}; write '`path` - note', and "
                 f"list only files the change creates, modifies or deletes")
     if not paths and not unread:
-        rep.err("lld.md", "File Boundary names no file; list every file the change creates, modifies or deletes")
+        rep.err(WHERE, "File boundary names no file; list every file the change creates, modifies or deletes")
     for p in paths:
         on_disk = change.ws.project / p
         folder = on_disk.is_dir() and not on_disk.is_symlink() and not (on_disk / ".git").exists()   # git tracks a
         if p.endswith("/") or p.split("/")[-1] in ("*", "**") or folder:       # link or a submodule as one entry
-            rep.err("lld.md", f"File Boundary names the folder '{p}', which would allow any file in it; list exact "
+            rep.err(WHERE, f"File boundary names the folder '{p}', which would allow any file in it; list exact "
                     f"files (a pattern such as '{p.rstrip('/*') or 'gen'}/*.gen.go' only for generated output)")
     return rep
 
 
 def outside_boundary(change: Change, paths: list[str]) -> list[str]:
-    """Task paths the approved File Boundary does not contain."""
+    """Task paths the approved File boundary does not contain."""
     allowed = boundary_paths(change)
     return [p for p in paths if NOTE_RE.sub("", p).lower() not in NO_PATH and not path_named(p, allowed)]
-
-
-def check_adrs(change: Change) -> Report:
-    rep = Report()
-    nums = set()
-    for f in change.adrs():
-        where = change.rel(f)
-        m = re.match(r"^(\d{4})-[a-z0-9-]+\.md$", f.name)
-        if not m:
-            rep.err(where, "ADR file name must be NNNN-kebab-title.md")
-        elif m.group(1) in nums:
-            rep.err(where, f"duplicate ADR number {m.group(1)}")
-        else:
-            nums.add(m.group(1))
-        text = read(f)
-        if not re.search(r"^\s*[-*]?\s*\**Status\**\s*:\s*\**\s*(Proposed|Accepted|Superseded|Deprecated|Rejected)", text, re.MULTILINE | re.IGNORECASE):
-            rep.err(where, "needs 'Status: Proposed|Accepted|Superseded|Deprecated|Rejected'")
-        if unclosed(text):
-            rep.err(where, f"line {unclosed(text)}: {OPEN_BLOCK}")
-        secs = sections(text, 2)
-        for key in ("context", "options", "decision", "consequences"):
-            body = find_section(secs, key)
-            if body is None or not has_content(body):
-                rep.err(where, f"missing or empty section containing '{key}'")
-        opts = find_section(secs, "options")
-        if opts is not None and len(re.findall(r"^###\s+", opts, re.MULTILINE)) < 2:
-            rep.err(where, "'Options Considered' needs at least two '### Option' subsections")
-    return rep

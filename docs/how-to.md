@@ -38,7 +38,7 @@ S=specmaker
 - [13. Handle deviations and change requests](#13-handle-deviations-and-change-requests)
 - [14. Human-only tasks](#14-human-only-tasks)
 - [15. Export the backlog to Jira, GitHub or Linear](#15-export-the-backlog-to-jira-github-or-linear)
-- [16. Check specs against code (drift)](#16-check-specs-against-code-drift)
+- [16. Check the design against code (drift)](#16-check-the-design-against-code-drift)
 - [17. Two changes touching the same requirement](#17-two-changes-touching-the-same-requirement)
 - [18. Grow into a system: the system map](#18-grow-into-a-system-the-system-map)
 - [19. Plan milestones: the roadmap](#19-plan-milestones-the-roadmap)
@@ -245,10 +245,11 @@ is then empty, it is removed too, along with the default `.agents/` around it.
 
 **What an uninstall leaves, on purpose:**
 
-- **The project's `specmaker/` folder:** specs, changes, approvals and the
-  archive. It is your project's record, and nothing in an uninstall touches it.
-  Remove it yourself (`git rm -r specmaker`) only if you are dropping specmaker
-  for good.
+- **The project's `docs/design/` folder:** the design and every decision record.
+  It is ordinary documentation and stays useful without specmaker.
+- **The project's `specmaker/` folder:** changes, approvals and the archive.
+  Nothing in an uninstall touches it. Remove it yourself
+  (`git rm -r specmaker`) only if you are dropping specmaker for good.
 - **The block in `AGENTS.md` and `CLAUDE.md`:** delete the lines from
   `<!-- specmaker:start -->` to `<!-- specmaker:end -->`. Without the skills,
   that block tells agents to load a skill that is not there.
@@ -303,11 +304,10 @@ Notes per harness:
   including any edits you made in them. Pass the options you installed with
   again (`--agent`, `--global`, `--target`, `--explicit-only`).
 
-**What an update leaves alone:** your project's `specmaker/` folder,
-`AGENTS.md` and `CLAUDE.md`, and the signer list. There is no migration step
-and no need to run `init` again. Changes already in flight keep the script
-checks they started with; new checks apply to changes you create after the
-update. `doctor` names anything that needs a hand, for example a pending
+**What an update leaves alone:** your project's `docs/design/` and `specmaker/`
+folders, `AGENTS.md` and `CLAUDE.md`, and the signer list. There is no need to
+run `init` again. **Coming from 0.5.0 or older, first finish your open changes
+with that version:** this one can't read them, and it doesn't convert their specs. `doctor` names anything that needs a hand, for example a pending
 cold-read prompt written by an older version.
 
 ## 2. Talk to specmaker
@@ -322,7 +322,7 @@ There are no slash commands. You talk to the agent, and it loads the right skill
   - Claude Code with the plugin: `/specmaker:specmaker`,
     `/specmaker:specmaker-sprint` and so on (plugin skills are namespaced).
 - **By intent:** the skill descriptions make the agent pick them up when you say
-  things like "let's spec this feature with specmaker" or "where are we on the
+  things like "let's design this feature with specmaker" or "where are we on the
   session change?". If you installed with `--explicit-only`, use names.
 
 Good opening messages:
@@ -331,7 +331,7 @@ Good opening messages:
 @specmaker I want to add idle session timeouts to Acme Notes. Tokens never expire today.
 @specmaker where are we?
 @specmaker-sprint start sprint 2 of idle-session-timeout
-@specmaker-retro check the identity/session specs for drift
+@specmaker-retro check identity/session for drift
 ```
 
 ## 3. Set up a project
@@ -344,10 +344,21 @@ The agent runs `S init`, which creates:
 
 ```text
 AGENTS.md        <- a short marked block telling any agent to load the specmaker skill first
+docs/design/
+  README.md      <- the master design: how the system is now, and the list of its pages
+  decisions/     <- one decision record per change: why it is so
 specmaker/
   project.md     <- charter template
-  specs/  changes/  archive/  adrs/
+  changes/  archive/
 ```
+
+The **master design** in `docs/design/` describes the system as built. Each
+capability gets its page under `areas/`, and `components.md` holds the optional
+system map (§18). Nobody edits these pages by hand: a change proposes the exact new text
+in its record, you approve it, and `archive` copies it in. The format is in
+[`record-format.md`](../skills/specmaker/references/record-format.md).
+If `docs/design/` already holds other files, `init` lists them and stops: move
+them elsewhere first.
 
 The `AGENTS.md` block matters. Without it, agents often answer questions about
 `specmaker/` by reading the files directly and skip the skills, and with them
@@ -416,7 +427,8 @@ Also fill in **Spec Areas** (one requirement-ID prefix per capability, such as
 `- SESS: identity/session`), **Review Policy** and **Approvers**. See the filled
 example: [`examples/acme-notes/specmaker/project.md`](../examples/acme-notes/specmaker/project.md).
 
-Commit `specmaker/`. It is meant to live in the repository next to the code.
+Commit `docs/design/` and `specmaker/`. They are meant to live in the repository
+next to the code.
 
 **Naming.** Every phase names things by the specmaker naming guide,
 [`skills/specmaker/references/naming.md`](../skills/specmaker/references/naming.md):
@@ -439,7 +451,7 @@ the exceptions under `project.md` → Conventions:
 - React components use PascalCase file names (`UserCard.tsx`).
 ```
 
-The LLD fixes every new public name, and the sprint uses those names exactly.
+The record fixes every new public name, and the sprint uses those names exactly.
 The sprint verifier treats a different name as a departure from the design. The
 critic reviewer and the verifier flag other naming breaks as Nit, or as Major
 when a public API or contract is affected.
@@ -460,7 +472,7 @@ security behaviour for every request. It then runs:
 S new idle-session-timeout --title "Idle session timeout"
 ```
 
-### 4.2 Ideate → `hld.md`
+### 4.2 Ideate → sections 1 to 5 of the record
 
 The agent asks **one question at a time** and pushes back on weak points.
 Expect questions like these:
@@ -480,20 +492,30 @@ Decisions go straight into the ledger:
 S ledger idle-session-timeout --kind decision "Idle timeout is 30 minutes ... Absolute lifetime 12 hours."
 ```
 
-When the shape is clear, the agent writes `hld.md` (problem, goals, non-goals,
-success measures, alternatives, risks) and runs `S check idle-session-timeout hld`.
-For a risky idea, it offers a fresh-context **lens review** (cost, security,
-migration and so on) before you agree.
+`new` created the change's **decision record**,
+`docs/design/decisions/idle-session-timeout.md`. When the shape is clear, the
+agent fills its first five sections:
 
-You say "HLD looks right", and the agent runs:
+| Section | Holds |
+|---|---|
+| 1. Why | problem, users, goals, non-goals, success measures, constraints and assumptions |
+| 2. Impact | which parts and behaviour change, what must keep working |
+| 3. Challenge | the user's requirements and the agent's own additions, questioned; `Contradictions:` |
+| 4. Unknowns and risks | what is not known yet (`U1`, `U2`…), and what could go wrong |
+| 5. Approach | the chosen approach, and the alternatives with why not |
+
+Sections 6 to 8 stay empty until you have agreed on these: `check` refuses content
+there. `S check idle-session-timeout record` checks the rest. For a risky idea,
+the agent offers a fresh-context **lens review** (cost, security, migration and so
+on) before you agree.
+
+You say "the approach looks right", and the agent runs:
 
 ```bash
 S phase idle-session-timeout propose
 ```
 
-Result: [`hld.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/hld.md)
-
-### 4.3 Propose → LLD, specs, ADRs
+### 4.3 Propose → decisions, build plan, changes to the design
 
 ```text
 @specmaker-propose
@@ -501,32 +523,35 @@ Result: [`hld.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout
 
 The agent works in this order:
 
-1. **Section plan:** which capabilities get specs (here, modify `SESS-02` and
-   add `SESS-03`), which decisions need ADRs, and whether contracts are needed.
+1. **Section plan:** which pages and requirements change (here, modify `SESS-02`
+   and add `SESS-03`), which decisions are open, and whether contracts are needed.
    You confirm the plan.
-   **Unknowns, then probes:** before any section that depends on them, the agent
-   fills LLD section 14 with what the design does not know yet, carrying the
-   HLD's `U1`, `U2`… IDs, and recommends a class for each: `resolve` (read or
-   ask now), `probe` (a time-boxed experiment now, written to
+   **Unknowns, then probes:** before anything that depends on them, the agent
+   completes the table in section 4 and recommends a class for each unknown:
+   `resolve` (read or ask now), `probe` (a time-boxed experiment now, written to
    `probes/U<n>-<slug>.md`), `spike` (only a sprint can answer it) or `assume`
    (with a tripwire). Probes run before accreditation and need no approval, so
-   their answers shape the design while changing it is still an edit. On the
-   full track, `check <id> design` fails a register that is missing, a row
-   without a class, or a probe without an answered note. Details:
+   their answers shape the design while changing it is still an edit.
+   `check <id> design` fails a row without a class or an answer, and a probe
+   without an answered note. Details:
    [unknowns.md](../skills/specmaker/references/unknowns.md); a replayed example:
    [the unknowns walkthrough](walkthrough-unknowns.md).
-2. **ADRs first:** for example, server-side records versus self-expiring
-   tokens. It lays out the options against drivers, recommends one, and you
-   choose. See [`adrs/`](../examples/acme-notes/specmaker/changes/idle-session-timeout/adrs/).
-3. **LLD section by section**, pausing for your go-ahead. This includes exact
-   values (30 minutes, inclusive bounds), reason codes, Implementation Phases
-   and the File Boundary.
-4. **Delta specs**, one capability at a time:
+2. **Decisions (section 6):** `D1`, `D2`… with why, who decided and the
+   consequences. One that is costly to reverse, here server-side records versus
+   self-expiring tokens, compares at least two options and also gets a block under Key
+   decisions in the master. You choose.
+3. **Changes to the design (section 8):** the exact new text for the master, block
+   by block, pausing for your go-ahead. This includes exact values (30 minutes,
+   inclusive bounds) and reason codes. Every requirement has scenarios:
 
 ```markdown
-## MODIFIED Requirements
+## Page: areas/identity/session.md
+
+## Requirements
 
 ### Requirement: [SESS-02] Session validity
+Change: modified
+
 The system SHALL accept a session token only until the user signs out or the session has
 been idle for 30 minutes, and every accepted request SHALL restart the idle period.
 
@@ -536,11 +561,14 @@ been idle for 30 minutes, and every accepted request SHALL restart the idle peri
 - **THEN** it is rejected with 401 and reason `session_expired`
 ```
 
+   Topics this change leaves alone (structure, data, interfaces, flows,
+   cross-cutting, technology and deployment) get one line saying so, with the reason.
+4. **Build plan (section 7):** the phases, the tests, contracts, rollout, and the
+   File Boundary, the list of files the sprints may touch.
 5. **Self-consistency pass**, then `S check idle-session-timeout design` and
    `S phase idle-session-timeout accredit`.
 
-Results: [`lld.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/lld.md),
-[`specs/`](../examples/acme-notes/specmaker/changes/idle-session-timeout/specs/identity/session/spec.md)
+Result: [the record](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md)
 
 ### 4.4 Accredit → reviews, verdict, lock
 
@@ -654,7 +682,7 @@ Results: [`reviews/`](../examples/acme-notes/specmaker/changes/idle-session-time
 @specmaker-scrum sprints are 2 days, capacity about 5 points
 ```
 
-The agent turns the LLD phases into stories. The epic is the roadmap milestone
+The agent turns the record's phases into stories. The epic is the roadmap milestone
 (§19) and the feature is the change itself, so a backlog needs neither; a large
 one may still group its stories under `## E1` and `### F1` headings. Each story
 lists the scenario IDs it **covers**, and each task lists its **files**:
@@ -802,7 +830,7 @@ S gates idle-session-timeout 1                                      # runs proje
 S trace idle-session-timeout --out reviews/sprint-01-trace.md       # scenario -> story -> test
 ```
 
-A **fresh-context verifier** compares the specs and the design with the diff and
+A **fresh-context verifier** compares the record with the diff and
 the tests, in both directions: is everything the design fixes built with the
 same values, and does the design ask for everything that was built? It writes `reviews/sprint-01-verification.md`, ending with `Verdict: PASS`. Then the
 agent asks you:
@@ -847,7 +875,7 @@ Results: [`sprints/`](../examples/acme-notes/specmaker/changes/idle-session-time
 [`sprint-01-gates.json`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-gates.json),
 [`sprint-01-trace.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-trace.md)
 
-### 4.7 Retro → lessons, merge, archive
+### 4.7 Retro → lessons, archive
 
 ```text
 @specmaker-retro
@@ -862,16 +890,20 @@ The agent:
 
 ```bash
 S archive idle-session-timeout --dry-run
-# modify  [SESS-02] in identity/session
-# add     [SESS-03] -> identity/session
-# adr     adrs/0001-server-side-session-records.md -> adrs/0001-server-side-session-records.md
-# adr     adrs/0002-inject-the-clock.md -> adrs/0002-inject-the-clock.md
+# added    README.md: Time
+# added    README.md: Sessions live on the server
+# modified areas/identity/session.md: Requirement: [SESS-02] Session validity
+# added    areas/identity/session.md: Requirement: [SESS-03] Absolute session lifetime
+# modified areas/identity/session.md: Session
+# modified areas/identity/session.md: SessionStore
+# added    areas/identity/session.md: Validating a token
 # dry run: nothing written
 S archive idle-session-timeout
 ```
 
-The merge matches by requirement ID, then re-reads the result to verify it. The
-ADRs move to the project-wide `specmaker/adrs/`, and the change folder moves to
+Archive copies the approved blocks of section 8 into the master, then reads it
+again: every block must be there word for word, and nothing else may have changed.
+The record's header says Built, and the change folder moves to
 `specmaker/archive/2026-11-24-idle-session-timeout/`.
 
 Result: [`retro.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/retro.md)
@@ -887,17 +919,17 @@ Differences from the full track:
 
 | Full | Lite |
 |---|---|
-| ideate → `hld.md` | skipped; a few questions are captured in LLD §1 |
-| LLD: 11 required sections | 4 required: Architecture, Interfaces, Test Strategy, File Boundary |
+| ideate settles sections 1 to 5 first | skipped; a few questions fill them in propose |
+| the record: all fields, and all six topics in section 8 | the same eight sections with fewer fields; structure and interfaces are answered, the other topics when they change |
 | consistency and readiness reviews required; standard preset | readiness review required; quick preset (consistency + readiness) |
 | appetite: 3 sprints by default | 1 sprint by default |
 | accreditation record: preset, rounds, finding table, comprehension check, residual risks | a 4-line `accreditation-lite.md`; one round unless a Blocker stays open |
 | retro: metrics table, what helped and hurt, lessons | a 3-line `retro-lite.md`: what shipped, drift, one lesson (or `none: <why>`) |
 | a human approves the plan before the sprint (`Plan approval: full`, the default) | no plan approval unless `Plan approval: all` |
 
-Everything else is unchanged: specs with IDs, every task naming its files, a
+Everything else is unchanged: requirements with IDs, every task naming its files, a
 human verdict, gates, a verifier and a human sign-off. A lite change that
-MODIFIES a requirement covers all of that requirement's scenarios in its
+modifies a requirement covers all of that requirement's scenarios in its
 backlog, not only the one that changed.
 
 [Skip, lite or full](walkthrough-tracks.md) walks through one day's requests,
@@ -910,9 +942,9 @@ one per track, with real output.
 ```
 
 The agent should tell you this does not need a change folder and just fix it.
-If the fix changes behaviour a living spec describes, the agent says which
-requirement and opens a lite change instead. Living specs are only edited
-through `archive`.
+If the fix changes behaviour the master design describes, the agent says which
+requirement and opens a lite change instead. The master changes only through
+`archive`.
 
 A skip fix committed while a change waits to start its next sprint makes that
 `sprint-start` stop: code changed since the last checkpoint, and a person
@@ -921,7 +953,7 @@ accepts it with `--accept-prior "<reason>"` or it is reverted. The
 
 ## 7. Adopt specmaker in an existing codebase
 
-Don't try to spec the whole system at once. Start with the area you are about to
+Don't try to describe the whole system at once. Start with the area you are about to
 change.
 
 ```text
@@ -934,22 +966,60 @@ The agent:
    command, stack), asking about anything it cannot verify
 2. runs `S new baseline-session --track lite`, then
    `S set baseline-session docs_only true`
-3. writes ADDED requirements that describe **current** behaviour, citing code in
-   comments:
+3. fills the record. Section 8 adds a page whose requirements describe **current**
+   behaviour, citing code in comments:
 
 ```markdown
 ### Requirement: [SESS-02] Session validity
+Change: added
+
 The system SHALL accept a session token until the user signs out.
 <!-- code:src/notes/session.py:41 -->
 ```
 
-4. writes a short LLD (`File Boundary: none (documentation only)`), runs a
-   quick-preset accredit, and you confirm "yes, that is really how it behaves"
+4. runs a quick-preset accredit, and you confirm "yes, that is really how it behaves"
 5. goes straight from accredit to retro (`S phase baseline-session retro`),
    then archives
 
-Now `specmaker/specs/identity/session/spec.md` exists, and the next real change
-can MODIFY it. The example's living spec was made this way.
+Now `docs/design/areas/identity/session.md` exists, and the next real change
+can modify it. The example's page was made this way:
+[`baseline-session`](../examples/acme-notes/docs/design/decisions/baseline-session.md).
+
+### Drop a change
+
+```bash
+S archive share-by-mail --dry-run --dropped "Customers use the existing export"
+S archive share-by-mail --dropped "Customers use the existing export"
+```
+
+- As long as no person decided anything on it, a change is only a draft: its folder
+  and its record are deleted, and the ID is free again. The agent asks you first.
+- After that, dropping it is a human gate (`--by`, as for `accredit`). The
+  record stays, marked Dropped, and the folder moves to the archive.
+- Code of the change must be gone first. Rewind its sprints (§13). The command
+  lists files that still differ from what they would be without the change; if one
+  is a teammate's or another change's work, or others need it, accept it by name:
+  `--accept unchanged:src/export.py "the fix for the empty file is needed anyway"`.
+
+The master is untouched. If the idea returns later, `S new share-by-mail --again`
+starts it as `share-by-mail-2`; roadmap rows and `depends_on` follow the newest
+attempt.
+
+### Start again without `specmaker/`
+
+`docs/design/` is complete without the `specmaker/` folder. If that folder is
+gone, `S init` keeps the design as it is and creates a new, empty workspace:
+
+- The records that are there become history. They must be on your main branch
+  unchanged. `init` lists them in `specmaker/old-records.json`; don't edit
+  that file or the records.
+- Records that were never built (neither Built, Settled nor Dropped) are printed. Drop each one
+  (`S archive <id> --dropped "<reason>"`) or start it again (`S new <id> --again`).
+- Fill in `project.md` again; approvals and backlogs of the old workspace are gone,
+  except in the Git history.
+
+This works for a design in the current format only. Older workspaces have no
+`docs/design/`, so finish their open changes with the version that made them.
 
 ## 8. Resume after a break or in a new session
 
@@ -964,7 +1034,7 @@ stopped:
 S status
 # idle-session-timeout - Idle session timeout
 #   track full, phase SPRINT, human gates: terminal
-#   artifacts: hld.md, lld.md, accreditation.md, backlog.md, retro.md (missing), 1 delta spec(s), 2 ADR(s), 4 review(s)
+#   artifacts: record, accreditation.md, backlog.md, retro.md (missing), 2 requirement(s), 3 decision(s), 4 review(s)
 #   accreditation: approved by Alex Chen at 2026-11-06T... (via terminal)
 #   backlog: 2/3 stories, 4/6 tasks, 2 sprint(s) planned
 #   sprint 1: signed-off by Alex Chen
@@ -973,7 +1043,7 @@ S status
 ```
 
 The agent also reads `ledger.md`, so it knows what was decided. A half-written
-HLD keeps its open questions as `- [ ]` items, and the next session starts from
+record keeps its open questions in section 4, and the next session starts from
 those.
 
 ## 9. Handle review findings
@@ -984,8 +1054,9 @@ Blockers and Majors one at a time, with a recommendation for each:
 
 ```text
 Agent: Finding 1 of 1 (Major, raised by comprehension and consistency):
-       "When both limits pass, the client gets session_lifetime_exceeded, but only the
-       LLD says so." Evidence: doc:lld.md#5.
+       "When both limits pass, the client gets session_lifetime_exceeded, but no
+       scenario says so." Evidence:
+       doc:docs/design/decisions/idle-session-timeout.md#8.
        Options: FIX (add a scenario to SESS-03), CONTEST, DECLINE (accept the trade-off), ESCALATE.
        I'd FIX it: reason codes are part of the client contract (goal G3).
 You:   Decline. Clients do the same thing for both codes.
@@ -994,7 +1065,7 @@ You:   Decline. Clients do the same thing for both codes.
 ```bash
 S ledger idle-session-timeout --kind declined \
   --ref "accredit-r1-comprehension#G1, accredit-r1-consistency#G1" \
-  "Precedence stays an LLD detail: both reasons trigger the same client action."
+  "Precedence stays in the validation flow only: both reasons trigger the same client action."
 ```
 
 Declined and decided items are in the ledger, and every reviewer reads the
@@ -1145,7 +1216,7 @@ Check the result at any time:
 
 ```bash
 S trace idle-session-timeout              # this change's scenarios
-S coverage --capability identity/session  # all living scenarios
+S coverage --capability identity/session  # all scenarios of the master
 ```
 
 ## 13. Handle deviations and change requests
@@ -1166,18 +1237,18 @@ ERROR   boundary: src/unplanned.py changed but is outside the sprint's task file
         or record it under '## Deviations' in sprints/sprint-01.md
 ```
 
-**The build needs a design decision the LLD did not make.**
+**The build needs a design decision the record did not make.**
 
 - If it is invisible from outside (a private helper's name, the order of internal
   steps), the agent decides and records it as `- [x]`. In deployment,
   configuration and pipeline files no setting counts as invisible.
-- If anything is observable, or it contradicts the LLD, an ADR or a spec, the
+- If anything is observable, or it contradicts the record or the master, the
   agent stops, records `- [ ] <question>`, and asks you. An open `- [ ]`
   deviation blocks sign-off.
 
 ### Change requests: when someone asks for something different
 
-Requests that arrive mid-implementation and edit the specs straight away are
+Requests that arrive mid-implementation and edit the design straight away are
 the main reason spec-driven projects drift. Specmaker handles them in four
 steps: **record**, **freeze**, **batch**, and **apply deliberately**. The full
 strategy is in
@@ -1200,7 +1271,7 @@ S cr add idle-session-timeout --title "Lifetime configurable per team" --by "Sup
 ```
 
 Mark a request `--blocker` only when continuing would build something known to
-be wrong (a legal or security finding, or a spec that contradicts reality).
+be wrong (a legal or security finding, or a requirement that contradicts reality).
 Blockers are triaged at once. Everything else waits. During a sprint, the
 script refuses to accept a non-blocker into the backlog or design:
 
@@ -1279,9 +1350,9 @@ S amend idle-session-timeout --cr CR-001 --to propose --reason "CR-001: per-team
 ```
 
 - Use `--to ideate` when the request changes goals, scope or the solution's
-  shape (HLD).
+  shape (sections 1 to 5).
 - Use `--to propose` for behaviour, interfaces or data inside the same shape
-  (LLD and specs).
+  (sections 6 to 8).
 
 The agent then works through the usual phases:
 
@@ -1309,7 +1380,7 @@ These are in `project.md` → Change Control:
 | Setting | Default | Effect |
 |---|---|---|
 | `Sprint freeze` | `on` | Mid-sprint, only blockers can be accepted |
-| `Max amendments per change` | `3` | Beyond it, `amend` needs `--over-budget "<reason>"`. Repeated amendments usually mean the HLD was wrong; consider a new change from ideate |
+| `Max amendments per change` | `3` | Beyond it, `amend` needs `--over-budget "<reason>"`. Repeated amendments usually mean the approach was wrong; consider a new change from ideate |
 
 The script also blocks a few things outright:
 
@@ -1363,7 +1434,7 @@ the change as the Feature.
 Use `--format json` for scripts. `backlog.md` stays the
 source of truth.
 
-## 16. Check specs against code (drift)
+## 16. Check the design against code (drift)
 
 Run this when code may have changed outside specmaker: hotfixes, other teams, or
 months later.
@@ -1372,22 +1443,22 @@ months later.
 @specmaker-retro check identity/session for drift
 ```
 
-1. A cheap signal: `S coverage --capability identity/session` lists living
-   scenarios that no test names.
-2. The agent then reads each capability's spec and its code, one at a time, and
+1. A cheap signal: `S coverage --capability identity/session` lists
+   scenarios of the master that no test names.
+2. The agent then reads each area page and its code, one at a time, and
    writes `specmaker/drift-YYYY-MM-DD.md` listing only the differences, with
    `code:path:line` evidence.
 3. For each difference, you decide: is the **code** wrong (fix it) or the
-   **spec** outdated (open a lite or docs-only change)?
+   **design** outdated (open a lite or docs-only change)?
 
-Living specs are never edited directly.
+The master is never edited directly.
 
 ## 17. Two changes touching the same requirement
 
-`S check <id> specs` warns you:
+`S check <id> design` warns you:
 
 ```text
-WARN    specs/identity/session/spec.md: [SESS-02] is also touched by open change(s) other-change;
+WARN    record: [SESS-02] is also touched by open change(s) other-change;
         agree an order (`set <id> depends_on ...`) before both are archived
 ```
 
@@ -1398,16 +1469,16 @@ S set other-change depends_on idle-session-timeout
 ```
 
 `archive other-change` is refused until `idle-session-timeout` is archived.
-Afterwards it is refused again with **base drift**, because the requirement it
-modifies changed underneath it. The agent then re-bases the delta on the
-current living text, runs `amend`, and gets it re-accredited. Nothing is lost
+Afterwards it is refused again with **base drift**, because the block it
+modifies changed underneath it. The agent then updates section 8 against the
+current text, runs `amend`, and gets it re-accredited. Nothing is lost
 silently.
 
 ## 18. Grow into a system: the system map
 
 A repository often starts as one library and grows into many libraries,
 tools and applications that together make one system. The optional
-**system map**, `specmaker/system.md`, names those parts (**components**), so
+**system map**, the page `docs/design/components.md`, names those parts (**components**), so
 every change shows which parts it touches and no code lands outside a known
 part. Without the file, the whole project is one component and nothing in this
 section applies. The full rules are in
@@ -1425,21 +1496,25 @@ contract library (shared definitions, below). Only libraries can
 be under **Depends on** (code dependencies). Tools and scripts list the
 components they set up or deploy under **Supports**.
 
-**Start a map** in an existing repository: describe what exists, then check
-it and commit it.
+**Start a map** in an existing repository with a docs-only change (§7) that
+describes what exists. If it adds no requirement, set `S set <id> skip_specs true`. Section 8 of its record holds the page:
 
 ```markdown
----
-schema: 1
-shared:
-  - README.md
-  - .github/
----
-# System map
+## Page: components.md
+
+## Shared paths
+
+### Shared paths
+Change: added
+
+- `README.md`
+- `.github/`
 
 ## Components
 
 ### Component: lib-a
+Change: added
+
 - Kind: library
 - Path: libs/lib-a
 - Capabilities: area-x/core
@@ -1448,6 +1523,8 @@ shared:
   - test: `go test ./...`
 
 ### Component: app-b
+Change: added
+
 - Kind: application
 - Path: apps/app-b
 - Capabilities: area-x/api
@@ -1456,11 +1533,15 @@ shared:
   - http: `apps/app-b/openapi.yaml`
 
 ### Component: script-d
+Change: added
+
 - Kind: script
 - Path: scripts/seed.sh
 - Supports: app-b
 - Uses: app-b/http
 ```
+
+After `archive`:
 
 ```bash
 S system --lint
@@ -1473,13 +1554,17 @@ libs/lib-a/client.go: lib-a
 docs/guide.md: UNOWNED
 ```
 
-**Add a part through a change.** In propose, the agent writes
-`changes/<id>/system.md` next to the delta specs:
+**Add a part through a change.** In propose, the agent adds it to section 8 of the
+record, next to the other pages:
 
 ```markdown
-## ADDED Components
+## Page: components.md
+
+## Components
 
 ### Component: tool-c
+Change: added
+
 - Kind: tool
 - Path: tools/tool-c
 - Supports: app-b
@@ -1490,8 +1575,8 @@ it will be; `impact <id>` adds a Components section (touched components,
 those that depend on them, and the tools and scripts supporting them). Every
 task file in the backlog and every file a sprint changes must lie in a
 component or a shared path, so a new folder needs its component first. Retro
-checks the paths exist, and `archive` merges the delta by component name and
-verifies it, all or nothing with the specs.
+checks the paths exist, and `archive` writes the page
+together with the others, all or nothing.
 
 **Gates per component.** `gates <id> N` runs the gates of the components the
 sprint's changed files touch, of the users of any contract they change, of
@@ -1503,7 +1588,7 @@ component changed, or a component in scope has no gates of its own. A
 whole-repo check that must run in every sprint (a dependency guard, a licence
 scan) is a `project.md` gate marked `(always)`:
 ``- guard (always): `<command>` ``. When the
-scope is unknown (no git base, or a map delta that does not merge), every
+scope is unknown (no git base, or a component change that does not fit the map), every
 gate runs. A component whose folder a later sprint creates is skipped until
 then:
 
@@ -1519,16 +1604,16 @@ Sign-off needs a passing run of exactly these gates.
 **Contracts.** `Contracts` lists the files a component exposes to others
 (an OpenAPI file, a `.proto`, a header, an exports file); specmaker knows only
 their paths. Its users are the components that list it under `Uses`, plus a
-library's code dependents. A change that alters a contract declares it in the
-LLD's Interfaces section:
+library's code dependents. A change that alters a contract declares it in
+section 7 of its record:
 
 ```markdown
-## 4. Interfaces and Contracts
+### Contracts
 
-- app-b/http: breaking (ADR 0003)
+- app-b/http: breaking (D3)
 ```
 
-A breaking contract needs that ADR in the change, and the backlog must update
+A breaking contract needs that decision in section 6, and the backlog must update
 every user (here `script-d`) in the same change. A backlog task or a sprint
 that edits `apps/app-b/openapi.yaml` without that line fails its check (`amend`
 the design); a contract the change adds needs no declaration.
@@ -1556,7 +1641,7 @@ a library with `Capabilities: none` that lists each definition under
 The gate runs inside `proto/`, so the git input points one level up and
 names the module folder; use your default branch's name.
 
-A breaking edit to `greeting.proto` then needs an ADR and a backlog task for
+A breaking edit to `greeting.proto` then needs a decision and a backlog task for
 each importer, and the importers' gates run with the sprint's.
 
 [The system walkthrough](walkthrough-system.md) grows Acme Notes from one
@@ -1607,7 +1692,7 @@ WARN  roadmap.md: change 'doc-store' (m2-storage) is active while earlier milest
 A milestone is done when all its changes are archived; the first one that is
 not done is current. `S status <id>` shows the change's milestone, and
 `S archive` says when a change completes one. If work is dropped or restarted
-under a new id, update `roadmap.md`, or the old id stays planned and holds the
+under a new name, update `roadmap.md` (`new --again` needs no edit), or the old id stays planned and holds the
 milestone open. `S roadmap --lint` (also run by `S doctor`) checks the file;
 the rules are in `skills/specmaker/references/roadmap.md`, and the
 [system walkthrough](walkthrough-system.md) uses a roadmap from start to end.
@@ -1622,7 +1707,7 @@ can't change the checks that judge it:
 name: specmaker
 on: [pull_request]
 jobs:
-  specs:
+  design:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -1636,7 +1721,7 @@ jobs:
             specmaker check "$id"
             specmaker status "$id" | grep -q "LOCK BROKEN" && { echo "::error::$id design changed after accreditation"; exit 1; } || true
           done
-      - name: Living specs can be read, and their scenarios have tests
+      - name: The design is in order, and its scenarios have tests
         run: specmaker spec --lint && specmaker coverage --strict
       - name: Every human decision is validly signed
         env:
@@ -1657,7 +1742,7 @@ change, and `--require-signed` rejects any decision without a valid signature,
 whatever `project.md` or `change.json` say. Make the job a required status check
 on your protected branch.
 
-`check` fails on a design that is still a draft, for example an HLD in progress.
+`check` fails on a design that is still a draft, for example a record in progress.
 Run the job on the main branch, or let work-in-progress designs live on their
 own branches until they pass. Start without `--strict` on `coverage` if you are
 adopting specmaker gradually.
@@ -1690,17 +1775,26 @@ with `opencode run -s <session-id> "<your answer>"`.
 |---|---|
 | `specmaker: command not found` | Install the command (§1). If it is installed, run `uv tool update-shell` and start your terminal and agent again |
 | `no workspace found` | Run `S init` in the project root, or pass `--root path/to/specmaker` |
-| `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to the change's `system.md`; if it belongs to no part (docs, CI), list it under `shared` in `specmaker/system.md` |
-| `(not part of this change: fix it in specmaker/system.md ...)` | A warning: the living map has a problem with a component this change does not touch, so the change is not blocked. Fix the map (a reviewed edit, or a change that MODIFIES or REMOVES that component); `doctor` and `system --lint` report it as an error until then |
+| `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to `components.md` in section 8 of the record; if it belongs to no part (docs, CI), add it to the block Shared paths there |
+| `(not part of this change: fix it with a change of its own ...)` | A warning: the system map has a problem with a component this change does not touch, so the change is not blocked. Fix the map with a change that modifies or removes that component; `doctor` and `system --lint` report it as an error until then |
 | `'Changes' in milestone ... is not a milestone field` | A `roadmap.md` milestone takes only `- Goal:` and `- Changes:` bullets; fix the field name |
-| `archived change ... already used the id '...', and roadmap.md lists it` | Give the new change another id, and put that id in `roadmap.md` |
+| `'...' was used before, and an ID is used once` | Give the new change another ID, or start a dropped one again with `S new <id> --again` |
 | `change '...' is active while earlier milestone '...' is open` | A warning: work runs ahead of the plan. Fine if intended; if the earlier work was dropped, remove it from `roadmap.md` |
 | `only libraries can be code dependencies` | **Depends on** names an application, tool or script. Move the shared code into a library, or use **Supports** for a tool or script |
 | `requirement header needs an ID` | Write `### Requirement: [AREA-01] Title`. IDs are required |
 | `still uses the template prefix AREA` | Replace `AREA` with the capability's prefix from `project.md` Spec Areas |
-| `ADDED [X-01] already exists in living spec` | Use MODIFIED for existing behaviour, or pick a new ID |
+| `'...' is in ... already: mark it 'Change: modified'` | The block exists in the master: mark it modified, or give it another name |
+| `'...' is not in ... under '...', so it can't be modified` | The block's heading must match the master's: a requirement by its ID, anything else by its name |
+| `[X-01] was removed by <id>, and its ID is never used again` | Give the requirement a new ID |
+| `section N has content, but ideate isn't finished` | Settle sections 1 to 5 with the user first, and move the text aside |
+| `the title and the table under it are written only by the script` | Restore the record's header from Git, or run `S set <id> title "..."`, which writes it again |
+| `D1 is costly to reverse: ...` | Compare two options in the record, and add a block that names `<id>/D1` under Key decisions |
+| `has the relative link '...'` | A block is read in the record and in the master: name the page, ID or decision in words |
+| `belongs to no change of this workspace and is not on the list of old records` | A record was copied or its change folder removed by hand: restore the folder from Git |
+| `these files differ from what they would be without the change` | Dropping: rewind the sprints, put the files back, or accept one by name (§7) |
 | `scenario X has an empty **THEN** step` | Fill in every step; template comments do not count |
-| `section 'data model' is empty` | Write content, or `N/A - <reason>` if it does not apply |
+| `section N (...) is empty` / `says 'none' without the reason` | Write content, or `none` with the reason |
+| `section 8 doesn't answer '<topic>'` | Add a block, or the line `- <Topic>: N/A: <reason>` before the first page |
 | `scenario ... is not covered by any story` | Add the ID to a story's `**Covers**` |
 | `task has no 'files:' boundary` | End the task line with `- files: path/a, path/b` |
 | `design changed after accreditation` | Undo the edit, or `S amend` to reopen the design on purpose |
@@ -1722,12 +1816,12 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `requirements it covered ... changed after sign-off` / `was rewound after this sign-off` | The sprint's signed sign-off no longer describes it: re-run the sprint and sign it off again |
 | `OpenSSH ... is too old` / `OpenSSH (ssh-keygen) is required` | Install OpenSSH 8.1+ (`openssh-client` on Linux/WSL2) |
 | `no gate run recorded` | Run `S gates <id> N` before sign-off |
-| `contract '<c>/<k>' changed, but lld.md does not declare it` / `S1 changes contract ...` | `amend` the design: add `- <c>/<k>: compatible` or `breaking (ADR NNNN)` under Interfaces |
+| `contract '<c>/<k>' changed, but the record does not declare it` / `S1 changes contract ...` | `amend` the design: add `- <c>/<k>: compatible` or `breaking (D<n>)` under Contracts in section 7 |
 | `'<user>' uses '<contract>', which this change breaks, but no task changes '<user>'` | Add a story whose tasks update that component in this change |
 | `gate '<component>/<name>' was not run` / `ran ... but is now ...` | The sprint's scope or a gate command changed since the run (a shared file, a new component file, an edited gate): run `S gates <id> N` again |
 | `<file> changed but is outside the sprint's task files` | Revert it, or record it under `## Deviations`. Generated output in `build/`, `dist/` and similar folders belongs in `.gitignore` |
-| `'<path>' is not in the approved File Boundary` | Plan only files the LLD lists. If the file is needed, add it to the design (`amend` once approved) |
-| `File Boundary names the folder ...` / `names no file` / `cannot read the File Boundary entry ...` | List exact files, each entry opening with the path in backticks; a pattern only for generated output |
+| `'<path>' is not in the approved File boundary (section 7 of the record)` | Plan only files the record lists. If the file is needed, add it to the design (`amend` once approved) |
+| `File boundary names the folder ...` / `names no file` / `cannot read the File boundary entry ...` | List exact files, each entry opening with the path in backticks; a pattern only for generated output |
 | `Deviations has text outside a bullet` / `cannot read the finding ...` | Use the formats shown in the message: text in another form would be missed at sign-off |
 | `open Major finding(s): ...` | Fix them and run a new verifier round, or a person accepts them: `signoff ... --accept-findings "reason"` |
 | `has no '## Design conformance' table` / `row(s) that do not match the design` | Run a new verifier round with the current persona: it lists what the design fixes and reports every difference as a finding |
@@ -1739,13 +1833,12 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `<report> is incomplete (no 'Verdict:' line or '## Findings')` | The reviewer did not finish: re-dispatch once, otherwise record the lens as `not run` (§9) |
 | `Blocker <report>#G1 is unresolved` | Fix it and re-review the lens (a new round), contest or escalate it in the ledger (`--kind contested\|escalated --ref <report>#G1`), or make it a condition of a `conditional` verdict (`--kind condition`) |
 | `L-00N declines Blocker ...` | A Blocker is never declined. Fix it, contest it with evidence, or make it a condition |
-| `REMOVED [X-01] ... has no story` / `**Removes** [X-01], which no delta spec lists` | Add a story with `**Removes**: X-01` whose tasks delete the code and tests; list only REMOVED IDs |
-| `... a docs-only change builds nothing, so it cannot retire IDs that tests or code name` | Make it a lite change (`S set <id> docs_only false`); its sprint updates the tests |
+| `removed requirement [X-01] ... has no story` / `**Removes** [X-01], which section 8 of the record does not remove` | Add a story with `**Removes**: X-01` whose tasks delete the code and tests; list only removed IDs |
+| `... a docs-only change builds nothing, so it can't retire IDs that tests or code name` | Make it a lite change (`S set <id> docs_only false`); its sprint updates the tests |
 | `X-01.2 ([X-01] is removed) is still referenced by ...` | Delete or rewrite the listed tests and code; `S trace <id>` shows the Removals table |
-| `new capability needs a '## Purpose' of at least 50 characters` / `'## Purpose' is only for a new capability` | Write a real purpose for a new capability; remove the section from deltas of existing ones |
-| `not read: delta specs must be specs/<capability>/spec.md` | Move the text into that capability's `spec.md` |
+| `'Purpose' of ... must be under 'Overview' and have at least 50 characters` | A new area page starts with what the capability is for |
 | `heading ... would be hidden from checks` / `code block is never closed` | Use only `#### Scenario:` headings inside a requirement; close every fence |
-| `living [X-01] changed since accreditation` | Another change was archived first; re-base the delta, `amend`, re-accredit |
+| `'...' on ... changed since accreditation` | Another change was archived first; update section 8 against the current text, `amend`, re-accredit |
 | Skills don't trigger | Check they are side by side in a scanned folder (§1); name them explicitly (`@specmaker`) |
 | Agent says it cannot find the specmaker folder | Install to a standard location (§1), or set `SPECMAKER_HOME` to the installed `specmaker` skill folder before starting the agent |
 
@@ -1758,11 +1851,11 @@ Every command accepts `--root <dir>`, written **before** the command name:
 
 | Command | Example | Notes |
 |---|---|---|
-| `init` | `S init` | Idempotent; never overwrites `project.md` |
-| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--appetite N` is the most sprints it is worth (§4.5) |
+| `init` | `S init` | Idempotent; never overwrites `project.md` or `docs/design/`; with an existing design it starts a new workspace for it (§7) |
+| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--appetite N` is the most sprints it is worth (§4.5); `--again` starts a dropped feature again as `<id>-2` (§7) |
 | `list` | `S list --json` | Active changes, plus the latest archived |
 | `status` | `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step** |
-| `check` | `S check add-sso specs backlog` | `hld lld specs adrs system design backlog sprint:N`, or nothing for automatic; exit 1 on errors |
+| `check` | `S check add-sso design backlog` | `record system design backlog sprint:N all`, or nothing for automatic; `design` is the record with its section 8 and the map; exit 1 on errors |
 | `set` | `S set add-sso depends_on other` | Keys: `skip_specs`, `docs_only`, `title`, `track` (until accreditation; the phase follows, since the full track opens with ideate and the lite track has none), `depends_on`, `human_gates` (`signed`/`terminal`/`chat`; loosening is a human gate, `--by` names the approver), `appetite` (sprints; a human gate once the design is approved) |
 | `approvers add` | `S approvers add --principal alex@example.com --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file |
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
@@ -1784,9 +1877,9 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `trace` | `S trace add-sso --out reviews/trace.md --strict` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them |
 | `signoff` | `S signoff add-sso 2 --by alex@example.com` | Human sign-off; re-checks all evidence; `--accept-gaps` and `--accept-findings` record what you accept; same signed, terminal and chat rules as `accredit` |
 | `export` | `S export add-sso --format csv` | Backlog for trackers, with `points` and `size` (§15) |
-| `coverage` | `S coverage --capability billing --strict` | Living-scenario test coverage |
+| `coverage` | `S coverage --capability billing --strict` | Test coverage of the master's scenarios |
 | `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
-| `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (living, or after a change's delta), name the owner of paths (exit 1 if one is unowned), or lint it against the specs and the files (exit 1 on errors) |
+| `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (now, or as it will be after a change), name the owner of paths (exit 1 if one is unowned), or lint it against the area pages and the files (exit 1 on errors) |
 | `roadmap` | `S roadmap` · `S roadmap --json` · `S roadmap --lint` | Progress toward the milestones in `roadmap.md` (§19), with warnings; `--lint` exits 1 on errors |
-| `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint all living specs (duplicate IDs across capabilities included) and the system map, if any; exit 1 on errors |
-| `archive` | `S archive add-sso --dry-run` | Merge specs and the system delta, verify, lint, promote ADRs, move to `archive/`; all or nothing (a failure restores every file) |
+| `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint `docs/design/`: its form, links, duplicate IDs, records and the system map, if any; exit 1 on errors |
+| `archive` | `S archive add-sso --dry-run` · `S archive add-sso --dropped "<reason>" [--accept unchanged:<file> "<reason>"] [--by <approver>]` | Update the master with section 8, check the result, mark the record Built, move to `archive/`; all or nothing (a failure restores every file). `--dropped` ends a change that will not be built (§7) |

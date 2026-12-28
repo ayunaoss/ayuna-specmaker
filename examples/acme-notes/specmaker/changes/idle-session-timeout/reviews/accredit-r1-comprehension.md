@@ -1,5 +1,5 @@
 # Comprehension review - round 1
-- Target: hld.md, lld.md, specs/identity/session/spec.md, adrs/0001, adrs/0002
+- Target: docs/design/decisions/idle-session-timeout.md
 - Mode: REVIEW | Model: (reviewer model) | Isolation: full
 - Verdict: PASS-WITH-NOTES
 
@@ -17,17 +17,17 @@ HTTP layer turns the store's exception into a 401 response, using the
 exception's reason.
 
 ## Findings
-### G1 [Major] Order of the two expiry checks is only in the LLD
-- Evidence: doc:lld.md#5
+### G1 [Major] Order of the two expiry checks is in no scenario
+- Evidence: doc:decisions/idle-session-timeout.md#8 (Validating a token)
 - Problem: when both limits have passed, the client sees `session_lifetime_exceeded`.
-  That is observable behaviour, but no spec scenario states it, so a test could
+  That is observable behaviour, but no scenario states it, so a test could
   miss a regression.
 - Suggested fix: add a scenario, or state in SESS-03 that it takes precedence.
 
 ### G2 [Nit] "shared laptop" finding is referenced but not linked
-- Evidence: doc:hld.md#1
+- Evidence: doc:decisions/idle-session-timeout.md#1
 - Problem: a reader cannot find the October security review.
 - Suggested fix: link the finding or name its ticket.
 
 ## Questions for the owner
-- Q1: Does the HTTP layer already accept new reason codes without changes? (context: lld.md#1)
+- Q1: Does the HTTP layer already accept new reason codes without changes? (context: section 2)

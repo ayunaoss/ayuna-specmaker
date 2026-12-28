@@ -13,11 +13,10 @@ from ayuna_specmaker.approvals import project_gate_mode
 from ayuna_specmaker.backlog import parse_backlog
 from ayuna_specmaker.gates import quality_gates
 from ayuna_specmaker.markdown import outline, scan, sections, strip_comments, unclosed
-from ayuna_specmaker.merge import split_living
+from ayuna_specmaker.model.blocks import COMPONENTS, Block, read_page
 from ayuna_specmaker.roadmap import parse_roadmap
-from ayuna_specmaker.specs import parse_requirements
-from ayuna_specmaker.system.delta import merge_system
-from ayuna_specmaker.system.map import build_map, parse_components
+from ayuna_specmaker.specs import parse_requirement
+from ayuna_specmaker.system.map import build_map, read_component
 from ayuna_specmaker.workspace import Workspace, project_setting
 
 
@@ -26,9 +25,9 @@ class Reading(unittest.TestCase):
         return [ln.kind for ln in scan(text)]
 
     def test_lines_are_the_original_ones(self) -> None:
-        text = "a  \n\tb\x0cc\u2028d\r\n```\n\u2028x\n```\n## E"          # some characters also end a line in Python
-        self.assertEqual([ln.text for ln in scan(text)], text.splitlines())
-        self.assertEqual(self.kinds(text), ["", "", "", "", "code", "code", "code", "code", ""])
+        text = "a  \n\tb\x0cc\u2028d\r\n```\n\u2028x\n```\n## E"
+        self.assertEqual([ln.text for ln in scan(text)], ["a  ", "\tb\x0cc\u2028d", "```", "\u2028x", "```", "## E"])
+        self.assertEqual(self.kinds(text), ["", "", "code", "code", "code", ""])
         self.assertEqual(scan(""), ())
 
     def test_code_and_comments(self) -> None:
@@ -126,25 +125,25 @@ class Reading(unittest.TestCase):
         self.assertEqual([(t[0], "b.py" in t[2]) for t in b.stories["S1"].tasks], [("T1.1", False)])
         self.assertEqual(b.plan, {})
         self.assertEqual(parse_roadmap(old + "## Milestone: m2 --> x")[0], [])
-        text = "## Requirements\n### Requirement: [A-01] r\n" + old + "#### Scenario: [A-01.9] gone --> kept\n"
-        r = parse_requirements(text, delta=False)[0][0]
+        text = "### Requirement: [A-01] r\n" + old + "#### Scenario: [A-01.9] gone --> kept\n"
+        r = parse_requirement(Block("Requirements", text))[0]
         self.assertEqual(r.scenarios, [])
-        self.assertEqual(r.lines, text.splitlines()[1:])             # copied word for word
-        c = parse_components("## Components\n### Component: a\n- Path: a\n\n" + old + "- Path: b --> x", delta=False)[0][0]
+        self.assertEqual(r.lines, text.splitlines())                 # copied word for word
+        c = read_component(Block("Components", "### Component: a\n- Path: a\n\n" + old + "- Path: b --> x"))[0]
         self.assertEqual(c.fields["path"], "a")
 
     def test_nothing_is_lost_to_an_unclear_comment(self) -> None:
         note = "- <!-- owner: core,\nask before editing -->\n\n"
         block = "### Requirement: [A-0{0}] r\n\nIt MUST do {0}.\n\n"
-        spec = "# a\n\n## Requirements\n\n" + block.format(1) + note + block.format(2)
-        self.assertEqual([r.id for r in split_living(spec)[1]], ["A-01", "A-02"])
-        living = "---\nschema: 1\nshared: []\n---\n## Components\n### Component: a\n- Kind: tool\n- Path: a\n" + note \
-                 + "### Component: b\n- Kind: tool\n- Path: b\n"
-        m, rep = build_map(living, "system.md", focus={"b"})
-        self.assertEqual(list(m.comps), ["a", "b"])
-        self.assertIn("never closed", "\n".join(rep.errors))         # an error, whatever the change touches
-        delta = "## MODIFIED Components\n### Component: a\n- Kind: tool\n- Path: a2\n"
-        self.assertIn("repair the living map first", "\n".join(merge_system(living, delta, "x")[2].errors))
+        area = "# a\n\n## Requirements\n\n" + block.format(1) + note + block.format(2)
+        page, odd = read_page("areas/a.md", area)
+        self.assertEqual([b.key for b in page.blocks], ["A-01", "A-02"])
+        self.assertIn("never closed", str(odd))                       # an error, whatever the change touches
+        text = "# Components\n\n## Components\n\n### Component: a\n- Kind: tool\n- Path: a\n" + note \
+               + "### Component: b\n- Kind: tool\n- Path: b\n"
+        page, odd = read_page(COMPONENTS, text)
+        self.assertEqual(list(build_map(page, COMPONENTS, focus={"b"})[0].comps), ["a", "b"])
+        self.assertIn("never closed", str(odd))
 
     def test_quality_gates_are_never_lost_silently(self) -> None:
         p = support.Project()

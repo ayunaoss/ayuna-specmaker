@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import json
+import os
 import re
 import sys
 from graphlib import CycleError, TopologicalSorter
@@ -68,6 +69,15 @@ def today() -> str:
 
 def read(p: Path) -> str:
     return p.read_text(encoding="utf-8")
+
+
+def write_text(p: Path, text: str) -> None:
+    """Writes a text file as a whole or not at all, with the line endings that most of its lines had."""
+    was = p.read_bytes() if p.is_file() else b""
+    crlf = 2 * was.count(b"\r\n") > was.count(b"\n")
+    tmp = p.with_name(p.name + ".specmaker-tmp")
+    tmp.write_text(text, encoding="utf-8", newline="\r\n" if crlf else "\n")
+    os.replace(tmp, p)
 
 
 def sha256(p: Path) -> str:

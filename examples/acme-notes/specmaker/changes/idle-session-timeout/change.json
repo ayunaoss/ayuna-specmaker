@@ -11,14 +11,12 @@
     "at": "2026-11-06T15:30:00+05:30",
     "conditions": [],
     "lock": {
-      "hld.md": "c5e37c4c4795f4cd571394d095f4c5bd2449ace8833d32bf39a678a9111a7f96",
-      "lld.md": "2c5d3ec2ae821568cd2f370bb5befa15cbda1b3e47e0ada6036522c5f84c0b77",
-      "adrs/0001-server-side-session-records.md": "7597e8ee51fd3b623a717d8b1a455aade0f07595062f2023ebd8cbf4bad7b86d",
-      "adrs/0002-inject-the-clock.md": "12e2fd5e850da6e6c5690200f526a06192e364ab1554a5664e3115ab0444736f",
-      "specs/identity/session/spec.md": "d853eb3119739784872f38458c918538b5eed04db823045902cd180c911ba0ef"
+      "record": "5c42257bc9b3c4afb91ee70d6714434222c163ad8a2f639795689f18fb6775e1"
     },
     "base": {
-      "SESS-02": "6925be36f09e517a85d6bcdf676036ee4da252d370d66c8bffaa44324bd6cef8"
+      "areas/identity/session.md#SESS-02": "7e3a068821e0cb4585158f1fe764ed7ab8fb8b852112f9671418552f07f29cac",
+      "areas/identity/session.md#session": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10",
+      "areas/identity/session.md#sessionstore": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
     }
   },
   "sprints": {

@@ -11,10 +11,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
+    NO_TOPICS,
     Project,
     chat_gates,
     docs_only_to_retro,
-    living_spec,
+    on_page,
+    requirement,
 )
 
 ROADMAP = """\
@@ -125,30 +127,24 @@ class Roadmap(unittest.TestCase):
         r = p.run("new", "doc-store", "--track", "lite")
         self.assertNotIn("archived change", r.stderr)
         shutil.rmtree(p.tmp / "specmaker/changes/doc-store")
+        p.record("doc-store").unlink()
         # an archived id the roadmap lists cannot be reused: the roadmap would count the new work as done
         self.archived("search-index")
         r = p.run("new", "search-index", "--track", "lite", ok=False)
-        self.assertIn("already used the id 'search-index'", r.stderr)
-        # an archived id the roadmap does not list only gets a note
+        self.assertIn("'search-index' was used before, and an ID is used once", r.stderr)
+        # nor one that the roadmap does not list
         self.archived("misc")
-        self.assertIn("an archived change named 'misc' exists (2026-01-01-misc)",
-                      p.run("new", "misc", "--track", "lite").stderr)
+        self.assertIn("an ID is used once", p.run("new", "misc", "--track", "lite", ok=False).stderr)
         # an unreadable archived change.json falls back to its folder name instead of failing
         p.write("specmaker/archive/2026-02-02-broken/change.json", "{not json")
         self.assertRegex(p.run("roadmap").stdout, r"doc-store\s+planned")
-        # an active change wins over an archived one with the same id, with a warning
-        p.write("specmaker/roadmap.md", ROADMAP.replace("search-index", "search-index, misc"))
-        out = p.run("roadmap").stdout
-        self.assertRegex(out, r"misc\s+propose")
-        self.assertIn("change 'misc' is active and an archived change (2026-01-01-misc) used the same id", out)
 
     def test_archive_reports_a_completed_milestone(self) -> None:
         p = self.p
         p.write("specmaker/roadmap.md", "# Roadmap\n\n## Milestone: m1-docs\n- Goal: document it.\n"
                 "- Changes: first-doc, second-doc\n")
         for cid, cap, prefix in (("first-doc", "docs/one", "ONE"), ("second-doc", "docs/two", "TWO")):
-            docs_only_to_retro(p, cid, living_spec(cap, prefix).replace("## Requirements", "## ADDED Requirements"),
-                               cap)
+            docs_only_to_retro(p, cid, NO_TOPICS + on_page(cap, requirement(f"{prefix}-01"), new=True))
         out = p.run("archive", "first-doc").stdout
         self.assertNotIn("complete", out)
         self.assertIn("this would complete milestone 'm1-docs'", p.run("archive", "second-doc", "--dry-run").stdout)

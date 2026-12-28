@@ -16,17 +16,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
     BACKLOG,
+    NO_TOPICS,
     REPO,
     REPORT_PASS,
-    SPEC,
     SPECMAKER,
     SPRINT,
     VERIFIED,
     Project,
+    area_page,
     chat_gates,
     design,
+    on_page,
+    record,
+    requirement,
     reviews,
     set_gates,
+    write_area,
 )
 
 
@@ -47,10 +52,8 @@ class EndToEnd(unittest.TestCase):
 
         # cannot skip phases
         p.run("phase", "session-expiry", "accredit", ok=False)
-        p.run("phase", "session-expiry", "propose", ok=False)  # no HLD yet
+        p.run("phase", "session-expiry", "propose", ok=False)  # sections 1 to 5 are empty
         design(p)
-        p.run("check", "session-expiry", "hld")
-        p.run("phase", "session-expiry", "propose")
         p.run("check", "session-expiry", "design")
         p.run("phase", "session-expiry", "accredit")
 
@@ -61,11 +64,11 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("lock", p.state()["accreditation"])
 
         # lock detects edits
-        lldp = p.change() / "lld.md"
-        original = lldp.read_text()
-        lldp.write_text(original + "\nsneaky edit\n")
+        rec = p.record()
+        original = rec.read_text()
+        rec.write_text(original + "\nsneaky edit\n")
         p.run("phase", "session-expiry", "scrum", ok=False)
-        lldp.write_text(original)
+        rec.write_text(original)
         p.run("phase", "session-expiry", "scrum")
 
         # backlog
@@ -125,14 +128,13 @@ class EndToEnd(unittest.TestCase):
         p.run("archive", "session-expiry", ok=False)  # no retro.md
         p.write("specmaker/changes/session-expiry/retro.md", "# Retro\n")
         p.run("archive", "session-expiry", "--dry-run")
-        out = p.run("archive", "session-expiry").stdout
-        self.assertIn("verified", out)
-        living = (p.tmp / "specmaker/specs/identity/session/spec.md").read_text()
+        p.run("archive", "session-expiry")
+        living = (p.tmp / "docs/design/areas/identity/session.md").read_text()
         self.assertIn("[AUTH-01] Idle expiry", living)
         self.assertIn("## Requirements", living)
-        self.assertNotIn("ADDED", living)
+        self.assertNotIn("Change:", living)
         self.assertNotIn("AUTH-99", p.run("spec").stdout)
-        self.assertTrue((p.tmp / "specmaker/adrs/0001-cookie-last-seen.md").is_file())
+        self.assertIn("| Status | Built |", p.record().read_text())
         self.assertFalse(p.change().exists())
         self.assertEqual(len([d for d in (p.tmp / "specmaker/archive").iterdir() if d.is_dir()]), 1)
         cov = p.run("coverage").stdout
@@ -142,52 +144,29 @@ class EndToEnd(unittest.TestCase):
         p = self.p
         p.run("init")
         chat_gates(p)
-        living = SPEC.replace("## ADDED Requirements", "## Requirements").split("<!--")[0]
-        living = living.replace("## Purpose\n\nKeeps", "## Purpose\n\nKeeps")
-        p.write("specmaker/specs/identity/session/spec.md", living + """
-### Requirement: [AUTH-02] Legacy remember-me
-The system SHALL keep remember-me sessions for 90 days.
-
-#### Scenario: [AUTH-02.1] Remember me
-- **WHEN** the user ticks remember-me
-- **THEN** the session lasts 90 days
-""")
+        page = write_area(p, "identity/session", text=area_page("identity/session", "AUTH") + "\n#### Scenario: [AUTH-01.2] Again\n"
+                          "- **WHEN** called again\n- **THEN** it works\n\n" + requirement("AUTH-02", "Legacy remember-me", ""))
         # two changes touching AUTH-01
         for cid in ("tighten-expiry", "other-change"):
             p.run("new", cid, "--track", "lite")
-            p.write(f"specmaker/changes/{cid}/lld.md",
-                    "# LLD\n\n> **TL;DR** x\n\n## Architecture\nx\n## Interfaces\nx\n## Test Strategy\nx\n## File Boundary\nsrc/session.py\n")
-        delta = """\
-# identity/session
-
-## MODIFIED Requirements
-
-### Requirement: [AUTH-01] Idle expiry (renamed)
-The system SHALL end a session 15 minutes after its last authenticated request.
-
-#### Scenario: [AUTH-01.1] Idle session expires
-- **WHEN** a request arrives after 16 idle minutes
-- **THEN** it is rejected with 401 `session_expired`
-
-## REMOVED Requirements
-
-### Requirement: [AUTH-02] Legacy remember-me
-**Reason**: security policy.
-**Migration**: users sign in again.
-"""
-        p.write("specmaker/changes/tighten-expiry/specs/identity/session/spec.md", delta)
-        p.write("specmaker/changes/other-change/specs/identity/session/spec.md",
-                delta.split("## REMOVED")[0].replace("15 minutes", "20 minutes"))
-        r = p.run("check", "tighten-expiry", "specs")
+        renamed = requirement("AUTH-01", "Works (renamed)", "modified")
+        removed = ("### Requirement: [AUTH-02] Legacy remember-me\nChange: removed\n\n**Reason**: security policy.\n"
+                   "**Migration**: users sign in again.\n")
+        other = NO_TOPICS + on_page("identity/session", renamed.replace("idle sessions", "old sessions"))
+        record(p, "tighten-expiry", {8: NO_TOPICS + on_page("identity/session", renamed, removed)})
+        record(p, "other-change", {8: other})
+        r = p.run("check", "tighten-expiry", "record")
         self.assertIn("other-change", r.stdout)  # overlap warning
+        self.assertIn("loses scenario(s) AUTH-01.2", r.stdout)
 
-        # bad delta: ADDED existing id, MODIFIED unknown id
-        bad = "# identity/session\n\n## ADDED Requirements\n\n" + delta.split("## MODIFIED Requirements\n\n")[1].split("## REMOVED")[0]
-        p.write("specmaker/changes/other-change/specs/identity/session/spec.md", bad)
-        r = p.run("check", "other-change", "specs", ok=False)
-        self.assertIn("already exists", r.stdout)
-        p.write("specmaker/changes/other-change/specs/identity/session/spec.md",
-                delta.split("## REMOVED")[0].replace("15 minutes", "20 minutes"))
+        # an ID that exists can't be added, one that doesn't can't be modified, and a removal says why
+        record(p, "other-change", {8: other.replace("modified", "added")})
+        self.assertIn("is in areas/identity/session.md already", p.run("check", "other-change", "record", ok=False).stdout)
+        record(p, "other-change", {8: other.replace("AUTH-01", "AUTH-07")})
+        self.assertIn("so it can't be modified", p.run("check", "other-change", "record", ok=False).stdout)
+        record(p, "other-change", {8: NO_TOPICS + on_page("identity/session", removed.replace("users sign in again.", ""))})
+        self.assertIn("needs the line 'Migration: ...'", p.run("check", "other-change", "record", ok=False).stdout)
+        record(p, "other-change", {8: other})
 
         def to_retro(cid: str) -> None:
             p.run("set", cid, "docs_only", "true")
@@ -203,8 +182,7 @@ The system SHALL end a session 15 minutes after its last authenticated request.
         p.run("set", "other-change", "depends_on", "tighten-expiry")
         p.run("archive", "other-change", ok=False)  # dependency still open
         p.run("archive", "tighten-expiry")
-        spec = (p.tmp / "specmaker/specs/identity/session/spec.md").read_text()
-        self.assertIn("15 minutes", spec)
+        spec = page.read_text()
         self.assertIn("(renamed)", spec)
         self.assertNotIn("AUTH-02", spec)
         self.assertNotIn("AUTH-01.2", spec)  # MODIFIED replaced the whole block
@@ -218,7 +196,6 @@ The system SHALL end a session 15 minutes after its last authenticated request.
         chat_gates(p)
         p.run("new", "session-expiry")
         design(p)
-        p.run("phase", "session-expiry", "propose")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         p.run("accredit", "session-expiry", "--verdict", "conditional", "--by", "Ravi", ok=False)  # no condition
@@ -248,32 +225,25 @@ class Lint(unittest.TestCase):
     def tearDown(self) -> None:
         self.p.cleanup()
 
-    def spec_errors(self, text: str) -> str:
-        self.p.write("specmaker/changes/x/specs/area/spec.md", text)
-        r = self.p.run("check", "x", "specs", ok=False)
-        return r.stdout
+    def record_errors(self, *requirements: str, new: bool = True) -> str:
+        record(self.p, "x", {8: NO_TOPICS + on_page("area", *requirements, new=new)})
+        return self.p.run("check", "x", "record", ok=False).stdout
 
     def test_spec_rules(self) -> None:
-        out = self.spec_errors("# area\n\n## Purpose\n\nThis capability does an important thing for users.\n\n"
-                               "## ADDED Requirements\n\n### Requirement: No id here\nThe system SHALL x.\n")
+        out = self.record_errors(requirement("AR-01").replace("[AR-01] ", ""))
         self.assertIn("needs an ID", out)
-        out = self.spec_errors("# area\n\n## Purpose\n\nThis capability does an important thing for users.\n\n"
-                               "## ADDED Requirements\n\n### Requirement: [AR-01] Thing\nThe system does x.\n\n"
-                               "#### Scenario: [AR-01.1] s\n- **THEN** y\n")
+        out = self.record_errors("### Requirement: [AR-01] Thing\nChange: added\n\nThe system does x.\n\n"
+                                 "#### Scenario: [AR-01.1] s\n- **THEN** y\n")
         self.assertIn("SHALL or MUST", out)
         self.assertIn("WHEN", out)
-        out = self.spec_errors("# area\n\n## ADDED Requirements\n\n### Requirement: [AR-01] Thing\nThe system SHALL x.\n\n"
-                               "#### Scenario: [AR-02.1] s\n- **WHEN** a\n- **THEN** b\n")
+        out = self.record_errors(requirement("AR-01").replace("[AR-01.1]", "[AR-02.1]"), new=False)
         self.assertIn("Purpose", out)
         self.assertIn("is under requirement", out)
 
     def test_backlog_rules(self) -> None:
         p = self.p
-        p.write("specmaker/changes/x/specs/area/spec.md",
-                "# area\n\n## Purpose\n\nThis capability does an important thing for users.\n\n"
-                "## ADDED Requirements\n\n### Requirement: [AR-01] Thing\nThe system SHALL x.\n\n"
-                "#### Scenario: [AR-01.1] s\n- **WHEN** a\n- **THEN** b\n\n"
-                "#### Scenario: [AR-01.2] t\n- **WHEN** a\n- **THEN** c\n")
+        record(p, "x", {8: NO_TOPICS + on_page("area", requirement("AR-01")
+                                               + "\n#### Scenario: [AR-01.2] t\n- **WHEN** a\n- **THEN** c\n", new=True)})
         p.write("specmaker/changes/x/backlog.md", textwrap.dedent("""\
             # Backlog
             #### S1 - story one
@@ -329,11 +299,12 @@ class Example(unittest.TestCase):
                                env={**os.environ, "PYTHONPATH": "src"}, capture_output=True, text=True, check=False)
         self.assertEqual(tests.returncode, 0, tests.stderr)
         self.run_s("archive", "idle-session-timeout")
-        spec = (self.dir / "specmaker/specs/identity/session/spec.md").read_text()
+        spec = (self.dir / "docs/design/areas/identity/session.md").read_text()
         self.assertIn("[SESS-03] Absolute session lifetime", spec)
         self.assertIn("idle for 30 minutes", spec)
         self.assertIn("[SESS-02.2] Sign-out invalidates the token", spec)
-        self.assertEqual(len(list((self.dir / "specmaker/adrs").glob("*.md"))), 2)
+        self.assertIn("(idle-session-timeout/D1)", (self.dir / "docs/design/README.md").read_text())
+        self.assertIn("master design: PASS", self.run_s("spec", "--lint").stdout)
         self.assertIn("5 with tests", self.run_s("coverage").stdout)
 
 

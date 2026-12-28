@@ -1,7 +1,7 @@
 # Accreditation: idle-session-timeout
 
 > **TL;DR** Recommend **approved**. Three reviewers found no Blockers. The one
-> Major (expiry-reason precedence is not in a spec) was declined deliberately
+> Major (expiry-reason precedence is in no scenario) was declined deliberately
 > (L-003), because clients treat both reasons the same way.
 
 ## Review
@@ -26,8 +26,8 @@ The paraphrase matched the author's intent. No corrections were needed.
 
 ## Residual Risks and Declined Findings
 
-- When both limits pass at once, the reason code is defined only in LLD
-  section 5, not in a spec (L-003). Low impact: the client action is identical.
+- When both limits pass at once, the reason code is defined only in the
+  flow "Validating a token", not in a scenario (L-003). Low impact: the client action is identical.
 
 ## Recommended Verdict
 

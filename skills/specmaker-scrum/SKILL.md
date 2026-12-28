@@ -21,7 +21,7 @@ satisfy three conditions:
 
 - Every scenario is covered by a story.
 - Every task names the files it touches and leaves no design decision open.
-- The sprint plan follows the LLD's Implementation Phases, so each sprint ends
+- The sprint plan follows the record's Phases (section 7), so each sprint ends
   with a buildable, tested system.
 
 **Locate specmaker** (your harness may not say where this skill lives):
@@ -39,8 +39,8 @@ Call the printed folder `SM`; run `specmaker` from the project root (missing? `u
 ### 1. Ingest
 
 - Run `status <id>`. The phase must be `scrum` and the lock must be intact.
-- Read the LLD (especially Implementation Phases, File Boundary and Test
-  Strategy), the delta specs, the ADRs, `accreditation.md` and the ledger. Every
+- Read the record (especially sections 6 to 8), `accreditation.md` and the
+  ledger. Every
   `CONDITION` entry in the ledger must become a story or a task.
 - Run `trace <id>` to list all scenario IDs that need coverage.
 - Ask the user two things, one at a time:
@@ -69,11 +69,11 @@ Copy `assets/templates/backlog.md` to `changes/<id>/backlog.md`.
     refactor the stories need), `spike` (time-boxed learning, with a question
     and a time box), or `chore`. Only non-story types may cover no scenario.
   - `**Resolves**`: on a spike story, the unknown IDs it answers (`U3`).
-  - `**Removes**`: requirement IDs this story deletes (REMOVED in a delta
-    spec). Its tasks delete the code and the tests that name the old
-    scenarios. Every REMOVED requirement needs such a story.
+  - `**Removes**`: requirement IDs this story deletes (`removed` in
+    section 8). Its tasks delete the code and the tests that name the old
+    scenarios. Every removed requirement needs such a story.
 - **Tasks** (`- [ ] T<story>.<n> <imperative> - files: <paths>`) are concrete
-  steps: one clear action whose result can be checked. The paths must come from the LLD File Boundary
+  steps: one clear action whose result can be checked. The paths must come from the file boundary
   (`check` refuses any other), and lie in a component, if there is a system
   map. A task asks for nothing the design lacks. Every user of a
   breaking contract gets a task that updates it in this change.
@@ -93,7 +93,7 @@ has started.
   Never add a sprint for work nobody approved.
 - **Spikes first** (`$SM/references/unknowns.md`): spike stories in sprint 1;
   stories building what an unknown affects depend on its spike and come later.
-- Fill in the `## Sprint Plan` table. Map LLD phases to sprints in order. Keep
+- Fill in the `## Sprint Plan` table. Map the record's phases to sprints in order. Keep
   dependencies in the same or an earlier sprint. Stay within capacity (`check`
   refuses more); it is a ceiling, not a target. Each sprint has a goal that a person
   can demo.

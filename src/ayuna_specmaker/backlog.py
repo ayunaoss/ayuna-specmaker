@@ -19,7 +19,7 @@ from .sizing import (
     smallest_plausible_size,
     sprint_capacity,
 )
-from .specs import H2_RE, delta_scenarios, removed_reqs
+from .specs import delta_scenarios, removed_reqs
 from .system.contracts import breaking_users, contracts_in, undeclared_contracts
 from .system.delta import change_unowned, effective_system
 from .system.map import living_system, owner_of
@@ -33,6 +33,7 @@ FEAT_RE = re.compile(r"^###\s+(F\d+)\s*[-:—–]\s*(.+?)\s*$")
 STORY_RE = re.compile(r"^####\s+(S\d+)\s*[-:—–]\s*(.+?)\s*$")
 TASK_RE = re.compile(r"^\s*[-*]\s+\[([ xX~])\]\s+(T(\d+)\.(\d+))\b\s*(.*)$")
 FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type|Resolves|Size)\*\*\s*:\s*(.*)$", re.IGNORECASE)
+H2_RE = re.compile(r"^##\s+")
 FIB = {1, 2, 3, 5, 8, 13}
 PRIORITIES = {"must", "should", "could", "won't", "wont"}
 
@@ -298,7 +299,7 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
                     "or list **Removes** for a story that deletes a requirement)")
         for rid in s.removes:
             if rid not in removed:
-                rep.err(where, f"**Removes** [{rid}], which no delta spec lists under REMOVED")
+                rep.err(where, f"**Removes** [{rid}], which section 8 of the record does not remove")
             elif not wont:
                 removing.setdefault(rid, []).append(s.id)
         for sc in s.covers:
@@ -323,13 +324,13 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
             continue
         if sc in wont_only:
             rep.err("backlog.md", f"scenario {sc} of [{rid}] is covered only by Won't stories "
-                    f"({', '.join(wont_only[sc])}): plan a story for it, or remove the scenario from the delta spec "
+                    f"({', '.join(wont_only[sc])}): plan a story for it, or remove the scenario from the record "
                     f"(a design change: `amend`)")
         else:
             rep.err("backlog.md", f"scenario {sc} ({title}) of [{rid}] is not covered by any story")
     for rid, cap in sorted(removed.items()):
         if rid not in removing:
-            rep.err("backlog.md", f"REMOVED [{rid}] ({cap}) has no story that deletes its code and tests: "
+            rep.err("backlog.md", f"removed requirement [{rid}] ({cap}) has no story that deletes its code and tests: "
                     f"add one with '**Removes**: {rid}'")
     cycle = find_cycle({sid: s.depends for sid, s in b.stories.items()})
     if cycle:
@@ -363,12 +364,12 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
         if sized(change):
             rep.extend(check_limits(change, b, read(f)))
     guard = guarded(change)
-    if guard and change.p("lld.md").is_file():
+    if guard:
         for s in b.stories.values():
             if s.fields.get("priority", "").lower() in ("won't", "wont"):
                 continue
             for p in outside_boundary(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)]):
-                rep.err("backlog.md", f"{s.id}: '{p}' is not in the approved File Boundary (lld.md); plan only the "
+                rep.err("backlog.md", f"{s.id}: '{p}' is not in the approved File boundary (section 7 of the record); plan only the "
                         f"files listed there, or change the design (`amend` once it is approved)")
     merged = True
     for sid, s in b.stories.items():
@@ -380,12 +381,12 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
             break
         for p in stray:
             rep.err("backlog.md", f"{sid}: '{p}' is in no component and no shared path; add the component "
-                    f"to {change.id}'s system.md delta, or list the path under 'shared' in specmaker/system.md")
+                    f"to section 8 of {change.id}'s record, or list the path under 'Shared paths' in components.md")
     if merged:
         for sid, s in b.stories.items():
             for key in undeclared_contracts(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)]):
-                rep.err("backlog.md", f"{sid} changes contract '{key}', which lld.md does not declare: `amend` "
-                        f"the design with '- {key}: compatible' or 'breaking (ADR NNNN)' under Interfaces")
+                rep.err("backlog.md", f"{sid} changes contract '{key}', which the record does not declare: `amend` "
+                        f"the design with '- {key}: compatible' or 'breaking (D<n>)' under Contracts in section 7")
     broken = breaking_users(change) if merged else {}
     if broken:
         m = effective_system(change)[0]

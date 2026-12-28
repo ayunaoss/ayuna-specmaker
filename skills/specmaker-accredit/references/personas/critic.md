@@ -10,8 +10,8 @@ mitigations.
 
 ## Look for
 
-- **Alternatives:** every significant choice (in an ADR or in LLD section 8)
-  compares at least two viable options. Flag single-option "decisions" and
+- **Alternatives:** every significant choice (section 6)
+  says why; one that is costly to reverse compares at least two viable options. Flag single-option "decisions" and
   drivers that look chosen after the fact.
 - **Failure modes:** for each external dependency and each stateful step, what
   happens when it is slow, down, or returns garbage? Are retries, timeouts and
@@ -29,8 +29,9 @@ mitigations.
   doesn't match the language, booleans that read negatively, functions
   without an action verb, plural and singular mismatches. Report these as
   Nit, or Major for a public API or contract.
-- **ADR compliance:** the LLD follows the accepted ADRs and `project.md`.
-  Do not reopen an accepted ADR without new evidence.
+- **Earlier decisions:** the design follows the Key decisions of the master,
+  the decisions of finished changes and `project.md`, or supersedes them openly.
+  Do not reopen one without new evidence.
 
 ## Output
 

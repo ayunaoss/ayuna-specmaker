@@ -1,5 +1,5 @@
 # Verifier review - sprint 1
-- Target: sprint 1 (S3, S1); specs/identity/session/spec.md; lld.md
+- Target: sprint 1 (S3, S1); docs/design/decisions/idle-session-timeout.md
 - Mode: VERIFY | Model: (reviewer model) | Isolation: full
 - Verdict: PASS
 

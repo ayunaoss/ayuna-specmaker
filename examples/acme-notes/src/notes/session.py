@@ -1,7 +1,7 @@
 """Session store for Acme Notes.
 
 Implements identity/session: SESS-01 (creation), SESS-02 (idle validity),
-SESS-03 (absolute lifetime). See specmaker/specs/identity/session/spec.md.
+SESS-03 (absolute lifetime). See docs/design/areas/identity/session.md.
 """
 
 import secrets
@@ -10,8 +10,8 @@ from datetime import datetime, timedelta
 
 from .clock import Clock, utc_now
 
-IDLE_TIMEOUT = timedelta(minutes=30)      # SESS-02, LLD section 5
-ABSOLUTE_LIFETIME = timedelta(hours=12)   # SESS-03, LLD section 5
+IDLE_TIMEOUT = timedelta(minutes=30)      # SESS-02
+ABSOLUTE_LIFETIME = timedelta(hours=12)   # SESS-03
 
 
 class SessionExpired(Exception):

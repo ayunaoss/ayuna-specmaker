@@ -1,0 +1,71 @@
+{
+  "id": "baseline-session",
+  "title": "Describe sessions as they are",
+  "track": "lite",
+  "phase": "archived",
+  "created": "2026-10-02T11:00:00+05:30",
+  "skip_specs": false,
+  "accreditation": {
+    "verdict": "approved",
+    "by": "Alex Chen",
+    "via": "chat",
+    "at": "2026-10-02T11:00:00+05:30",
+    "conditions": [],
+    "round": 0,
+    "head": null,
+    "appetite": 1,
+    "start": null,
+    "lock": {
+      "record": "29b917105f147f636a9766052033b91422c662689b2e4cc20cb13418d19e37b0"
+    },
+    "base": {
+      "README.md#everything else": "1a5afa019d664a1d35e8abd7391b6590832911cee23757d300a75894bf4f65d4"
+    },
+    "req_hashes": {
+      "SESS-01": "0ed6dca310772e9a02a79b2975c91b63b5ec9a8047dcc197a312317ea249f667",
+      "SESS-02": "4108c7acaff70d0733d70f8bdb58c8991c84a4d1d049b9ca26dec49727d25b54"
+    }
+  },
+  "sprints": {},
+  "history": [
+    {
+      "at": "2026-10-02T11:00:00+05:30",
+      "event": "created",
+      "detail": "track=lite"
+    },
+    {
+      "at": "2026-10-02T11:00:00+05:30",
+      "event": "set",
+      "detail": "docs_only=true"
+    },
+    {
+      "at": "2026-10-02T11:00:00+05:30",
+      "event": "phase",
+      "detail": "propose -> accredit"
+    },
+    {
+      "at": "2026-10-02T11:00:00+05:30",
+      "event": "accredit",
+      "detail": "approved by Alex Chen (via chat)"
+    },
+    {
+      "at": "2026-10-02T11:00:00+05:30",
+      "event": "phase",
+      "detail": "accredit -> retro"
+    },
+    {
+      "at": "2026-10-02T11:00:00+05:30",
+      "event": "archive",
+      "detail": "10 design block(s)"
+    }
+  ],
+  "human_gates": "chat",
+  "change_uid": "11d5a864ec184301ac2110cb6a7194ca",
+  "specmaker": "0.5.0",
+  "unknowns_register": true,
+  "plan_guard": true,
+  "sizing": true,
+  "appetite": 1,
+  "epic": null,
+  "docs_only": true
+}

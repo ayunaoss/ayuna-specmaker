@@ -7,7 +7,7 @@ import re
 
 from .backlog import parse_backlog
 from .files import scan_refs, task_paths
-from .specs import capability_of, delta_scenarios, load_living, parse_requirements
+from .specs import change_requirements, delta_scenarios, load_living
 from .system.contracts import change_contracts, contract_paths, contract_users, contracts_in
 from .system.delta import effective_system
 from .system.map import living_system, owner_of, system_dependents
@@ -16,12 +16,7 @@ from .workspace import Change
 
 
 def delta_req_hashes(c: Change) -> dict[str, str]:
-    out = {}
-    for f in c.delta_specs():
-        reqs, _, _ = parse_requirements(read(f), delta=True)
-        for r in reqs:
-            out[r.id] = hashlib.sha256((r.section + "\n" + r.text).encode()).hexdigest()
-    return out
+    return {r.id: hashlib.sha256((r.section + "\n" + r.text).encode()).hexdigest() for _, r in change_requirements(c)}
 
 
 def baseline_hashes(c: Change) -> dict[str, str] | None:
@@ -78,7 +73,7 @@ def impact_report(c: Change, reqs_arg: list[str] | None) -> str:
         acc_now = c.state.get("accreditation") or {}
         changed = sorted(rid for rid in set(old) | set(now_h) if old.get(rid) != now_h.get(rid))
         basis = ("changes made by the latest amendment (design before the amendment vs the re-approved design)"
-                 if acc_now.get("lock") else "delta specs compared with the design before the current amendment")
+                 if acc_now.get("lock") else "requirements of the record compared with the design before the current amendment")
     else:
         changed = sorted(now_h)
         basis = "all requirements of this change (nothing approved yet)"
@@ -144,8 +139,7 @@ def impact_components(c: Change, reqs: list[str], files: list[str]) -> list[str]
     if m is None:
         return []
     cap_of = {rid: cap for rid, (cap, _) in load_living(c.ws).items()}
-    for f in c.delta_specs():
-        cap_of.update({r.id: capability_of(c, f) for r in parse_requirements(read(f), delta=True)[0]})
+    cap_of.update({r.id: cap for cap, r in change_requirements(c)})
     by_cap = {cap: comp.name for comp in m.comps.values() for cap in comp.capabilities}
     touched = {by_cap[cap_of[r]] for r in reqs if cap_of.get(r) in by_cap}
     touched |= {o for f in files if (o := owner_of(re.split(r"[*?\[]", f)[0].rstrip("/") or ".", m)) and o != "shared"}
@@ -155,9 +149,9 @@ def impact_components(c: Change, reqs: list[str], files: list[str]) -> list[str]
     contracts = []
     for key in sorted(contracts_in(files, m) | set(decls)):
         # a contract this change adds has no users before it, so it needs no declaration
-        kind, adr = decls.get(key, ("undeclared" if key in living else "new", None))
+        kind, why = decls.get(key, ("undeclared" if key in living else "new", None))
         users = contract_users(m, key)
-        contracts.append(f"  - {key} ({kind}{f', ADR {adr}' if adr else ''}): used by {', '.join(users) or 'nobody'}")
+        contracts.append(f"  - {key} ({kind}{f', {why}' if why else ''}): used by {', '.join(users) or 'nobody'}")
     return ["## Components", "",
             f"- Touched: {', '.join(sorted(touched)) or 'none'}",
             f"- Depend on them (re-run their gates, check their scenarios): {', '.join(deps) or 'none'}",

@@ -20,14 +20,15 @@ from support import (
     SPECMAKER,
 )
 
-from ayuna_specmaker import roadmap, util
+from ayuna_specmaker import roadmap
+from ayuna_specmaker.model.record import parse_record
 from ayuna_specmaker.system import contracts as system_contracts
 from ayuna_specmaker.system import map as system_map
 
 
 class Walkthroughs(unittest.TestCase):
     """The walkthroughs in docs/ show real command output: a test replays each story and every output
-    block must still match. docs/walkthrough-system.md also shows map, delta and roadmap blocks, which
+    block must still match. docs/walkthrough-system.md also shows component and roadmap blocks, which
     must stay valid as the formats evolve, and every command a walkthrough shows must exist."""
 
     DOC = REPO / "docs" / "walkthrough-system.md"
@@ -38,22 +39,19 @@ class Walkthroughs(unittest.TestCase):
     def test_blocks_parse_cleanly(self) -> None:
         md = self.blocks("markdown")
         roadmaps = [b for b in md if b.startswith("# Roadmap")]
-        maps = [b for b in md if b.startswith("---\nschema:")]
-        deltas = [b for b in md if "### Component:" in b and not b.startswith("---")]
-        self.assertTrue(roadmaps and maps and len(deltas) >= 3, "the walkthrough lost a map, delta or roadmap block")
+        parts = [b for b in md if "### Component:" in b]
+        self.assertTrue(roadmaps and len(parts) >= 4, "the walkthrough lost a component or roadmap block")
         for b in roadmaps:
             ms, rep = roadmap.parse_roadmap(b)
             self.assertEqual(rep.errors, [], b)
             self.assertTrue(all(m.goal and m.changes for m in ms))
-        for b in maps:
-            self.assertEqual(system_map.build_map(b, "walkthrough")[1].errors, [], b)
-        for b in deltas:
-            text = b if b.startswith("## ") else "## ADDED Components\n\n" + b
-            comps, rep, _, _ = system_map.parse_components(text, delta=True)
-            self.assertEqual(rep.errors, [], b)
-            for c in comps:
-                one = util.Report()
-                system_map.lint_component(c, one, "walkthrough")
+        for b in parts:
+            text = b if b.startswith("## ") else "## Page: components.md\n\n## Components\n\n" + b
+            record = parse_record("## 8. Changes to the design\n\n" + text)
+            self.assertEqual(record.odd, (), b)
+            for c in (c for c in record.changes if c.block.text.startswith("### Component:")):
+                component, one = system_map.read_component(c.block)
+                system_map.lint_component(component, one, "walkthrough")
                 self.assertEqual(one.errors, [], b)
         decls = re.findall(r"`(- [a-z0-9-]+/[a-z0-9-]+: (?:compatible|breaking[^`]*))`", self.DOC.read_text())
         self.assertTrue(decls)
@@ -140,9 +138,11 @@ class PhaseLoad(unittest.TestCase):
     shared files it is told to read first. Like the word budgets, a ceiling is a REVIEW TRIGGER: trim or move
     detail into on-demand references first; raise the number here, with a reason, only if the text is needed."""
 
-    PHASE_BYTES = 24_600          # about 6,000 tokens; the heaviest phase (accredit) is at 24 KB
+    PHASE_BYTES = 27_500          # about 6,500 tokens; the heaviest phase is propose
                                   # +100 for who runs the signers-file commands; +200 for the sprint's stop rule;
                                   # +300 for the sprint's --wait and the code a person reads before signing
+                                  # +2,800 for record-format.md: one format in place of five templates (HLD, LLD, ADR, spec, map)
+                                  # that a phase read on top of this
     DESCRIPTIONS_BYTES = 5_500    # all seven descriptions together, always loaded
 
     def first_reads(self, text: str) -> list:
@@ -193,20 +193,17 @@ class LiteRecords(unittest.TestCase):
             self.assertIn(field, full)   # the recorded decision has the same shape on both tracks
 
     def test_lite_change_runs_the_whole_cycle_with_the_short_records(self) -> None:
-        from support import REPORT_PASS, Project, chat_gates, living_spec
+        from support import NO_TOPICS, REPORT_PASS, Project, chat_gates, on_page, record, requirement, write_area
         p = Project()
         try:
             p.run("init")
             chat_gates(p)
-            p.write("specmaker/specs/docs/one/spec.md", living_spec("docs/one", "ONE"))
+            write_area(p, "docs/one", "ONE")
             cid = "tweak"
             p.run("new", cid, "--track", "lite")
             p.run("set", cid, "docs_only", "true")
             c = f"specmaker/changes/{cid}/"
-            p.write(c + "lld.md", "# LLD\n\n> **TL;DR** x\n\n## Architecture\nx\n## Interfaces\nx\n"
-                    "## Test Strategy\nx\n## File Boundary\nnone (documentation only)\n")
-            p.write(c + "specs/docs/one/spec.md", "# docs/one\n\n## ADDED Requirements\n\n### Requirement: [ONE-02] More\n"
-                    "The system SHALL do more.\n\n#### Scenario: [ONE-02.1] More\n- **WHEN** asked\n- **THEN** it does\n")
+            record(p, cid, {8: NO_TOPICS + on_page("docs/one", requirement("ONE-02"))})
             p.run("phase", cid, "accredit")
             p.write(c + "reviews/accredit-r1-readiness.md", REPORT_PASS)
             p.write(c + "accreditation.md", (self.ACC / "accreditation-lite.md").read_text().replace("<!-- change-id -->", cid))
@@ -215,7 +212,7 @@ class LiteRecords(unittest.TestCase):
             p.run("archive", cid, ok=False)   # no retro.md yet: the short record is still required
             p.write(c + "retro.md", (self.RETRO / "retro-lite.md").read_text().replace("<!-- change-id -->", cid))
             p.run("archive", cid)
-            self.assertIn("ONE-02", (p.tmp / "specmaker/specs/docs/one/spec.md").read_text())
+            self.assertIn("ONE-02", (p.tmp / "docs/design/areas/docs/one.md").read_text())
         finally:
             p.cleanup()
 
@@ -254,7 +251,10 @@ class Brevity(unittest.TestCase):
     remaining text is needed, raise the budget here, in the same change, with a comment saying why.
     Never delete a rule, a check or a needed explanation just to pass this test."""
 
-    BUDGET: ClassVar = {"specmaker": 850,          # core skill: a route map; recipes live in references/recipes.md
+    BUDGET: ClassVar = {"specmaker": 875,          # core skill: a route map; recipes live in references/recipes.md;
+              # +25: the map of docs/design/ and who writes it
+              # +85: impact and challenge are written down in ideate, and sections 6 to 8 wait for it
+              "specmaker-ideate": 1135,
               # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
               # +20 for the system-map rule that breaking-contract users are updated in the same change
               # +5: tasks stay inside the approved File Boundary
@@ -274,13 +274,15 @@ class Brevity(unittest.TestCase):
               # both happen at a moment when the agent would not go back to sizing.md
               "specmaker-sprint": 1275,
               # +15: wrong sizes and stops are retro facts
-              "specmaker-retro": 1065,
+              # +25: what archive does to the master, and that nobody merges its pages by hand
+              "specmaker-retro": 1095,
               # triage discipline summarised in-skill (full rules in review-protocol.md)
               # +75 for approving the plan with the verdict (one decision, same review), and when not to
               # (conditional verdicts, docs-only changes)
               "specmaker-accredit": 1175}
     DEFAULT = 1050                         # each phase skill
-    CONVENTIONS = 935                      # read by every phase; +10 for "what was approved, and nothing else",
+    CONVENTIONS = 980                      # read by every phase; +10 for "what was approved, and nothing else",
+                                           # +45 for the master (only archive changes it), the record and the drop gate,
                                            # +10 for the appetite gate, +15 for who runs `approvers add` and the sudo commands it prints (never the agent)
 
     def test_word_budgets(self) -> None:
@@ -307,12 +309,15 @@ class CodeLayout(unittest.TestCase):
     CORE = PACKAGE
     MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
     # lower layers never import higher ones
-    LAYERS: ClassVar = ["markdown", "util", "workspace", "files", "specs", "documents", "unknowns", "sizing", "system.map", "system.delta",
-              "system.contracts", "system.check", "backlog", "trace", "roadmap", "merge", "gates", "approvals", "phases",
-              "requests", "doctor", "commands.setup", "commands.lifecycle", "commands.sprint",
-              "commands.changes", "commands.records", "cli",
-              # not used by a command yet (design-1.0.md, stages 5 and 6)
-              "git.states", "git.compare", "evidence.results"]
+    LAYERS: ClassVar = ["markdown", "util", "workspace", "files",
+              "model.blocks", "model.record", "model.master", "specs", "system.map", "system.delta", "system.contracts",
+              "gates", "sizing", "approvals", "model.header", "model.oldrecords", "model.attempts", "model.design_files",
+              "checks.master", "checks.changes", "git.states", "git.compare", "git.without",
+              "roadmap", "system.check", "documents", "unknowns", "backlog", "trace", "requests", "checks.record", "phases",
+              "commands.archive", "commands.lifecycle", "commands.changes", "commands.records", "doctor", "commands.setup",
+              "commands.sprint", "cli",
+              # not used by a command yet (design-1.0.md, stage 5)
+              "evidence.results"]
 
     def modules(self) -> dict:
         return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f

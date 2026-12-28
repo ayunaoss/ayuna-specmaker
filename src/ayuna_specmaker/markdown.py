@@ -47,6 +47,11 @@ OPEN_BLOCK = ("code block or comment is never closed, or not in the list entry o
               "what follows can't be read reliably")
 
 
+def text_lines(text: str) -> list[str]:
+    """Lines with their endings. Unlike str.splitlines, only a line feed ends one, so no other character gets lost."""
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
+
+
 class Line(NamedTuple):
     no: int      # counted from 1
     text: str    # the original line
@@ -71,7 +76,7 @@ def _comments(content: str, inline: bool) -> list[tuple[int, int]]:
 
 @lru_cache(maxsize=64)   # most checks read the same few files several times
 def _read(text: str) -> tuple[tuple[Line, ...], int | None]:
-    texts = [*text.splitlines(), "", "end"]           # if even this last line is in a code block, it never closes
+    texts = [*(x.rstrip("\n").removesuffix("\r") for x in text_lines(text)), "", "end"]           # if even this last line is in a code block, it never closes
     lines = [texts[0].removeprefix("\ufeff"), *texts[1:]]
     out: list[Line] = []
     unclear: list[int] = []                           # first lines of comments that their own block doesn't close
@@ -167,6 +172,26 @@ def strip_comments(text: str) -> str:
     for a, b in reversed(_comments(text, inline=True)):
         text = text[:a] + text[b:]
     return text
+
+
+_LINKS = MarkdownIt("commonmark", {"maxNesting": _NESTING})
+_LINKS.validateLink = lambda url: True            # list every link, also one that a browser would refuse
+_HTML_LINK_RE = re.compile(r"""\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
+
+
+def links(text: str) -> list[tuple[int, str]]:
+    """(line, target) of every link and image. The line is where its paragraph starts."""
+    out: list[tuple[int, str]] = []
+    for block in _LINKS.parse(strip_comments(text)):
+        todo = [block]
+        while todo:
+            t = todo.pop(0)
+            todo = [*(t.children or []), *todo]
+            found = ["".join(m) for m in _HTML_LINK_RE.findall(t.content)] if t.type in ("html_inline", "html_block") else []
+            for target in [t.attrGet("href"), t.attrGet("src"), *found]:
+                if target is not None:
+                    out.append((block.map[0] + 1 if block.map else 0, str(target)))
+    return out
 
 
 def _heading(line: Line, level: int) -> tuple[int, str] | None:

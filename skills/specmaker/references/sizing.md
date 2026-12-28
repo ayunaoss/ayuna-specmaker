@@ -11,7 +11,7 @@ changes keep their points, epics and checks.
 | Agile level | In specmaker | Sized by |
 |---|---|---|
 | Epic | a milestone in `specmaker/roadmap.md` (`roadmap.md`) | nothing: it is a goal, not an estimate |
-| Feature | a change: its own HLD, LLD and approval | its **appetite**, in sprints |
+| Feature | a change: its own record and approval | its **appetite**, in sprints |
 | Story | `#### S1` in `backlog.md` | XS to L |
 | Task | `T1.1` under a story | nothing: done or not done |
 

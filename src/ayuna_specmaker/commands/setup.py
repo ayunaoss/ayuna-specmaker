@@ -33,23 +33,51 @@ from ..doctor import (
     write_agents_block,
 )
 from ..files import ws_rel
+from ..git.states import NoComparison, Repo
+from ..model.attempts import archived_changes
+from ..model.blocks import README, read_page, write_page
+from ..model.design_files import lock_drift
+from ..model.header import read_head
+from ..model.master import new_readme, page_files
+from ..model.oldrecords import OLD_FILE, list_old, never_built, save_old
+from ..model.record import record_ids, record_path
 from ..util import DEFAULT_ROOT, STATE_FILE, TEMPLATES, Report, die, now, read
 from ..workspace import Change, Workspace, git_z
 
 
 def cmd_init(a: argparse.Namespace) -> int:
     ws = Workspace.locate(a.root, must_exist=False) if a.root else Workspace(Path.cwd().resolve() / DEFAULT_ROOT)
-    for d in (ws.specs, ws.changes, ws.archive, ws.root / "adrs"):
+    foreign = foreign_files(ws)
+    if foreign:
+        die("docs/design/ holds files that are not in specmaker's format:\n  " + "\n  ".join(foreign)
+            + "\nmove them to another folder, or name them to the agent so that a change brings them into the master; "
+              "nothing was created")
+    # a list that an interrupted run didn't write is written now
+    again = record_ids(ws) and not (ws.root / OLD_FILE).exists() and not ws.change_ids() and not archived_changes(ws)
+    if again:
+        check_on_main(ws)
+    for d in (ws.changes, ws.archive):
         d.mkdir(parents=True, exist_ok=True)
         keep = d / ".gitkeep"
         if not any(d.iterdir()):
             keep.touch()
+    if again:
+        start_again(ws)
     pm = ws.root / "project.md"
     if pm.exists():
         print(f"kept    {pm.relative_to(ws.project)} (already exists)")
     else:
         shutil.copyfile(TEMPLATES / "project.md", pm)
         print(f"created {pm.relative_to(ws.project)}")
+    readme = ws.design / README
+    if readme.exists():
+        print(f"kept    {readme.relative_to(ws.project)} (already exists)")
+    else:
+        readme.parent.mkdir(parents=True, exist_ok=True)
+        readme.write_text(write_page(README, new_readme(ws)), encoding="utf-8")
+        print(f"created {readme.relative_to(ws.project)}")
+    if again:
+        print("next: fill in project.md again (stack, rules, gates), with the master as the starting proposal")
     if not a.no_agents_md:
         print(write_agents_block(ws))
     if project_gate_mode(ws) == "signed":
@@ -60,6 +88,54 @@ def cmd_init(a: argparse.Namespace) -> int:
                   "--key ~/.ssh/id_ed25519_sk.pub")
     print(f"workspace ready at {ws.root}")
     return 0
+
+
+def foreign_files(ws: Workspace) -> list[str]:
+    """Files in docs/design/ that specmaker can't read. Hidden files don't count."""
+    pages, out = page_files(ws), []
+    for f in sorted(ws.design.rglob("*")):
+        rel = f.relative_to(ws.design)
+        if f.is_dir() or any(part.startswith(".") for part in rel.parts):
+            continue
+        path = rel.as_posix()
+        try:
+            read(f)
+        except UnicodeDecodeError:
+            out.append(f"{f.relative_to(ws.project).as_posix()}: is not UTF-8 text")
+            continue
+        if path in pages:
+            odd = read_page(path, read(f))[1]
+        elif path.startswith("decisions/") and f.stem in record_ids(ws) and f == record_path(ws, f.stem):
+            odd = [] if read_head(read(f))[1] else [(1, "its header is not as the script writes it")]
+        else:
+            odd = [(0, "no page or record of the master design")]
+        if odd:
+            out.append(f"{f.relative_to(ws.project).as_posix()}" + (f" line {odd[0][0]}" if odd[0][0] else "") + f": {odd[0][1]}")
+    return out
+
+
+def check_on_main(ws: Workspace) -> None:
+    """Records count as history only when main has them, just as they are here."""
+    try:
+        repo = Repo(ws)
+        main, now = repo.files(repo.main()), repo.files_on_disk()
+    except NoComparison as e:
+        die(f"docs/design/ has records of a former workspace, and they can't be compared with main: {e}")
+    paths = [record_path(ws, cid).relative_to(ws.project).as_posix() for cid in record_ids(ws)]
+    if new := [p for p in paths if main.get(p) != now.get(p)]:
+        die("these records are not on main as they are here, so they can't be taken as history:\n  " + "\n  ".join(new)
+            + "\nbring them to main first, or remove them; nothing was created")
+
+
+def start_again(ws: Workspace) -> None:
+    """The former workspace is gone, and with it the proof. The records that are there become the list of old ones."""
+    entries = list_old(ws)
+    save_old(ws, entries)
+    print(f"created {(ws.root / OLD_FILE).relative_to(ws.project)}: {len(entries)} record(s) of a former workspace. Their "
+          f"approvals can't be checked here; Git history may still hold them")
+    for cid in never_built(ws):
+        print(f"never built: {cid} ({entries[cid]['status']}). Ask the user: drop it (`archive {cid} --dropped \"<reason>\"`) "
+              f"or start it again (`new {cid} --again`)")
 
 
 def cmd_approvers(a: argparse.Namespace) -> int:
@@ -140,7 +216,7 @@ def cmd_verify(a: argparse.Namespace) -> int:
         failed |= not rep.ok
     for c in changes:
         rep = check_approvals(c, require_signed=a.require_signed, require_hardware=a.require_hardware)
-        for d in c.lock_drift():
+        for d in lock_drift(c):
             rep.err("lock", f"design changed after accreditation: {d}")
         where = "archived " if c.dir.parent == ws.archive else ""
         print(rep.render(f"{where}{c.id}: {len(decision_records(c))} human decision(s)"))

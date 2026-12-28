@@ -2,7 +2,7 @@
 
 This is the standard naming convention for every specmaker change, in any
 programming language. It applies to the names the propose phase fixes in the
-LLD, contracts and file boundary, and to all code written in sprints.
+record, contracts and file boundary, and to all code written in sprints.
 Reviewers check against it.
 
 **Precedence, highest first:**
@@ -12,7 +12,7 @@ Reviewers check against it.
 2. The language's idioms (the casing table below).
 3. This guide.
 
-When they conflict, follow the higher one, and say so in the LLD if it is not
+When they conflict, follow the higher one, and say so in the record if it is not
 obvious. External contracts win over everything for the names they control: a
 JSON API, a database schema or a protocol keeps its own spelling at the
 boundary.
@@ -50,7 +50,7 @@ where they differ.
 All variables, functions, classes and other identifiers use English words, for
 consistency and readability across the codebase. Domain terms in another
 language are allowed only when they are proper nouns or regulated names (such
-as a tax form ID). Record them in the LLD glossary.
+as a tax form ID). Explain them under Data on the area's page.
 
 ```ts
 /* Bad */
@@ -322,10 +322,10 @@ For maps and dictionaries, name both sides: `usersById` or `users_by_id`, and
 
 | Phase | What to do |
 |---|---|
-| propose | Fix every new public name in the LLD: modules, types, functions, fields, config keys, error codes, files. List them in §4 Interfaces, §3 Data Model and §12 File Boundary. Any repository rule that departs from this guide goes in `project.md` → Conventions |
+| propose | Fix every new public name in the record: modules, types, functions, fields, config keys, error codes, files. List them under Data and Interfaces in section 8, and in the file boundary of section 7. Any repository rule that departs from this guide goes in `project.md` → Conventions |
 | accredit | The readiness reviewer flags names left to the implementer. The critic flags names that break this guide without a reason |
-| sprint | Use the names the LLD fixed, exactly. New private names follow this guide. Renaming a public name the LLD fixed is a deviation |
-| sprint (verify) | A name that differs from the one the LLD fixed is a departure from the design (Blocker). The verifier reports other naming breaks in changed code as Nit findings, or Major when a public API or contract is affected |
+| sprint | Use the names the record fixed, exactly. New private names follow this guide. Renaming a public name the record fixed is a deviation |
+| sprint (verify) | A name that differs from the one the record fixed is a departure from the design (Blocker). The verifier reports other naming breaks in changed code as Nit findings, or Major when a public API or contract is affected |
 
 Spec requirement IDs, scenario IDs, change IDs and capability paths follow
 `conventions.md` §6, not this file.

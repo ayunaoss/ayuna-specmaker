@@ -49,7 +49,6 @@ class Base(unittest.TestCase):
         if legacy:
             self.edit(lambda st: (st.pop("sizing"), st.pop("appetite")))
         design(p)
-        p.run("phase", CID, "propose")
         p.run("phase", CID, "accredit")
         reviews(p)
         p.run("accredit", CID, "--verdict", "approved", "--by", "Ravi")

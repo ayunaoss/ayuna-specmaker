@@ -5,9 +5,11 @@ exists in [`examples/acme-notes`](../examples/acme-notes). Open them side by
 side as you read. The conversation excerpts are shortened but faithful to how
 the skills behave.
 
-This change was made before specmaker kept an unknowns register, so its HLD
-lists open questions and its LLD has no Unknowns section. It still checks and
-archives as it did: changes already in flight are not held to the new rule.
+The story keeps its design in one file, the **record**
+[`docs/design/decisions/idle-session-timeout.md`](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md),
+and ends with an update of the **master design**, the other pages in
+[`docs/design/`](../examples/acme-notes/docs/design/README.md). An earlier change,
+`baseline-session`, described how sessions behaved before.
 [The unknowns walkthrough](walkthrough-unknowns.md) shows how the same team
 runs its next full-track change, with probes before the lock and the spike
 first.
@@ -48,19 +50,21 @@ Each firm decision goes into the append-only ledger
 L-001 and L-002). The agent challenges the obvious alternatives: self-expiring
 signed tokens would break the no-dependency rule in
 [`project.md`](../examples/acme-notes/specmaker/project.md), and a proxy timeout
-works on connections, not sessions. Those rejections become HLD §8,
-"Alternatives Weighed".
+works on connections, not sessions. Those rejections become the Alternatives in
+section 5 of the record.
 
-When nothing important is left open, the agent writes
-[`hld.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/hld.md).
-It has:
+When nothing important is left open, the agent writes sections 1 to 5 of
+[the record](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md). They hold:
 
 - a TL;DR with the one decision to make
 - three goals, three non-goals and measurable success criteria
-- a context diagram
-- the risks
+- the impact: what changes, and that sign-in and sign-out must keep working
+- the challenge: what happens without each limit, and `Contradictions:`
+- the one unknown, already answered, and the risks
+- the approach, with a context diagram
 
-`check hld` passes. Alex agrees, and the agent runs
+Sections 6 to 8 stay empty: `check` refuses content there before the approach is
+settled. `check idle-session-timeout record` passes. Alex agrees, and the agent runs
 `phase idle-session-timeout propose`.
 
 ## Day 2: propose
@@ -68,30 +72,27 @@ It has:
 > **Alex:** @specmaker-propose
 >
 > **Agent:** Section plan: modify `SESS-02 Session validity` (it currently says "until sign-out")
-> and add `SESS-03 Absolute session lifetime`, both in `identity/session`. Two decisions need
-> ADRs: where expiry state lives, and how code gets the current time. No contracts: the API
-> shape is unchanged. Agree?
+> and add `SESS-03 Absolute session lifetime`, both on the page `identity/session`, with its
+> data, interface and validation flow. Two decisions are open: where expiry state lives, and
+> how code gets the current time. No contracts: the API shape is unchanged. Agree?
 
-The decisions come first, so the LLD can rest on them.
-[ADR-0001](../examples/acme-notes/specmaker/changes/idle-session-timeout/adrs/0001-server-side-session-records.md)
-compares server-side timestamps with signed tokens against three named drivers.
-[ADR-0002](../examples/acme-notes/specmaker/changes/idle-session-timeout/adrs/0002-inject-the-clock.md)
-chooses an injected clock over patching `datetime.now`.
+The decisions come first (section 6), so the rest can build on them. D1 keeps
+server-side timestamps. It is costly to reverse, so it compares two options, and
+the master gets a block about it under Key decisions. D2 passes in a clock instead of
+patching `datetime.now`. D3 deletes an expired session when it is found.
 
-The [LLD](../examples/acme-notes/specmaker/changes/idle-session-timeout/lld.md)
-is written in five groups, with Alex's go-ahead after each. The details that
-matter most to the implementer are exact:
+Then comes section 8, the exact new text for the master, with Alex's go-ahead
+after each group. SESS-02 is written in full and marked `Change: modified`,
+keeping the sign-out scenario SESS-02.2 and adding SESS-02.3. SESS-03 is `added`.
+All of it is in present tense, because this text becomes the master word for
+word. The details that matter most to the implementer are exact:
 
 - the order of the checks (lifetime first)
 - inclusive bounds (exactly 30 minutes means expired)
 - three reason codes
-- two Implementation Phases
-- a File Boundary of three paths
 
-Then the [delta spec](../examples/acme-notes/specmaker/changes/idle-session-timeout/specs/identity/session/spec.md):
-SESS-02 is rewritten in full under MODIFIED, keeping the sign-out scenario
-SESS-02.2 and adding SESS-02.3. SESS-03 is ADDED. Both are in present tense,
-because this text becomes the living spec word for word.
+Section 7 plans the build: two phases, a file boundary of three paths, and how
+the tests are named.
 
 `check design` passes, and the agent runs `phase idle-session-timeout accredit`.
 
@@ -109,14 +110,15 @@ charter. The comprehension reviewer does not even get those last two.
 
 - [Comprehension](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/accredit-r1-comprehension.md)
   paraphrases the design back. The paraphrase matches Alex's intent. It raises a
-  Major: what a client sees when both limits pass is only stated in the LLD.
+  Major: what a client sees when both limits pass is in the validation flow, but in no
+  scenario.
 - [Consistency](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/accredit-r1-consistency.md)
   independently raises the same Major.
 - [Readiness](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/accredit-r1-readiness.md)
   finds no open decisions.
 
 > **Agent:** One Major, raised by two reviewers: the precedence of `session_lifetime_exceeded`
-> over `session_expired` is client-observable but only in the LLD. I recommend FIX: add a
+> over `session_expired` is client-observable but no scenario covers it. I recommend FIX: add a
 > scenario. Your call: FIX, CONTEST, DECLINE or ESCALATE?
 >
 > **Alex:** Decline. Clients do the same thing for both codes.
@@ -136,12 +138,12 @@ that only a human can answer:
 > `specmaker accredit idle-session-timeout --verdict approved`
 
 Alex runs that in their own terminal and types their name. Only then does the
-script record the verdict, as `via terminal`, and hash the five design files.
+script record the verdict, as `via terminal`, and lock the record.
 (The example uses `terminal` gates so it runs without anyone's SSH key. New
 projects default to `signed`: Alex would add `--by alex@example.com` and touch
 a security key, and the verdict would be an SSH-signed statement that later
 steps and CI verify. See HOW-TO §4.4.) From now on, any
-edit to the design files shows up as `LOCK BROKEN` until someone runs `amend`
+edit below the record's header shows up as `LOCK BROKEN` until someone runs `amend`
 on purpose.
 
 ## Day 3, later: scrum
@@ -161,7 +163,7 @@ The agent builds the
 L, and L, two days of review, is 5 points.)
 
 Each story's first task writes the failing tests, and every task names its
-files. The Sprint Plan follows the LLD's two phases. `check backlog` confirms
+files. The Sprint Plan follows the record's two phases. `check backlog` confirms
 that every scenario is covered, there are no cycles, and no dependency is
 planned in a later sprint.
 
@@ -174,7 +176,7 @@ planned in a later sprint.
 1. writes tests named `test_..._SESS_02_3` with `covers: SESS-02.3` docstrings
 2. watches them fail
 3. implements [`session.py`](../examples/acme-notes/src/notes/session.py)
-   exactly as the LLD says
+   exactly as the record says
 4. ticks the tasks and logs progress in
    [`sprint-01.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/sprints/sprint-01.md)
 
@@ -188,7 +190,7 @@ Evidence, not claims:
   [`sprint-01-gates.json`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-gates.json).
 - `trace` maps each scenario to its test:
   [`sprint-01-trace.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-trace.md).
-- A fresh verifier reads the specs, the diff and the tests:
+- A fresh verifier reads the record, the diff and the tests:
   [`sprint-01-verification.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-verification.md).
   It passes, with one Nit: the "AND the token is rejected from then on" step of
   SESS-02.3 isn't asserted.
@@ -212,7 +214,7 @@ The agent collects the numbers (8/8 points, 1 review round, 0 gate failures)
 and asks what helped and what hurt. Two lessons become new rules in
 `project.md`, after Alex agrees:
 
-- "Every client-visible error code appears in a spec scenario."
+- "Every client-visible error code appears in a scenario."
 - "Each verifier finding becomes a task or a ledger decision before sign-off."
 
 See [`retro.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/retro.md).
@@ -222,18 +224,21 @@ The example stops here, so you can run the last step yourself:
 ```bash
 cd examples/acme-notes
 specmaker archive idle-session-timeout --dry-run
-# modify  [SESS-02] in identity/session
-# add     [SESS-03] -> identity/session
-# adr     adrs/0001-server-side-session-records.md -> adrs/0001-server-side-session-records.md
-# adr     adrs/0002-inject-the-clock.md -> adrs/0002-inject-the-clock.md
+# added    README.md: Time
+# added    README.md: Sessions live on the server
+# modified areas/identity/session.md: Requirement: [SESS-02] Session validity
+# added    areas/identity/session.md: Requirement: [SESS-03] Absolute session lifetime
+# modified areas/identity/session.md: Session
+# modified areas/identity/session.md: SessionStore
+# added    areas/identity/session.md: Validating a token
 ```
 
-Running it for real merges by requirement ID and re-reads the living spec to
-verify the result. It promotes both ADRs into `specmaker/adrs/` and moves the
-change to `specmaker/archive/`. The living spec
-[`specs/identity/session/spec.md`](../examples/acme-notes/specmaker/specs/identity/session/spec.md)
-then says, in plain present tense, how sessions behave today. The next change
-to sessions starts from there.
+Running it for real copies exactly these blocks into the master, then checks that
+each is there word for word and that nothing else changed. The record's header
+says Built, and the change moves to `specmaker/archive/`. The page
+[`areas/identity/session.md`](../examples/acme-notes/docs/design/areas/identity/session.md)
+then says, in plain present tense, how sessions work today, and each changed block
+names the record that explains why. The next change to sessions starts from there.
 
 ## What to take away
 
@@ -245,7 +250,7 @@ to sessions starts from there.
 - **Evidence over claims.** The gates run and are recorded against a commit.
   Tests are found by scenario ID, and changed files are checked against the
   plan.
-- **Specs accumulate.** Each change merges its delta into living specs, so the
+- **The master accumulates.** Each change updates its pages, so the
   source of truth grows with the system instead of being thrown away with the
   change.
 

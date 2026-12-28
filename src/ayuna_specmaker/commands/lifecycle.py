@@ -1,13 +1,11 @@
-"""Commands: new, list, status, check, set, phase, accredit, archive."""
+"""Commands: new, list, status, check, set, phase, accredit."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import os
-import sys
 import uuid
-from pathlib import Path
 
 from ..approvals import (
     GATE_MODES,
@@ -21,9 +19,18 @@ from ..approvals import (
     writable_by_me,
 )
 from ..backlog import check_backlog, parse_backlog, plan_digest, plan_required, plan_with_verdict, stories_to_read
-from ..documents import HLD_REQUIRED, LLD_REQUIRED, check_adrs, check_boundary_paths, lint_doc
+from ..checks.record import check_record
+from ..documents import check_boundary_paths
 from ..files import PLAN_GUARD, guarded, set_checkpoint
-from ..merge import apply_archive, base_hashes, merge_change, promote_adrs
+from ..git.compare import first_start
+from ..git.states import NoComparison, Repo
+from ..model.attempts import Attempt, attempts
+from ..model.blocks import COMPONENTS, README
+from ..model.design_files import design_digests, lock_drift
+from ..model.header import refresh_head
+from ..model.master import base_hashes, load_master
+from ..model.oldrecords import drop_old
+from ..model.record import decisions, load_record, record_path, split_record
 from ..phases import (
     REQUIRED_LENSES,
     REVIEW_NAME_RE,
@@ -36,16 +43,14 @@ from ..phases import (
     review_lenses,
 )
 from ..requests import delta_req_hashes, reopen_affected_sprints
-from ..roadmap import ARCHIVE_DIR_RE, ROADMAP_FILE, archived_ids, living_roadmap, milestone_of, roadmap_progress
+from ..roadmap import living_roadmap, milestone_of, roadmap_progress
 from ..sizing import DEFAULT_APPETITE, overdue, sized, sprint_capacity, stopped_work, waiting_work, whole_number
 from ..sizing import FLAG as SIZING
-from ..specs import check_removals, check_specs, delta_req_ids, delta_scenarios
+from ..specs import delta_req_ids, delta_scenarios
 from ..system.check import check_system
-from ..system.delta import system_plan
-from ..system.map import SYSTEM_FILE
 from ..unknowns import FLAG as UNKNOWNS_FLAG
 from ..unknowns import check_unknowns, unknowns_summary
-from ..util import CHANGE_ID_RE, PHASES, STATE_FILE, TRACKS, VERSION, Report, die, digest, now, read, sha256, today
+from ..util import CHANGE_ID_RE, PHASES, STATE_FILE, TEMPLATES, TRACKS, VERSION, Report, die, digest, now, read
 from ..workspace import Change, Workspace, active_sprint, append_ledger, freeze_on, git
 
 
@@ -57,22 +62,22 @@ def cmd_new(a: argparse.Namespace) -> int:
     appetite = DEFAULT_APPETITE[a.track] if a.appetite is None else a.appetite
     if appetite < 1:
         die("--appetite must be at least 1 sprint")
+    last = None
+    if a.again:
+        of, last, cid = next_attempt(ws, cid)
     d = ws.changes / cid
     if d.exists():
         die(f"change '{cid}' already exists")
-    if any(cid in m.changes for m in living_roadmap(ws)[0]):
-        old = archived_ids(ws).get(cid)
-        if old:
-            die(f"archived change {old} already used the id '{cid}', and {ROADMAP_FILE} lists it, so the roadmap "
-                f"would count the new work as done; pick another id and update {ROADMAP_FILE}")
-    old = next((p.name for p in sorted(ws.archive.iterdir(), reverse=True)
-                if ARCHIVE_DIR_RE.fullmatch(p.name) and p.name[11:] == cid), None) if ws.archive.is_dir() else None
-    if old:
-        print(f"note: an archived change named '{cid}' exists ({old})", file=sys.stderr)
-    for sub in ("specs", "adrs", "reviews", "sprints"):
+    used = next((a for found in attempts(ws).values() for a in found if a.id == cid), None)
+    if used or record_path(ws, cid).exists():
+        die(f"'{cid}' was used before, and an ID is used once: pick another one"
+            + (f", or start the dropped feature again: `new {cid} --again`" if used and used.state in ("dropped", "old") else ""))
+    if not (ws.design / README).is_file():
+        die("docs/design/README.md is missing: run `specmaker init`")
+    for sub in ("reviews", "sprints"):
         (d / sub).mkdir(parents=True)
     state = {
-        "id": cid, "title": a.title or cid.replace("-", " ").capitalize(), "track": a.track,
+        "id": cid, "title": a.title or (of if last else cid).replace("-", " ").capitalize(), "track": a.track,
         "phase": "ideate" if a.track == "full" else "propose", "created": now(),
         "skip_specs": False, "accreditation": None, "sprints": {}, "history": [],
         "human_gates": project_gate_mode(ws),
@@ -81,15 +86,48 @@ def cmd_new(a: argparse.Namespace) -> int:
         UNKNOWNS_FLAG: True,
         PLAN_GUARD: True,
         SIZING: True, "appetite": appetite,
+        **({"attempt_of": of} if last else {}),
+        "start": starting_point(ws),
+        **({"ideate_first": True} if a.track == "full" else {}),     # sections 6 to 8 wait until ideate is finished
     }
     (d / STATE_FILE).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     ch = Change(ws, d)
     ch.log("created", f"track={a.track}")
-    ch.save()
-    print(f"created {d.relative_to(ws.project)}/ (track={a.track}, phase={ch.phase})")
+    f = record_path(ws, cid)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    body = split_record(read(TEMPLATES / f"record-{a.track}.md"))[1]
+    f.write_text(f"# {cid}\n\n{body}", encoding="utf-8")
+    save_with_head(ch)
+    if last and last.state == "old":
+        drop_old(ws, last.id, f"started again as {cid}", cid)
+    print(f"created {d.relative_to(ws.project)}/ (track={a.track}, phase={ch.phase})\n"
+          f"record: {f.relative_to(ws.project)}")
     print(f"appetite: at most {appetite} sprint(s)" + (" (the default)" if a.appetite is None else "")
           + f"; agree it with the user before the design is approved (`set {cid} appetite <sprints>`)")
     return 0
+
+
+def next_attempt(ws: Workspace, name: str) -> tuple[str, Attempt, str]:
+    """(feature, its last attempt, the new ID) for a dropped feature, or one never built in a former workspace, that is started again."""
+    found = attempts(ws)
+    feature = next((f for f, tries in found.items() if f == name or any(x.id == name for x in tries)), None)
+    if not feature:
+        die(f"'{name}' was never started: `new {name}`")
+    last = found[feature][-1]
+    if last.state not in ("dropped", "old"):
+        die(f"'{last.id}' is {last.state}; only a dropped feature is started again")
+    n = 1 + max([1, *(x.number for x in found[feature] if x.id != feature)])
+    while record_path(ws, f"{feature}-{n}").exists() or (ws.changes / f"{feature}-{n}").exists():
+        n += 1
+    return feature, last, f"{feature}-{n}"
+
+
+def save_with_head(c: Change) -> None:
+    """Save the state, and show it in the header of the record."""
+    ms = milestone_of(roadmap_progress(c.ws, living_roadmap(c.ws)[0]), c.feature)
+    c.state["epic"] = ms["name"] if ms else None
+    c.save()
+    refresh_head(c)
 
 
 def cmd_list(a: argparse.Namespace) -> int:
@@ -119,13 +157,15 @@ def cmd_status(a: argparse.Namespace) -> int:
     progress = roadmap_progress(ws, living_roadmap(ws)[0])
     for cid in ids:
         c = ws.change(cid)
-        files = {n: c.p(n).is_file() for n in ("hld.md", "lld.md", "accreditation.md", "backlog.md", "retro.md")}
+        files = {n: c.p(n).is_file() for n in ("accreditation.md", "backlog.md", "retro.md")}
+        files = {"record": record_path(ws, c.id).is_file(), **files}
         info = {
             "id": c.id, "title": c.state.get("title"), "track": c.track, "phase": c.phase,
-            "artifacts": {**files, "delta_specs": len(c.delta_specs()), "adrs": len(c.adrs()),
+            "artifacts": {**files, "requirements": len(delta_req_ids(c)),
+                          "decisions": len(decisions(load_record(c))),
                           "reviews": sorted(p.name for p in c.p("reviews").glob("*.md")) if c.p("reviews").is_dir() else []},
             "accreditation": {k: v for k, v in (c.state.get("accreditation") or {}).items() if k not in ("lock", "base")} or None,
-            "lock_drift": c.lock_drift(),
+            "lock_drift": lock_drift(c),
             "sprints": c.state.get("sprints", {}),
             "next": next_step(c).replace("<id>", c.id),
             "human_gates": human_gate_mode(ws, c),
@@ -145,7 +185,7 @@ def cmd_status(a: argparse.Namespace) -> int:
         info["stopped"] = [{"target": k, "reason": why} for k, why in
                            (stopped_work(c.state["sprints"][act]) if act else [])]
         info["waiting"] = []
-        ms = milestone_of(progress, c.id)
+        ms = milestone_of(progress, c.feature)
         info["milestone"] = ({k: ms[k] for k in ("name", "archived", "total", "current")} if ms else None)
         if c.p("backlog.md").is_file():
             b, _ = parse_backlog(read(c.p("backlog.md")))
@@ -171,7 +211,7 @@ def cmd_status(a: argparse.Namespace) -> int:
         art = info["artifacts"]
         print("  artifacts: " + ", ".join(
             [f"{k}{'' if v else ' (missing)'}" for k, v in art.items() if isinstance(v, bool)]
-            + [f"{art['delta_specs']} delta spec(s)", f"{art['adrs']} ADR(s)", f"{len(art['reviews'])} review(s)"]))
+            + [f"{art['requirements']} requirement(s)", f"{art['decisions']} decision(s)", f"{len(art['reviews'])} review(s)"]))
         if info["accreditation"]:
             acc = info["accreditation"]
             print(f"  accreditation: {acc.get('verdict')} by {acc.get('by')} at {acc.get('at')}"
@@ -232,29 +272,18 @@ def cmd_check(a: argparse.Namespace) -> int:
     total = Report()
     runs: list[tuple[str, Report]] = []
     if "auto" in what or "all" in what:
-        what = []
-        if c.p("hld.md").is_file() or (c.track == "full" and c.phase != "ideate"):
-            what.append("hld")
-        if c.phase not in ("ideate",):
-            what += ["lld", "specs", "adrs"]
-            if c.p(SYSTEM_FILE).is_file() or ws.system.is_file():
-                what.append("system")
+        what = ["record"]
+        if c.phase != "ideate" and COMPONENTS in load_master(ws).pages:
+            what.append("system")
         if c.p("backlog.md").is_file() or PHASES.index(c.phase) >= PHASES.index("sprint"):
             what.append("backlog")
         for n in sorted(c.state.get("sprints", {}), key=int):
             what.append(f"sprint:{n}")
     for w in what:
-        if w == "hld":
-            r = lint_doc(c, "hld.md", HLD_REQUIRED[c.track])
-            r.extend(check_unknowns(c, "hld.md", strict=False))
-        elif w == "lld":
-            r = lint_doc(c, "lld.md", LLD_REQUIRED[c.track])
-            r.extend(check_unknowns(c, "lld.md", strict=False))
+        if w == "record":
+            r = check_record(c)
+            r.extend(check_unknowns(c, strict=False))
             r.extend(check_boundary_paths(c))
-        elif w == "specs":
-            r = check_specs(c)
-        elif w == "adrs":
-            r = check_adrs(c)
         elif w == "system":
             r = check_system(c)
         elif w == "design":
@@ -266,7 +295,7 @@ def cmd_check(a: argparse.Namespace) -> int:
                 die(f"'{w}': use sprint:<number>, e.g. sprint:2")
             r = check_sprint(c, int(w.split(":", 1)[1]), for_signoff=False)
         else:
-            die(f"unknown check '{w}' (hld, lld, specs, adrs, system, design, backlog, sprint:N, all)")
+            die(f"unknown check '{w}' (record, system, design, backlog, sprint:N, all)")
         runs.append((w, r))
         total.extend(r)
     if a.json:
@@ -336,18 +365,20 @@ def cmd_set(a: argparse.Namespace) -> int:
             print(f"appetite: now {c.state['appetite']} sprint(s), the {a.value} track's default; "
                   f"`set {c.id} appetite <sprints>` changes it")
         c.state["track"] = a.value
-        # the phase follows the track: the full track opens with ideate (the HLD), the lite track has none
-        to = ("ideate" if a.value == "full" and c.phase in ("propose", "accredit") and not c.p("hld.md").is_file()
+        # the phase follows the track: the full track opens with ideate, the lite track has none. What is
+        # written stays, and is reviewed again
+        to = ("ideate" if a.value == "full" and c.phase in ("propose", "accredit") and not c.state.get("ideate_done")
               else "propose" if a.value == "lite" and c.phase == "ideate" else None)
         if to:
             c.log("phase", f"{c.phase} -> {to} (track {a.value})")
             print(f"{a.id}: phase {c.phase} -> {to}, because the {a.value} track "
-                  + ("opens with the HLD (skill: specmaker-ideate)" if to == "ideate" else "has no ideate phase"))
+                  + ("opens with sections 1 to 5 (skill: specmaker-ideate)" if to == "ideate" else "has no ideate phase"))
             c.state["phase"] = to
+        c.state.pop("ideate_first", None)
     else:
         die("settable keys: skip_specs, docs_only, title, track, depends_on, human_gates, appetite")
     c.log("set", f"{a.key}={a.value}")
-    c.save()
+    save_with_head(c)
     print(f"{a.id}: {a.key} = {a.value}")
     return 0
 
@@ -361,6 +392,9 @@ def cmd_phase(a: argparse.Namespace) -> int:
         return 1
     prev = c.phase
     c.state["phase"] = a.target
+    if prev == "ideate":
+        c.state["ideate_done"] = True
+        c.state.pop("ideate_first", None)
     c.log("phase", f"{prev} -> {a.target}")
     c.save()
     print(f"{c.id}: phase {prev} -> {a.target}\nnext: {next_step(c).replace('<id>', c.id)}")
@@ -422,7 +456,7 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     if a.verdict == "conditional" and not a.condition:
         die("a conditional verdict needs at least one --condition")
     parts = ["accredit", c.id, "--verdict", a.verdict] + [x for cond in (a.condition or []) for x in ("--condition", cond)]
-    lock = {c.rel(f): sha256(f) for f in c.design_files()} if a.verdict in ("approved", "conditional") else None
+    lock = design_digests(c) if a.verdict in ("approved", "conditional") else None
     rnd = len(c.state.get("amendments", []))
     head = git(ws, "rev-parse", "HEAD")
     base, req_hashes = (base_hashes(c), delta_req_hashes(c)) if lock is not None else (None, None)
@@ -446,6 +480,7 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     rec = {"verdict": a.verdict, "by": by, "via": via, "at": now(), "conditions": a.condition or [], "round": rnd,
            "head": head, "context": ctx, **({"appetite": c.state.get("appetite")} if sized(c) else {})}
     if lock is not None:
+        rec["start"] = starting_point(ws)
         rec["lock"] = lock
         rec["base"] = base
         rec["req_hashes"] = req_hashes
@@ -466,7 +501,7 @@ def cmd_accredit(a: argparse.Namespace) -> int:
                 cr["status"] = "applied"
                 cr["applied_at"] = rec["at"]
     c.log("accredit", f"{a.verdict} by {by} (via {via})")
-    c.save()
+    save_with_head(c)
     print(f"{c.id}: verdict {a.verdict.upper()} recorded for {by} (via {via})")
     if "lock" in rec:
         print(f"locked {len(rec['lock'])} design file(s). Any later edit breaks the lock and requires `amend`.")
@@ -478,52 +513,10 @@ def cmd_accredit(a: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_archive(a: argparse.Namespace) -> int:
-    ws = Workspace.locate(a.root)
-    c = ws.change(a.id)
-    if c.phase != "retro":
-        die(f"change is in phase '{c.phase}'; archive happens after retro")
-    if not c.p("retro.md").is_file() and not a.dry_run:
-        die("retro.md is missing (a --dry-run works without it)")
-    rep = check_specs(c)
-    rep.extend(check_approvals(c))
-    rep.extend(check_removals(c))
-    rep.extend(check_system(c, disk=True))
-    drift = c.lock_drift()
-    if drift:
-        rep.err("lock", "design changed after accreditation: " + ", ".join(drift) + "; `amend` and re-accredit first")
-    dest = ws.archive / f"{today()}-{c.id}"
-    if dest.exists() and not a.dry_run:
-        rep.err("archive", f"{dest.relative_to(ws.project)} already exists; rename or remove it first (nothing was changed)")
-    for cid, r in sorted(c.state.get("requests", {}).items()):
-        if r.get("status") in ("parked", "amend", "applying"):
-            rep.err("requests", f"{cid} is still '{r['status']}'; decide or apply it before archiving")
-    for dep in c.state.get("depends_on", []):
-        if dep in ws.change_ids():
-            back = c.id in ws.change(dep).state.get("depends_on", [])
-            rep.err("depends_on", f"change '{dep}' must be archived first"
-                    + (f" - but '{dep}' also depends on '{c.id}' (a cycle): remove one of the two depends_on" if back else ""))
-    base = (c.state.get("accreditation") or {}).get("base", {})
-    now_base = base_hashes(c)
-    for rid, old in base.items():
-        if now_base.get(rid) != old:
-            what = (f"component '{rid.split(':', 1)[1]}' in system.md" if rid.startswith("component:")
-                    else f"living [{rid}]")
-            rep.err("base drift", f"{what} changed since accreditation (another change archived?); "
-                    f"re-check the delta against the current spec, then `amend` and re-accredit")
-    if not rep.ok:
-        print(rep.render("archive preconditions"))
-        return 1
-    plan: dict[Path, str] = {}
-    log = merge_change(c, plan) + system_plan(c, plan) + promote_adrs(c, plan)
-    print("\n".join(log) or "no spec changes")
-    ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), c.id)
-    completes = ms and all(r["state"] == "archived" for r in ms["changes"] if r["id"] != c.id)
-    if a.dry_run:
-        print("dry run: nothing written" + (f"; this would complete milestone '{ms['name']}'" if completes else ""))
-        return 0
-    apply_archive(c, plan, dest, len(log))
-    print(f"archived to {dest.relative_to(ws.project)}")
-    if completes:
-        print(f"milestone '{ms['name']}' complete")
-    return 0
+def starting_point(ws: Workspace) -> dict | None:
+    """Where the code stood when the design was approved: what dropping the change goes back to."""
+    try:
+        start = first_start(Repo(ws))
+    except NoComparison:
+        return None
+    return {"commit": start.commit, "on_main": start.on_main}

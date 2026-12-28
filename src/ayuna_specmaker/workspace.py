@@ -8,17 +8,20 @@ import re
 import subprocess
 from pathlib import Path
 
-from .util import DEFAULT_ROOT, STATE_FILE, die, now, read, sha256, today
+from .util import DEFAULT_ROOT, STATE_FILE, die, now, read, today
+
+# the pages of docs/design/ that specmaker writes; any other file there is the project's own
+MASTER_PAGE_RE = re.compile(r"docs/design/(?:(?:README|components)\.md|areas/.+\.md|decisions/[^/]+\.md)")
+MASTER_PATHS = ("docs/design/README.md", "docs/design/components.md", "docs/design/areas/**/*.md", "docs/design/decisions/*.md")
 
 
 class Workspace:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.project = root.parent
-        self.specs = root / "specs"
+        self.design = self.project / "docs" / "design"   # the master design and the records
         self.changes = root / "changes"
         self.archive = root / "archive"
-        self.system = root / "system.md"   # optional system map
 
     @classmethod
     def locate(cls, arg: str | None, must_exist: bool = True) -> Workspace:
@@ -87,48 +90,13 @@ class Change:
     def p(self, rel: str) -> Path:
         return self.dir / rel
 
-    def delta_specs(self) -> list[Path]:
-        d = self.p("specs")
-        return sorted(d.rglob("spec.md")) if d.is_dir() else []
-
-    def adrs(self) -> list[Path]:
-        d = self.p("adrs")
-        return sorted(d.glob("*.md")) if d.is_dir() else []
-
-    def design_files(self) -> list[Path]:
-        """Files frozen by accreditation."""
-        files = [self.p(n) for n in ("hld.md", "lld.md") if self.p(n).is_file()]
-        files += self.adrs()
-        if self.p("system.md").is_file():
-            files.append(self.p("system.md"))
-        if self.p("probes").is_dir():   # probe notes: the answers the reviewers relied on (not the probe code)
-            files += sorted(self.p("probes").glob("*.md"))
-        for sub in ("specs", "contracts"):   # every file, not only spec.md: nothing in the design escapes the lock
-            d = self.p(sub)
-            if d.is_dir():
-                files += sorted(f for f in d.rglob("*") if f.is_file())
-        return files
+    @property
+    def feature(self) -> str:
+        """The name of its roadmap row. A dropped feature that is started again gets a new ID and keeps this name."""
+        return self.state.get("attempt_of") or self.id
 
     def rel(self, p: Path) -> str:
         return p.relative_to(self.dir).as_posix()
-
-    def lock_drift(self) -> list[str]:
-        acc = self.state.get("accreditation") or {}
-        lock = acc.get("lock") or {}
-        if not lock:
-            return ["lock missing from an approved design"] if acc.get("verdict") in ("approved", "conditional") else []
-        drift = []
-        current = {self.rel(f): f for f in self.design_files()}
-        for rel, digest in lock.items():
-            f = current.get(rel)
-            if f is None:
-                drift.append(f"{rel} (deleted)")
-            elif sha256(f) != digest:
-                drift.append(f"{rel} (modified)")
-        for rel in current:
-            if rel not in lock:
-                drift.append(f"{rel} (added)")
-        return drift
 
     def sprint_file(self, n: int) -> Path:
         return self.p(f"sprints/sprint-{n:02d}.md")

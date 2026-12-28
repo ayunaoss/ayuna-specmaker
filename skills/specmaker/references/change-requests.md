@@ -24,13 +24,13 @@ specmaker cr add <id> --title "<short title>" --by "<who asked>" --reason "<thei
 `--by` is **who asked**, in the user's words ("Product", "Security (Dana)").
 If it's unclear, ask; never record a placeholder like "user". This creates
 `requests/CR-NNN.md` from a template, with status **parked**.
-Recording does not edit the HLD, LLD, specs, ADRs, contracts or backlog. Tell
+Recording does not edit the design record, contracts or backlog. Tell
 the user it is parked and keep working on the current task.
 
 Mark `--blocker` only when continuing would build something known to be wrong:
 
 - a legal or security finding
-- a spec that contradicts reality
+- a requirement that contradicts reality
 - a dependency that disappeared
 
 "Important" and "the boss wants it" are not blockers.
@@ -58,11 +58,11 @@ what is parked, and `next` points here.
 
 For each request, fill its `requests/CR-NNN.md`:
 
-1. **Goal fit:** which HLD goal does it serve?
+1. **Goal fit:** which goal in section 1 does it serve?
 2. **Two questions:**
-   - Q1: does it change anything observable from outside (a spec scenario, a
-     contract, an accepted ADR)?
-   - Q2: is it needed to meet the current HLD goals?
+   - Q1: does it change anything observable from outside (a scenario, a
+     contract, a decision)?
+   - Q2: is it needed to meet the current goals?
 3. **Class:** answer Q2 first. A request not needed for the current goals is
    class 3, whatever Q1 says.
 
@@ -84,8 +84,8 @@ requester would accept.
 5. **Options and recommendation:**
    - **reject**
    - **defer**
-   - **the cheapest acceptable way in:** where it re-enters (backlog, LLD or
-     HLD), and what code, if any, must be discarded
+   - **the cheapest acceptable way in:** where it re-enters (backlog, propose or
+     ideate), and what code, if any, must be discarded
 
 Then ask the user for the decision. That is a **human gate**, like accreditation:
 
@@ -103,8 +103,8 @@ cr decide ... --outcome amend
    -> impact                       (what is affected)
    -> rewind (optional)            (discard code that the change makes wrong)
    -> amend --cr CR-NNN[,..] --to ideate|propose
-   -> ideate: update the HLD   (only when goals, scope or solution shape change)
-   -> propose: update LLD, specs, ADRs, contracts (only what the request needs)
+   -> ideate: update sections 1 to 5   (only when goals, scope or solution shape change)
+   -> propose: update sections 6 to 8, contracts (only what the request needs)
    -> accredit: fresh-context re-review of the changed sections, then a human verdict
    -> scrum: re-plan the affected stories
    -> sprint: re-run reopened or rewound sprints first, then continue
@@ -118,7 +118,7 @@ cr decide ... --outcome amend
   inside the same shape.
 
 **Rewinding code** discards implementation work. Everything under `specmaker/`
-is kept, including the ledger, specs and request records. Choose the smallest
+is kept, including the ledger and request records, and so is `docs/design/`. Choose the smallest
 rewind that removes the wrong work:
 
 | `--to` | Discards | Use when |
@@ -135,7 +135,7 @@ rewind that removes the wrong work:
 
 The revert is recorded as a **new commit**; history is not rewritten. To undo
 it, restore the code but not the specmaker state:
-`git checkout <backup-branch> -- . ':(exclude)specmaker'`, plus
+`git checkout <backup-branch> -- . ':(exclude)specmaker' ':(exclude)docs/design'`, plus
 `git stash pop` if uncommitted work was stashed. The script prints the exact
 commands. Rewound sprints get status `rewound`, and their tasks are unticked
 in `backlog.md`.
@@ -147,8 +147,8 @@ verifier round and a new sign-off. The script refuses old evidence.
 
 **Amendment budget.** `project.md` → `Max amendments per change` (default 3 in
 the template). Past it, `amend` needs `--over-budget "<reason>"`. Hitting the
-budget usually means the HLD was wrong. Say so, and suggest closing the change
-and starting again from ideate.
+budget usually means the approach was wrong. Say so, and suggest dropping the change
+(`recipes.md`) and starting it again with `new <id> --again`.
 
 ## 5. What the script enforces
 

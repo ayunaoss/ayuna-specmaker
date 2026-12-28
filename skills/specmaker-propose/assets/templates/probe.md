@@ -1,6 +1,6 @@
 # Probe U<!-- n -->: <!-- the question, in one line -->
 
-- Unknown: U<!-- n --> in [lld.md](../lld.md) <!-- or hld.md while the LLD is not written -->
+- Unknown: U<!-- n --> in section 4 of the record
 - Time box: <!-- e.g. 45 minutes; stop when it runs out and record what is known -->
 - Date: <!-- YYYY-MM-DD -->
 
@@ -20,4 +20,4 @@
 
 ## Effect on the Design
 
-<!-- Which LLD sections, ADRs or requirements change because of this answer. "None" is a valid answer. -->
+<!-- Which sections, decisions or requirements change because of this answer. "None" is a valid answer. -->

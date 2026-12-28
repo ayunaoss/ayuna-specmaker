@@ -2,11 +2,11 @@
 name: specmaker-retro
 description: >-
   Specmaker retro phase and drift check. Closes a change: runs a retrospective
-  with metrics, checks living specs against code for drift, rewrites delta specs
-  into present-tense wording, merges them into the living specs with a
-  deterministic, self-verifying merge, promotes ADRs to the project decision log,
-  feeds lessons back into project.md, and archives. Also use any time the user
-  asks to check spec/code drift or spec coverage in a specmaker workspace.
+  with metrics, checks the master design against code for drift, updates the
+  master with the approved text in a deterministic, self-verifying step, feeds
+  lessons back into project.md, and archives. Also use to drop a change that will
+  not be built, or any time the user asks to check design/code drift or scenario
+  coverage in a specmaker workspace.
 license: MIT
 compatibility: Requires the specmaker skill installed alongside (shared references).
 metadata:
@@ -14,11 +14,11 @@ metadata:
   version: "0.5.0"
 ---
 
-# Retro: learn, merge, archive (and drift checks)
+# Retro: learn, update the master, archive (and drift checks)
 
-**Goal:** the living specs describe the system as it now is, the decisions
-behind it are in the project's ADR log, the team has learned something
-specific, and the change folder is archived.
+**Goal:** the master design describes the system as it now is, the record of the
+change says Built (Settled for docs-only), the team has learned something specific, and the change
+folder is archived.
 
 **Locate specmaker** (your harness may not say where this skill lives):
 
@@ -28,7 +28,7 @@ R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME
 
 Call the printed folder `SM`; run `specmaker` from the project root (missing? `uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`). If nothing prints, ask the user to install all seven specmaker skills side by side, or to set `SPECMAKER_HOME`. This skill's files: `$SM/../specmaker-retro/`.
 
-- Read `$SM/references/conventions.md` and `$SM/references/spec-format.md` first.
+- Read `$SM/references/conventions.md` and `$SM/references/record-format.md` first.
 
 ## A. Closing a change (phase `retro`)
 
@@ -54,7 +54,7 @@ reports and the ledger:
 - the change requests (`cr list`): how many were received, rejected,
   deferred, folded into the backlog, and amended, plus how many were blockers,
   with the requesters. Note any rewinds (`ledger`). A high count of amend
-  outcomes or rewinds is a lesson about the HLD or the intake, not about the
+  outcomes or rewinds is a lesson about ideate or the intake, not about the
   build.
 - the unknowns (`status` shows the count): how many were registered by class,
   and each escaped one (`ledger --kind escaped`). For every escaped unknown,
@@ -65,7 +65,7 @@ reports and the ledger:
 
 Then discuss them with the user, **one question at a time**: what helped, what
 hurt, and what to change. Keep only lessons that are specific and actionable.
-"Communicate better" is not one. "Name the external rate limit in the HLD
+"Communicate better" is not one. "Name the external rate limit under
 constraints" is.
 
 ### 2. Promote lessons
@@ -76,15 +76,15 @@ Review Policy, or the Quality Gates. Apply it only after the user agrees.
 
 ### 3. Check the wording
 
-Living specs must read as plain facts about the system. The propose phase
-writes deltas in end-state, present-tense wording, so this is normally a quick
-read. Scan the deltas for change wording: "now", "no longer", "new",
-"instead of", "will be changed to".
+The master must read as plain facts about the system. The propose phase writes
+section 8 in present tense, so this is normally a quick read. Scan its blocks
+for change wording: "now", "no longer", "new", "instead of", "will be changed
+to".
 
-If you find any, fixing it means editing locked files. Show the user the exact
-rewording. If they want it fixed before merging:
+If you find any, fixing it means editing a locked record. Show the user the
+exact rewording. If they want it fixed before archiving:
 
-1. `amend <id> --wording-only --reason "retro: wording fix to delta specs"`.
+1. `amend <id> --wording-only --reason "retro: wording fix in section 8"`.
    This is a human gate: the user confirms that the fix does not change
    meaning (conventions §4).
 2. Make the edit. Do not add, remove or renumber any requirement or scenario;
@@ -94,40 +94,46 @@ rewording. If they want it fixed before merging:
 4. Walk forward again with `phase` (scrum → sprint → retro). These steps pass,
    because the backlog and sign-offs are unchanged.
 
-### 4. Merge and archive
+### 4. Update the master and archive
 
-1. `archive <id> --dry-run` shows every add, modify and remove, plus the ADRs
-   to be promoted. Show the user that output, with a one-line explanation of
-   each operation, and **end your turn** with the question "Archive now?"
+1. `archive <id> --dry-run` shows every block that is added, modified or
+   removed. Show the user that output, with a one-line explanation of each,
+   and **end your turn** with the question "Archive now?"
 2. Only after the user has seen the dry-run and says yes, run `archive <id>`.
-   An earlier "merge the specs" or "finish the retro" is not that yes, because
+   An earlier "update the design" or "finish the retro" is not that yes, because
    the user had not yet seen what will change. The script:
-   - refuses if a `depends_on` change is still open
-   - refuses if a requirement this change modifies was changed in the living
-     specs since accreditation (base drift)
-   - merges by requirement ID, then verifies the result independently
-   - merges the system delta (`system.md`), if any, by component name
-   - copies the ADRs into `specmaker/adrs/` with project-wide numbers
+   - refuses if a `depends_on` change is not archived
+   - refuses if a block this change modifies or removes was changed in the
+     master since accreditation (base drift)
+   - copies the blocks of section 8, then verifies the result: every approved
+     block is there word for word, and nothing else changed
+   - sets the record to Built (Settled for docs-only), and names superseded decisions in older records
    - moves the change to `specmaker/archive/YYYY-MM-DD-<id>/`
    - says when the change completes a milestone in `roadmap.md`; tell the user
-3. Suggest committing the archive move and the living-spec changes together, so
+3. Suggest committing the archive move and `docs/design/` together, so
    reviewers see exactly how the source of truth changed.
+
+If main's master changed meanwhile, or Git reports a conflict in
+`docs/design/`, never merge the pages by hand: revert the archive commit, merge
+main, and archive again.
+
+To end a change that will not be built, see "Dropping a change" in
+`$SM/references/recipes.md`.
 
 ## B. Drift check (any time)
 
 Use this when code may have changed outside specmaker (hotfixes, other
 changes), before starting a change in an area, or on a schedule. Follow
-[references/drift.md](references/drift.md): it compares living specs and
-accepted ADRs with the code and writes `specmaker/drift-YYYY-MM-DD.md`.
-Never edit living specs directly; they change only through `archive`.
+[references/drift.md](references/drift.md): it compares the master design with
+the code and writes `specmaker/drift-YYYY-MM-DD.md`.
 
-## C. Spec hygiene (optional, occasional)
+## C. Page hygiene (optional, occasional)
 
-When a capability spec grows too large (dozens of requirements), or has
+When an area page grows too large (dozens of requirements), or has
 requirements that overlap, propose a docs-only change that reorganises it:
 split it into child capabilities (`billing/invoices`, `billing/refunds`) or
 merge duplicates. An ID is never reused or renumbered in place. Moving a
-requirement between capabilities is a REMOVED in one and an ADDED with a
-**new** ID in the other. Note the old ID in the Migration line. If tests or
+requirement between capabilities is `removed` on one page and `added` with a
+**new** ID on the other. Note the old ID in the Migration line. If tests or
 code name the old scenario IDs, use a lite change (its sprint updates them),
 not docs-only: `check` refuses a docs-only change that retires named IDs.

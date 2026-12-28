@@ -49,34 +49,58 @@ def mark(title):
 
 def verified(n):
     return (f"# Verification: sprint {n}\n\n## Design conformance\n\n| Design says | Source | Built at | Result |\n"
-            "|---|---|---|---|\n| as designed | doc:lld.md | code | match |\n\n## Findings\n\nNone above a Nit.\n\nVerdict: PASS\n")
+            "|---|---|---|---|\n| as designed | doc:record#8 | code | match |\n\n## Findings\n\nNone above a Nit.\n\nVerdict: PASS\n")
 
 
 REVIEW = "# Readiness\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n"
 
 
-def lite(cid, lld, system=None, specs=None, adrs=None, skip_specs=False):
+def record(cid, sections):
+    """Fills the record that `new` created: {number: text}. The header stays as the script wrote it."""
+    f = R.w / f"docs/design/decisions/{cid}.md"
+    head = f.read_text().split("## 1.")[0]
+    f.write_text(head + "\n".join(f"## {n}. {TITLES[n]}\n\n{textwrap.dedent(text).strip()}\n" for n, text in sections.items()))
+
+
+TITLES = {1: "Why", 2: "Impact", 3: "Challenge", 4: "Unknowns and risks", 5: "Approach", 6: "Decisions", 7: "Build",
+          8: "Changes to the design"}
+NO_DECISION = """
+    None: the design leaves no choice open.
+
+    New dependencies or services: none
+
+    Touches login, secrets, personal data or payments: no
+    """
+
+
+def lite(cid, tldr, goal, approach, tests, files, changes, impact="None: nothing that exists changes.",
+         decisions=NO_DECISION, contracts="", skip_specs=False):
+    """A lite change with its record filled in."""
     if not (R.w / f"specmaker/changes/{cid}").is_dir():
         S("new", cid, "--track", "lite", show=False)
-    c = f"specmaker/changes/{cid}/"
     if skip_specs:
         S("set", cid, "skip_specs", "true", show=False)
-    write(c + "lld.md", lld)
-    if system:
-        write(c + "system.md", system)
-    for cap, text in (specs or {}).items():
-        write(c + f"specs/{cap}/spec.md", text)
-    for name, text in (adrs or {}).items():
-        write(c + f"adrs/{name}", text)
+    boundary = "\n".join(f"| `{path}` | {what} | P1 | |" for path, what in files.items())
+    record(cid, {
+        1: f"> **TL;DR** {tldr}\n\n### Problem\n\n{tldr}\n\n### Goals\n\n- G1: {goal}\n\n### Non-goals\n\n- Anything else.",
+        2: impact, 3: "Contradictions: none", 4: "None: every part was read or tried before.", 5: approach, 6: decisions,
+        7: f"### Test strategy\n\n{tests}\n\n" + (f"### Contracts\n\n{contracts}\n\n" if contracts else "")
+           + f"### File boundary\n\n| Path | C/M/D | Phase | Note |\n|---|---|---|---|\n{boundary}",
+        8: changes})
 
 
-def accredit(cid):
+def block(page, title):
+    """The text of a block of the master, without the line of the script."""
+    return page.split(f"### {title}\n", 1)[1].split("Last changed by", 1)[0].strip() + "\n"
+
+
+def accredit(cid, then="scrum"):
     c = f"specmaker/changes/{cid}/"
     S("phase", cid, "accredit", show=False)
     write(c + "reviews/accredit-r1-readiness.md", REVIEW)
     write(c + "accreditation.md", f"# Accreditation: {cid}\n\nApproved by Alex after the readiness review.\n")
     S("accredit", cid, "--verdict", "approved", "--by", "Alex", show=False)
-    S("phase", cid, "scrum", show=False)
+    S("phase", cid, then, show=False)
 
 
 def plan(cid, backlog):
@@ -172,57 +196,75 @@ def replay_system(work: Path) -> str:
         - Goal: operators manage accounts from a command line tool.
         - Changes: admin-cli
         """)
-    write("specmaker/system.md", """
-        ---
-        schema: 1
-        shared:
-          - README.md
-          - AGENTS.md
-          - .gitignore
-          - tests/
-        ---
-        # System map
+    S("roadmap")
+    commit("roadmap")
+    S("new", "describe-parts", "--track", "lite", show=False)
+    S("set", "describe-parts", "docs_only", "true", show=False)
+    S("set", "describe-parts", "skip_specs", "true", show=False)
+    record("describe-parts", {
+        1: "> **TL;DR** Name the parts of the repository.\n\n### Problem\n\nMore parts are coming.\n\n### Goals\n\n"
+           "- G1: every file has an owner.\n\n### Non-goals\n\n- Moving code.",
+        2: "None: a description.", 3: "Contradictions: none", 4: "None: the folders were read.", 6: NO_DECISION, 8: """
+        - Interfaces: N/A: nothing changes
+
+        ## Page: components.md
+
+        ## Shared paths
+
+        ### Shared paths
+        Change: added
+
+        - `README.md`
+        - `AGENTS.md`
+        - `.gitignore`
+        - `docs/`
+        - `tests/`
 
         ## Components
 
         ### Component: notes-api
+        Change: added
+
         - Kind: application
         - Path: src/notes
         - Capabilities: identity/session
         - Depends on: none
-        """)
+        """})
+    S("check", "describe-parts", "design")
+    accredit("describe-parts", then="retro")
+    write("specmaker/changes/describe-parts/retro.md", "# Retro: describe-parts\n\n- Nothing to carry forward.\n")
+    S("archive", "describe-parts")
+    commit("archive describe-parts")
     S("system", "--lint")
     S("system")
-    S("roadmap")
-    commit("adopt system map and roadmap")
 
     # ---------------------------------------------------------------- 2. m1: extract-notes-core
     mark("extract-notes-core design")
     S("new", "extract-notes-core", "--track", "lite")
-    lite("extract-notes-core", """
-        # LLD: extract notes-core
+    lite("extract-notes-core", "Move note storage into a library that the API imports. Search and the admin tool will too.",
+         "every part reads and writes notes the same way.",
+         "`notes_core.NoteStore` keeps notes per owner, and `notes-api` imports it.",
+         "Unit tests in `libs/notes-core/tests`, run by the library's own gate.",
+         {"libs/notes-core/notes_core/__init__.py": "C", "libs/notes-core/tests/test_store.py": "C", "src/notes/notes.py": "C"},
+         """
+        ## Page: README.md
 
-        > **TL;DR** Move note storage into a library, `libs/notes-core`, that the API
-        > imports. Search and the admin tool will import it too.
+        ## Not covered yet
 
-        ## 1. Architecture
-        `notes_core.NoteStore` keeps notes per owner. `notes-api` imports it.
+        ### Notes
+        Change: removed
 
-        ## 2. Interfaces and Contracts
-        `libs/notes-core/notes_core/__init__.py` is the library's public surface, a
-        new contract. It has no users yet, so it needs no declaration.
+        Reason: the page areas/notes/storage.md describes them
 
-        ## 3. Test Strategy
-        Unit tests in `libs/notes-core/tests`, run by the library's own gate.
+        Migration: none
 
-        ## 4. File Boundary
-        - libs/notes-core/notes_core/__init__.py
-        - libs/notes-core/tests/test_store.py
-        - src/notes/notes.py
-        """, system="""
-        ## ADDED Components
+        ## Page: components.md
+
+        ## Components
 
         ### Component: notes-core
+        Change: added
+
         - Kind: library
         - Path: libs/notes-core
         - Capabilities: notes/storage
@@ -232,30 +274,42 @@ def replay_system(work: Path) -> str:
         - Gates:
           - test: `python3 -m unittest discover -s tests`
 
-        ## MODIFIED Components
-
         ### Component: notes-api
+        Change: modified
+
         - Kind: application
         - Path: src/notes
         - Capabilities: identity/session
         - Depends on: notes-core
-        """, specs={"notes/storage": """
-        # notes/storage
 
-        ## Purpose
+        ## Page: areas/notes/storage.md
+
+        ## Overview
+
+        ### Purpose
+        Change: added
 
         Keeps each user's notes, so every part of Acme Notes reads and writes them the same way.
 
-        ## ADDED Requirements
+        ## Requirements
 
         ### Requirement: [NOTE-01] Notes belong to their owner
+        Change: added
+
         The system SHALL return a user's notes only to that user.
 
         #### Scenario: [NOTE-01.1] Another user's notes stay hidden
         - **GIVEN** Alex has saved a note
         - **WHEN** Dana lists her notes
         - **THEN** Alex's note is not among them
-        """})
+
+        ## Interfaces
+
+        ### NoteStore
+        Change: added
+
+        `add(owner, text)` saves a note. `list(owner) -> list` returns that owner's notes, oldest first.
+        """, impact="The API reads notes through the library. Sessions stay as they are.")
     S("system", "--change", "extract-notes-core")
     S("check", "extract-notes-core", "design")
     S("status", "extract-notes-core")
@@ -331,29 +385,20 @@ def replay_system(work: Path) -> str:
     # ---------------------------------------------------------------- 3. m2: search-contracts (a contract library)
     mark("search-contracts")
     S("new", "search-contracts", "--track", "lite", show=False)
-    lite("search-contracts", """
-        # LLD: search contracts
+    lite("search-contracts", "The search API is defined once, in `proto/`, and code for each language is generated from it.",
+         "callers in any language share one definition.",
+         "`proto/` holds the `.proto` files and `buf.yaml`. It has no behaviour of its own: it is a contract library.",
+         "`buf lint` and `buf breaking` run as the component's gates.",
+         {"proto/buf.yaml": "C", "proto/acme/search/v1/search.proto": "C"}, """
+        - Interfaces: N/A: the file is the interface, and the service's page will describe it
 
-        > **TL;DR** The search API is defined once, in `proto/`, and code for each
-        > language is generated from it.
+        ## Page: components.md
 
-        ## 1. Architecture
-        `proto/` holds the `.proto` files and `buf.yaml`. It has no behaviour of its
-        own: it is a contract library.
-
-        ## 2. Interfaces and Contracts
-        `proto/acme/search/v1/search.proto` is new, so it needs no declaration.
-
-        ## 3. Test Strategy
-        `buf lint` and `buf breaking` run as the component's gates.
-
-        ## 4. File Boundary
-        - proto/buf.yaml
-        - proto/acme/search/v1/search.proto
-        """, system="""
-        ## ADDED Components
+        ## Components
 
         ### Component: search-proto
+        Change: added
+
         - Kind: library
         - Path: proto
         - Capabilities: none
@@ -398,29 +443,17 @@ def replay_system(work: Path) -> str:
 
     # ---------------------------------------------------------------- 4. m2: search-service
     mark("search-service")
-    lite("search-service", """
-        # LLD: search service
+    lite("search-service", "A small service that answers the search API from notes-core.", "users find their notes by text.",
+         "`apps/search` imports notes-core for storage and the code generated from `proto/` for its API.",
+         "Unit tests in `apps/search/tests`.",
+         {"apps/search/search.py": "C", "apps/search/openapi.yaml": "C", "apps/search/tests/test_search.py": "C"}, """
+        ## Page: components.md
 
-        > **TL;DR** A small service that answers the search API from notes-core.
-
-        ## 1. Architecture
-        `apps/search` imports notes-core for storage and the code generated from
-        `proto/` for its API.
-
-        ## 2. Interfaces and Contracts
-        `apps/search/openapi.yaml` is the service's HTTP contract (new).
-
-        ## 3. Test Strategy
-        Unit tests in `apps/search/tests`.
-
-        ## 4. File Boundary
-        - apps/search/search.py
-        - apps/search/openapi.yaml
-        - apps/search/tests/test_search.py
-        """, system="""
-        ## ADDED Components
+        ## Components
 
         ### Component: search-service
+        Change: added
+
         - Kind: application
         - Path: apps/search
         - Capabilities: notes/search
@@ -429,23 +462,36 @@ def replay_system(work: Path) -> str:
           - http: `apps/search/openapi.yaml`
         - Gates:
           - test: `python3 -m unittest discover -s tests`
-        """, specs={"notes/search": """
-        # notes/search
 
-        ## Purpose
+        ## Page: areas/notes/search.md
+
+        ## Overview
+
+        ### Purpose
+        Change: added
 
         Lets a user find their own notes by the words in them.
 
-        ## ADDED Requirements
+        ## Requirements
 
         ### Requirement: [SRCH-01] Search finds a user's own notes
+        Change: added
+
         The system SHALL return the user's notes that contain every search word, and no one else's.
 
         #### Scenario: [SRCH-01.1] Matching note is found
         - **GIVEN** Alex has a note "buy milk"
         - **WHEN** Alex searches for "milk"
         - **THEN** that note is returned
-        """})
+
+        ## Interfaces
+
+        ### Search API
+        Change: added
+
+        `SearchService.Search` in `proto/acme/search/v1/search.proto`: the owner and the text go in, a list of
+        notes comes out.
+        """)
     S("check", "search-service", "design")
     accredit("search-service")
     plan("search-service", """
@@ -501,26 +547,25 @@ def replay_system(work: Path) -> str:
                                                    "- Changes: search-contracts, search-service, search-paging, reindex-tool"))
     commit("roadmap: add search-paging to m2")
     S("new", "search-paging", "--track", "lite")
-    lld_paging = """
-        # LLD: search paging
+    paged = """
+        - Structure: N/A: no part moves
 
-        > **TL;DR** Search returns results a page at a time. The response message
-        > changes shape, which breaks every caller of the search API.
+        ## Page: areas/notes/search.md
 
-        ## 1. Architecture
-        `SearchResponse` returns `hits` with a `next_page` token.
+        ## Interfaces
 
-        ## 2. Interfaces and Contracts
-        {decl}
+        ### Search API
+        Change: modified
 
-        ## 3. Test Strategy
-        `buf breaking` is expected to fail against main; the ADR records why.
-
-        ## 4. File Boundary
-        - proto/acme/search/v1/search.proto
-        - apps/search/search.py
+        `SearchService.Search` in `proto/acme/search/v1/search.proto`: the owner, the text and a page token go in.
+        At most 50 `hits` come out, with `next_page` when there are more.
         """
-    lite("search-paging", lld_paging.replace("{decl}", "The search response gains paging."), skip_specs=True)
+    paging = {"tldr": "Search returns results a page at a time. The response message changes shape, which breaks every caller.",
+              "goal": "large accounts get an answer of a bounded size.", "approach": "`SearchResponse` returns `hits` with a "
+              "`next_page` token.", "tests": "`buf breaking` is expected to fail against main; D1 says why.",
+              "files": {"proto/acme/search/v1/search.proto": "M", "apps/search/search.py": "M"},
+              "impact": "Every caller of the search API; there is one, search-service."}
+    lite("search-paging", **paging, changes=paged, skip_specs=True)
     backlog_paging = """
         # Backlog: search-paging
 
@@ -540,33 +585,36 @@ def replay_system(work: Path) -> str:
         """
     plan("search-paging", backlog_paging.replace("{extra_tldr}", "").replace("{extra_task}", ""))
     S("check", "search-paging", "backlog", ok=False)
-    lite("search-paging", lld_paging.replace("{decl}", "- search-proto/search: breaking"), skip_specs=True)
+    lite("search-paging", **paging, changes=paged, contracts="- search-proto/search: breaking")
     S("check", "search-paging", "design", ok=False)
-    lite("search-paging", lld_paging.replace("{decl}", "- search-proto/search: breaking (ADR 0003)"), skip_specs=True,
-         adrs={"0003-page-search-results.md": """
-        # ADR-0003: Page search results
+    lite("search-paging", **paging, contracts="- search-proto/search: breaking (D1)", decisions="""
+        ### D1: Page the search response
 
-        - Status: Accepted
-        - Date: 2026-12-02
+        - Why: large accounts return thousands of hits in one response, and there is only one caller, which changes in
+          this change.
+        - Decided by: Alex
+        - Consequences: search-service is updated in the same change.
+        - Costly to reverse: yes
 
-        ## Context
-        Large accounts return thousands of hits in one response.
+        #### Option 1: page the response
+        One API, but it breaks every caller.
 
-        ## Decision Drivers
-        - response size
+        #### Option 2: add a second RPC and keep the old one
+        Nothing breaks, but there are two APIs to keep forever.
 
-        ## Options Considered
-        ### Option 1: page the response
-        - Pros: one API; Cons: breaks every caller
-        ### Option 2: add a second RPC and keep the old one
-        - Pros: nothing breaks; Cons: two APIs to keep forever
+        New dependencies or services: none
 
-        ## Decision
-        Option 1. There is one caller, search-service, and it changes in this change.
+        Touches login, secrets, personal data or payments: no
+        """, changes=textwrap.dedent(paged) + textwrap.dedent("""
+        ## Page: README.md
 
-        ## Consequences
-        - search-service is updated in the same change.
-        """})
+        ## Key decisions
+
+        ### Search answers in pages
+        Change: added
+
+        One API that returns at most 50 hits at a time, because large accounts have thousands (search-paging/D1).
+        """))
     S("check", "search-paging", "design")
     S("check", "search-paging", "backlog", ok=False)
     plan("search-paging", backlog_paging.replace("{extra_tldr}", " and its one caller")
@@ -597,27 +645,18 @@ def replay_system(work: Path) -> str:
     # ---------------------------------------------------------------- 6. m2: reindex-tool, completing the milestone
     mark("reindex-tool")
     S("new", "reindex-tool", "--track", "lite", show=False)
-    lite("reindex-tool", """
-        # LLD: reindex tool
+    lite("reindex-tool", "An operator tool that rebuilds the search index after a restore.", "operators can rebuild the index.",
+         "`tools/reindex` calls the search service's HTTP API.", "A unit test for the batching logic.",
+         {"tools/reindex/reindex.py": "C", "tools/reindex/tests/test_reindex.py": "C"}, """
+        - Interfaces: N/A: it uses search-service/http as it is
 
-        > **TL;DR** An operator tool that rebuilds the search index after a restore.
+        ## Page: components.md
 
-        ## 1. Architecture
-        `tools/reindex` calls the search service's HTTP API.
-
-        ## 2. Interfaces and Contracts
-        It uses `search-service/http`; neither contract changes.
-
-        ## 3. Test Strategy
-        A unit test for the batching logic.
-
-        ## 4. File Boundary
-        - tools/reindex/reindex.py
-        - tools/reindex/tests/test_reindex.py
-        """, system="""
-        ## ADDED Components
+        ## Components
 
         ### Component: reindex
+        Change: added
+
         - Kind: tool
         - Path: tools/reindex
         - Supports: search-service
@@ -689,42 +728,32 @@ def replay_tracks(work: Path) -> str:
     S("spec", "SESS-02")
     S("new", "idle-reason-code", "--track", "lite")
     c = "specmaker/changes/idle-reason-code/"
-    write(c + "lld.md", """
-        # LLD: idle reason code
-
-        > **TL;DR** An idle session is rejected with reason `session_idle_timeout`
-        > instead of `session_expired`, so clients can tell idle from lifetime.
-
-        ## 1. Architecture
-        `SessionStore.validate` raises `SessionExpired("session_idle_timeout")`.
-        """)
+    page = (R.w / "docs/design/areas/identity/session.md").read_text()
+    req = page[page.index("### Requirement: [SESS-02]"):page.index("### Requirement: [SESS-03]")].split("Last changed by")[0].strip()
+    title, body = req.split("\n", 1)
+    renamed = (f"{title}\nChange: modified\n" + body).replace("reason `session_expired`", "reason `session_idle_timeout`")
+    reason = {"tldr": "An idle session is rejected with `session_idle_timeout` instead of `session_expired`.",
+              "goal": "clients can tell an idle session from one that is 12 hours old.",
+              "approach": '`SessionStore.validate` raises `SessionExpired("session_idle_timeout")`. Nothing else changes.',
+              "tests": "The existing SESS-02.3 test asserts the new reason.",
+              "files": {"src/notes/session.py": "M", "tests/test_session.py": "M"},
+              "impact": "The mobile app is the only client that reads the reason, and ships the new value in the same release."}
+    requirement = f"## Page: areas/identity/session.md\n\n## Requirements\n\n{renamed}\n"
+    lite("idle-reason-code", **reason, changes="- Structure: N/A: no part moves\n\n" + requirement)
     S("check", "idle-reason-code", "design", ok=False)
-    write(c + "lld.md", """
-        # LLD: idle reason code
+    lite("idle-reason-code", **reason, changes="- Structure: N/A: no part moves\n\n" + requirement + textwrap.dedent("""
+        ## Interfaces
 
-        > **TL;DR** An idle session is rejected with reason `session_idle_timeout`
-        > instead of `session_expired`, so clients can tell idle from lifetime.
+        ### SessionStore
+        Change: modified
 
-        ## 1. Architecture
-        `SessionStore.validate` raises `SessionExpired("session_idle_timeout")`.
-        Nothing else changes.
+        """) + block(page, "SessionStore").replace("`session_expired`", "`session_idle_timeout`") + textwrap.dedent("""
+        ## Flows and errors
 
-        ## 2. Interfaces
-        The 401 reason for an idle session changes. The mobile app is the only
-        client that reads it, and ships the new value in the same release.
+        ### Validating a token
+        Change: modified
 
-        ## 3. Test Strategy
-        The existing SESS-02.3 test asserts the new reason.
-
-        ## 4. File Boundary
-        - src/notes/session.py
-        - tests/test_session.py
-        """)
-    living = (R.w / "specmaker/specs/identity/session/spec.md").read_text()
-    req = living[living.index("### Requirement: [SESS-02]"):living.index("### Requirement: [SESS-03]")]
-    write(c + "specs/identity/session/spec.md",
-          "# identity/session\n\n## MODIFIED Requirements\n\n"
-          + req.replace("reason `session_expired`", "reason `session_idle_timeout`"))
+        """) + block(page, "Validating a token").replace("`session_expired`", "`session_idle_timeout`"))
     S("check", "idle-reason-code", "design")
     S("phase", "idle-reason-code", "accredit")
     write(c + "reviews/accredit-r1-readiness.md", REVIEW)
@@ -760,7 +789,7 @@ def replay_tracks(work: Path) -> str:
     # ---------------------------------------------------------------- 3. a skip while a change is in flight
     mark("skip in flight")
     clock = R.w / "src/notes/clock.py"
-    clock.write_text(clock.read_text() + "\n# The clock is injected so tests can move time (ADR 0002).\n")
+    clock.write_text(clock.read_text() + "\n# The clock is injected so tests can move time (idle-session-timeout/D2).\n")
     commit("clock: say why the clock is injected")
     S("sprint-start", "idle-reason-code", "1", ok=False)
     S("sprint-start", "idle-reason-code", "1", "--accept-prior", "comment-only fix in clock.py, no behaviour change",
@@ -802,7 +831,7 @@ def replay_tracks(work: Path) -> str:
     S("gates", "idle-reason-code", "1")
     S("signoff", "idle-reason-code", "1", "--by", "Alex")
     S("phase", "idle-reason-code", "retro", show=False)
-    write(c + "retro.md", "# Retro: idle-reason-code\n\n- A one-line code change was still a spec change.\n")
+    write(c + "retro.md", "# Retro: idle-reason-code\n\n- A one-line code change was still a change of the design.\n")
     S("archive", "idle-reason-code")
     commit("archive idle-reason-code")
 
@@ -810,7 +839,7 @@ def replay_tracks(work: Path) -> str:
     mark("full")
     S("new", "share-notes", "--track", "full")
     S("status", "share-notes")
-    S("check", "share-notes", "hld", ok=False)
+    S("check", "share-notes", "record", ok=False)
     write("specmaker/changes/share-notes/backlog.md", """
         # Backlog: share-notes
 
@@ -839,144 +868,154 @@ def replay_tracks(work: Path) -> str:
 
 
 # ==================================================================== walkthrough 4: unknowns, probes and spikes
-SHARE_HLD = """
-    # HLD: Share notes
-
+SHARE_WHY = """
     > **TL;DR** A note's owner creates a read-only link that a teammate opens
     > without signing in, and can revoke it. Four unknowns; one needs real phones.
 
-    - Change: `share-notes`
-    - Author: Alex
-    - Status: Draft
-
-    ## 1. Problem Statement
+    ### Problem
     Users paste note text into chat to share it. Copies go stale and cannot be withdrawn.
 
-    ## 2. Users and Stakeholders
+    ### Users
     Note owners; teammates who read; Dana (product); Priya (mobile).
 
-    ## 3. Goals
+    ### Goals
     - G1: a teammate reads a shared note from a link, on web and mobile.
     - G2: the owner can withdraw a link at any time.
 
-    ## 4. Non-Goals
+    ### Non-goals
     - NG1: no editing through a link; read-only.
     - NG2: no sharing outside the workspace.
 
-    ## 5. Success Measures
+    ### Success measures
     | Measure | Baseline | Target | How measured |
     |---|---|---|---|
     | Notes pasted into chat | 40 a week | under 10 a week | support survey after a month |
 
-    ## 6. Constraints and Assumptions
+    ### Constraints and assumptions
     The mobile apps open links in their in-app browser and cannot ship a release this month.
+    """
 
-    ## 7. Solution Overview
-    A share link carries a random token. Opening it shows the note read-only. Revoking deletes the token.
+SHARE_CHALLENGE = """
+    | Requirement | Goal | Without it | Simpler or existing option checked | Outcome, with the reason if kept against a challenge |
+    |---|---|---|---|---|
+    | SHARE-01, open by link | G1 | people go on pasting copies | invite the teammate to the note | Kept |
+    | SHARE-02, revoke | G2 | a leaked link works forever | a link that expires | Kept: Dana wants it withdrawn at once |
 
-    ## 8. Alternatives Weighed
-    ### A1: invite the teammate to the note
-    - Why not: needs accounts and permissions per note; a much larger change.
+    Contradictions: none
+    """
 
-    ## 9. Risks and Unknowns
-    | Risk | Likelihood | Impact | Mitigation |
-    |---|---|---|---|
-    | A link leaks into a public channel | medium | medium | links are revocable |
+SHARE_UNKNOWNS = """
+    ### Unknowns
 
     | ID | Unknown | Affects | Class | Answer, assumption or tripwire |
     |---|---|---|---|---|
-    | U1 | Can a share link reuse the session token machinery? | G1 | resolve | |
-    | U2 | Does signing out end all of a user's sessions, or one? | G2 | probe | |
-    | U3 | Does the token survive the mobile apps' in-app browser? | G1 | spike | |
-    | U4 | Do teammates share links only inside the workspace? | NG2 | assume | |
+    | U1 | Can a share link reuse the session token machinery? | {u1} |
+    | U2 | Does signing out end all of a user's sessions, or one? | {u2} |
+    | U3 | Does the token survive the mobile apps' in-app browser? | {u3} |
+    | U4 | Do teammates share links only inside the workspace? | {u4} |
 
-    ## 10. Key Decisions Carried Forward
-    Read-only links (L-001).
+    ### Risks
+
+    | Risk | Likelihood | Impact | Mitigation | Owner |
+    |---|---|---|---|---|
+    | A link leaks into a public channel | medium | medium | revoke per link | Dana |
     """
+OPEN = {"u1": "G1 | resolve | ", "u2": "G2 | probe | ", "u3": "G1 | spike | ", "u4": "NG2 | assume | "}
+SETTLED = {
+    "u1": "D1 | resolve | No: `SessionStore.validate` returns a user id and refreshes the idle timer (src/notes/session.py), so "
+          "a link would sign the reader in. L-002",
+    "u2": "SHARE-02 | probe | One: `sign_out` ends only the token given, so revoking a link cannot ride on sign-out "
+          "(probes/U2-sign-out-scope.md)",
+    "u3": "SHARE-01 | spike | Assumed: a path segment survives on iOS and Android. Fallback: a query parameter, which the "
+          "server also reads",
+    "u4": "NG2 | assume | Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches"}
 
-SHARE_LLD = """
-    # LLD: Share notes
+SHARE_IDEATE = {
+    1: SHARE_WHY,
+    2: "None of the existing pages change. Sessions must keep working as they are: a link never signs anyone in.",
+    3: SHARE_CHALLENGE,
+    4: SHARE_UNKNOWNS.format(**OPEN),
+    5: """
+    ### Solution
+    A share link carries a random token. Opening it shows the note read-only. Revoking deletes the token.
 
-    > **TL;DR** `ShareLinks` keeps link tokens apart from sessions (ADR 0001),
-    > opens a note read-only, and revokes per link. One spike, on real phones, runs first.
+    ### Alternatives
+    - Invite the teammate to the note: needs accounts and permissions per note, a much larger change.
+    - Do nothing: copies in chat go on.
 
-    - Change: `share-notes`
-    - HLD: [hld.md](hld.md)
+    ### Settled for propose
+    Read-only links (L-001).
+    """}
 
-    ## 1. Context and Scope
-    Delivers G1 and G2 of the HLD.
+SHARE_DESIGN = {
+    4: SHARE_UNKNOWNS.format(**SETTLED),
+    6: """
+    ### D1: Share links are their own tokens, not sessions
 
-    ## 2. Architecture
-    New module `src/notes/sharing.py` with class `ShareLinks`. It does not use `SessionStore` (U1, ADR 0001).
+    - Why: a link must never sign anyone in (U1).
+    - Decided by: Alex
+    - Consequences: a second token store to keep in memory.
+    - Supersedes: none
+    - Costly to reverse: yes
 
-    ## 3. Data Model
-    In memory: token (str) -> note id (str). Tokens come from `secrets.token_urlsafe(24)`.
+    #### Option 1: reuse the tokens of SessionStore
+    `validate()` returns a user and refreshes the idle timer.
 
-    ## 4. Interfaces and Contracts
-    `ShareLinks.create(note_id) -> token`, `open(token) -> note_id`, `revoke(token)`.
-    Link format: `https://notes.acme.test/s/<token>`: the token is a path segment (U3).
+    #### Option 2: a separate ShareLinks store
+    A link grants one note and nothing else.
 
-    ## 5. Behaviour and Error Handling
-    An unknown token raises `ShareNotFound("share_not_found")`; a revoked one raises
-    `ShareNotFound("share_revoked")`.
+    New dependencies or services: none
 
-    ## 6. Cross-Cutting Concerns
-    Security: tokens are 24 random bytes; they never appear in logs.
-
-    ## 7. Technology and Deployment
-    Python standard library only. No configuration keys.
-
-    ## 8. Alternatives Considered
-    Reuse session tokens: rejected (U1, ADR 0001).
-
-    ## 9. Test Strategy
+    Touches login, secrets, personal data or payments: yes. A link opens a note without signing in.
+    """,
+    7: """
+    ### Test strategy
     Unit tests in `tests/test_sharing.py`, named with scenario IDs.
 
-    ## 10. Migration and Rollout
-    N/A - a new module with no stored data.
+    ### Migration and rollout
+    N/A: a new module with no stored data.
 
-    ## 11. Implementation Phases
+    ### Phases
     | Phase | Delivers | Scenarios | Exit check |
     |---|---|---|---|
     | P1 | U3 answered on real phones | - | spike note written |
     | P2 | Links open and revoke | SHARE-01.1, SHARE-01.2, SHARE-02.1 | tests pass |
 
-    ## 12. File Boundary
+    ### File boundary
     | Path | C/M/D | Phase | Note |
     |---|---|---|---|
-    | docs/share-links.md | C | P1 | spike result |
-    | src/notes/sharing.py | C | P2 | |
-    | tests/test_sharing.py | C | P2 | |
+    | `docs/share-links.md` | C | P1 | spike result |
+    | `src/notes/sharing.py` | C | P2 | |
+    | `tests/test_sharing.py` | C | P2 | |
+    """,
+    8: """
+    - Structure: N/A: one more module in the same process
+    - Cross-cutting: N/A: errors carry a reason code, as elsewhere
+    - Technology and deployment: N/A: standard library only, no configuration keys
 
-    ## 13. Risks and Mitigations
-    | Risk | Likelihood | Impact | Mitigation | Owner |
-    |---|---|---|---|---|
-    | A link leaks | medium | medium | revoke per link | Dana |
+    ## Page: README.md
 
-    ## 14. Unknowns
-    | ID | Unknown | Affects | Class | Answer, assumption or tripwire |
-    |---|---|---|---|---|
-    | U1 | Can a share link reuse the session token machinery? | ADR 0001 | resolve | No: `SessionStore.validate` returns a user id and refreshes the idle timer (src/notes/session.py), so a link would sign the reader in. L-002 |
-    | U2 | Does signing out end all of a user's sessions, or one? | SHARE-02 | probe | One: `sign_out` ends only the token given, so revoking a link cannot ride on sign-out (probes/U2-sign-out-scope.md) |
-    | U3 | Does the token survive the mobile apps' in-app browser? | SHARE-01 | spike | Assumed: a path segment survives on iOS and Android. Fallback: a query parameter, which the server also reads |
-    | U4 | Do teammates share links only inside the workspace? | NG2 | assume | Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches |
+    ## Key decisions
 
-    ## 15. Traceability
-    | Capability | Requirements | HLD goal |
-    |---|---|---|
-    | notes/sharing | SHARE-01, SHARE-02 | G1, G2 |
-    """
+    ### Share links are not sessions
+    Change: added
 
-SHARE_SPEC = """
-    # notes/sharing
+    A link has its own token and store, because it must never sign anyone in (share-notes/D1).
 
-    ## Purpose
+    ## Page: areas/notes/sharing.md
+
+    ## Overview
+
+    ### Purpose
+    Change: added
 
     Lets a note's owner give a teammate read-only access through a link, and withdraw it.
 
-    ## ADDED Requirements
+    ## Requirements
 
     ### Requirement: [SHARE-01] Open a shared note
+    Change: added
+
     The system SHALL let anyone holding a valid share link read the linked note without signing in.
 
     #### Scenario: [SHARE-01.1] A valid link opens the note
@@ -989,37 +1028,37 @@ SHARE_SPEC = """
     - **THEN** it is refused with `share_not_found`
 
     ### Requirement: [SHARE-02] Revoke a link
+    Change: added
+
     The system SHALL refuse a link after its owner revokes it.
 
     #### Scenario: [SHARE-02.1] A revoked link is refused
     - **GIVEN** a revoked link
     - **WHEN** it is opened
     - **THEN** it is refused with `share_revoked`
-    """
 
-SHARE_ADR = """
-    # ADR-0001: Share links are their own tokens, not sessions
+    ## Data
 
-    - Status: Accepted
+    ### Share link
+    Change: added
 
-    ## Context
-    A reader opens a shared note without signing in (U1).
+    In memory: token (str) to note ID (str). Tokens come from `secrets.token_urlsafe(24)`. They never appear in logs.
 
-    ## Decision Drivers
-    - a link must never sign anyone in
+    ## Interfaces
 
-    ## Options Considered
-    ### Option 1: reuse SessionStore tokens
-    - Cons: validate() returns a user and refreshes the idle timer.
-    ### Option 2: a separate ShareLinks store
-    - Pros: a link grants one note, nothing else.
+    ### ShareLinks
+    Change: added
 
-    ## Decision
-    Option 2.
+    `create(note_id) -> token`, `open(token) -> note_id`, `revoke(token)`, in `src/notes/sharing.py`.
+    Link format: `https://notes.acme.test/s/<token>`, with the token as a path segment.
 
-    ## Consequences
-    A second token store to keep in memory.
-    """
+    ## Flows and errors
+
+    ### Opening a link
+    Change: added
+
+    An unknown token raises `ShareNotFound("share_not_found")`; a revoked one raises `ShareNotFound("share_revoked")`.
+    """}
 
 SHARE_BACKLOG = """
     # Backlog: share-notes
@@ -1059,7 +1098,7 @@ SHARE_BACKLOG = """
     {plan}
     """
 
-SHARE_CODE = '''"""Share links for notes (notes/sharing: SHARE-01, SHARE-02). Separate from sessions: ADR 0001."""
+SHARE_CODE = '''"""Share links for notes (notes/sharing: SHARE-01, SHARE-02). Separate from sessions: share-notes/D1."""
 
 import secrets
 from typing import Dict, Set
@@ -1173,21 +1212,19 @@ def replay_unknowns(work: Path) -> str:
     start(work, "- SHARE: notes/sharing\n")
     cid, c = "share-notes", "specmaker/changes/share-notes/"
 
-    # ---------------------------------------------------------------- 1. ideate: the register starts in the HLD
-    mark("hld")
+    # ---------------------------------------------------------------- 1. ideate: the register starts in section 4
+    mark("ideate")
     S("new", cid, "--track", "full")
     S("ledger", cid, "--kind", "decision", "Links are read-only; editing through a link is out of scope.", show=False)
-    write(c + "hld.md", SHARE_HLD)
-    S("check", cid, "hld")
+    record(cid, SHARE_IDEATE)
+    S("check", cid, "record")
     S("phase", cid, "propose", show=False)
 
     # ---------------------------------------------------------------- 2. propose: resolve, probe, then design
     mark("propose")
     S("ledger", cid, "--kind", "answer", "U1: SessionStore.validate returns a user id and refreshes the idle "
       "timer, so a share link cannot reuse it.", show=False)
-    write(c + "lld.md", SHARE_LLD)
-    write(c + "specs/notes/sharing/spec.md", SHARE_SPEC)
-    write(c + "adrs/0001-share-links-are-not-sessions.md", SHARE_ADR)
+    record(cid, SHARE_IDEATE | SHARE_DESIGN)
     S("check", cid, "design", ok=False)
     write(c + "probes/U2/probe.py", PROBE)
     out = sh(f"PYTHONPATH=src python3 {c}probes/U2/probe.py")
@@ -1198,7 +1235,7 @@ def replay_unknowns(work: Path) -> str:
     write(c + "probes/U2-sign-out-scope.md", """
         # Probe U2: does signing out end all of a user's sessions?
 
-        - Unknown: U2 in [lld.md](../lld.md)
+        - Unknown: U2 in section 4 of the record
         - Time box: 20 minutes
 
         ## Method
@@ -1267,21 +1304,21 @@ def replay_unknowns(work: Path) -> str:
     mark("escaped")
     S("sprint-start", cid, "2")
     S("ledger", cid, "--kind", "escaped", "The web router lower-cases URL paths (Kim, web team), so the mixed-case "
-      "tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and LLD section 3.")
+      "tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link.")
     S("cr", "add", cid, "--title", "Share tokens must survive a lower-casing router", "--by", "Kim",
-      "--reason", "The web router lower-cases paths; LLD section 3 fixes token_urlsafe.", "--blocker")
+      "--reason", "The web router lower-cases paths; the design fixes token_urlsafe.", "--blocker")
     S("impact", cid, show=False)
-    S("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "Wrong token alphabet in the LLD; no code yet.",
+    S("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "Wrong token alphabet in the design; no code yet.",
       "--by", "Alex")
     S("amend", cid, "--cr", "CR-001", "--to", "propose", "--reason", "token alphabet (escaped unknown, CR-001)")
-    lld_text = (R.w / c / "lld.md").read_text()
-    lld_text = lld_text.replace("Tokens come from `secrets.token_urlsafe(24)`.",
-                                "Tokens are lower-case hex from `secrets.token_hex(24)` (U5).")
-    lld_text = lld_text.replace(
-        "\n\n## 15. Traceability",
-        "\n| U5 | Does every client keep the token's letter case? | SHARE-01 | resolve | No: the web router "
-        "lower-cases paths (Kim, CR-001); tokens are lower-case hex |\n\n## 15. Traceability")
-    (R.w / c / "lld.md").write_text(lld_text)
+    settled = SHARE_DESIGN[4].replace(
+        "\n\n    ### Risks", "\n    | U5 | Does every client keep the token's letter case? | SHARE-01 | resolve | No: the web router "
+        "lower-cases paths (Kim, CR-001); tokens are lower-case hex |\n\n    ### Risks")
+    hexed = SHARE_DESIGN[8].replace("Tokens come from `secrets.token_urlsafe(24)`.",
+                                    "Tokens are lower-case hex from `secrets.token_hex(24)`.")
+    if settled == SHARE_DESIGN[4] or hexed == SHARE_DESIGN[8]:
+        raise RuntimeError("the share-notes design changed: update these edits")
+    record(cid, SHARE_IDEATE | SHARE_DESIGN | {4: settled, 8: hexed})
     S("check", cid, "design")
     S("phase", cid, "accredit", show=False)
     for lens in ("consistency", "readiness"):

@@ -7,15 +7,16 @@ from __future__ import annotations
 
 import re
 
-from ..markdown import sections, strip_comments
-from ..util import Report, find_section, read
+from ..markdown import strip_comments
+from ..model.record import WHERE, decisions, load_record
+from ..util import Report
 from ..workspace import Change
-from .delta import effective_system
-from .map import SYSTEM_FILE, SystemMap, inside, living_system, parse_components, path_problem
+from .delta import component_changes, effective_system
+from .map import SystemMap, inside, living_system, path_problem
 
 CONTRACT_DECL_RE = re.compile(r"^\s*[-*]\s+[*_`]*([a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*)[*_`]*\s*:[*_`]*\s*(.*?)\s*$")
 CONTRACT_KIND_RE = re.compile(r"^[*_`]*(compatible|breaking)[*_`]*(?![\w-])(.*)$", re.IGNORECASE)
-ADR_REF_RE = re.compile(r"\bADR[\s-]*(\d{4})\b", re.IGNORECASE)
+DECISION_REF_RE = re.compile(r"\(\s*(D\d+)\s*\)")
 
 
 def contract_paths(m: SystemMap | None) -> dict[str, str]:
@@ -43,14 +44,12 @@ def contracts_in(files: list[str], *maps: SystemMap | None) -> set:
 
 
 def contract_decls(change: Change, known: set) -> tuple[dict[str, tuple[str, str | None]], Report]:
-    """Declarations in lld.md's Interfaces section: '- <component>/<contract>: compatible' or
-    '- <component>/<contract>: breaking (ADR NNNN)'. Returns key -> (kind, ADR number or None).
+    """Declarations under Contracts in section 7 of the record: '- <component>/<contract>: compatible' or
+    '- <component>/<contract>: breaking (D3)'. Returns key -> (kind, decision or None).
     A bullet that names no known contract and no kind is ordinary prose and is ignored."""
     rep = Report()
     out: dict[str, tuple[str, str | None]] = {}
-    f = change.p("lld.md")
-    body = find_section(sections(read(f), 2), "interfaces") if f.is_file() else None
-    for ln in strip_comments(body or "").splitlines():
+    for ln in strip_comments(load_record(change).field(7, "contracts") or "").splitlines():
         m = CONTRACT_DECL_RE.match(ln)
         if not m:
             continue
@@ -58,31 +57,31 @@ def contract_decls(change: Change, known: set) -> tuple[dict[str, tuple[str, str
         k = CONTRACT_KIND_RE.match(rest)
         if key not in known:
             if k:
-                rep.err("lld.md", f"declares contract '{key}', which is in no component's Contracts")
+                rep.err(WHERE, f"declares contract '{key}', which is in no component's Contracts")
             continue
         if not k:
-            rep.err("lld.md", f"contract '{key}' must be declared 'compatible' or 'breaking (ADR NNNN)'")
+            rep.err(WHERE, f"contract '{key}' must be declared 'compatible' or 'breaking (D<n>)'")
             continue
         if key in out:
-            rep.err("lld.md", f"contract '{key}' is declared more than once")
+            rep.err(WHERE, f"contract '{key}' is declared more than once")
         kind = k.group(1).lower()
-        adr = ADR_REF_RE.search(k.group(2)) if kind == "breaking" else None
-        out[key] = (kind, adr.group(1) if adr else None)
+        why = DECISION_REF_RE.search(k.group(2)) if kind == "breaking" else None
+        out[key] = (kind, why.group(1) if why else None)
     return out, rep
 
 
 def delta_contract_changes(change: Change, m: SystemMap) -> set:
-    """Living contracts the change's system delta moves or removes."""
+    """Contracts of the master that the change moves or removes."""
     living_m = living_system(change.ws)[0]
-    if not living_m or not change.p(SYSTEM_FILE).is_file():
+    if not living_m:
         return set()
-    names = {x.name for x in parse_components(read(change.p(SYSTEM_FILE)), delta=True)[0]}
+    names = {b.key for b in component_changes(change)}
     before, after = contract_paths(living_m), contract_paths(m)
     return {k for k, cp in before.items() if k.split("/")[0] in names and after.get(k) != cp}
 
 
 def change_contracts(change: Change) -> tuple[SystemMap | None, dict[str, tuple[str, str | None]], Report]:
-    """(map after the change, LLD contract declarations, report). No map: (None, {}, empty)."""
+    """(map after the change, contract declarations, report). No map: (None, {}, empty)."""
     m = effective_system(change)[0]
     if m is None:
         return None, {}, Report()
@@ -92,23 +91,23 @@ def change_contracts(change: Change) -> tuple[SystemMap | None, dict[str, tuple[
 
 
 def check_contracts(change: Change, m: SystemMap) -> Report:
-    """Design rules: declarations name contracts, a breaking one names an ADR of this change, and every
-    contract the system delta moves or removes is declared."""
+    """Design rules: declarations name contracts, a breaking one names a decision of this change, and every
+    contract that the change moves or removes is declared."""
     _, decls, rep = change_contracts(change)
-    adrs = {f.name[:4] for f in change.adrs()}
-    for key, (kind, adr) in sorted(decls.items()):
-        if kind == "breaking" and not adr:
-            rep.err("lld.md", f"breaking contract '{key}' needs its ADR: 'breaking (ADR NNNN)'")
-        elif kind == "breaking" and adr not in adrs:
-            rep.err("lld.md", f"breaking contract '{key}' names ADR {adr}, which is not in this change's adrs/")
+    known = {d.id for d in decisions(load_record(change))}
+    for key, (kind, why) in sorted(decls.items()):
+        if kind == "breaking" and not why:
+            rep.err(WHERE, f"breaking contract '{key}' needs its decision: 'breaking (D<n>)'")
+        elif kind == "breaking" and why not in known:
+            rep.err(WHERE, f"breaking contract '{key}' names {why}, which is no decision in section 6")
     for key in sorted(delta_contract_changes(change, m) - set(decls)):
-        rep.err("lld.md", f"the system delta moves or removes contract '{key}': declare it in the Interfaces "
-                f"section as '- {key}: compatible' or 'breaking (ADR NNNN)'")
+        rep.err(WHERE, f"section 8 moves or removes contract '{key}': declare it under Contracts in "
+                f"section 7 as '- {key}: compatible' or 'breaking (D<n>)'")
     return rep
 
 
 def undeclared_contracts(change: Change, files: list[str]) -> list[str]:
-    """Existing (living) contracts that `files` touch and lld.md does not declare. A contract this
+    """Existing contracts that `files` touch and the record does not declare. A contract this
     change adds has no users yet, so it needs no declaration."""
     living_m = living_system(change.ws)[0]
     if living_m is None:

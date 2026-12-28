@@ -13,14 +13,22 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
     ADD_REQUIREMENT,
+    LITE,
+    NO_TOPICS,
     REPORT_PASS,
     Project,
     chat_gates,
     docs_only_to_retro,
+    on_page,
+    record,
+    requirement,
+    write_area,
 )
 
-from ayuna_specmaker import merge, phases, specs, workspace
+from ayuna_specmaker import phases, specs, workspace
 from ayuna_specmaker.approvals import gate_cmdline
+from ayuna_specmaker.checks.master import check_pages
+from ayuna_specmaker.commands import archive
 from ayuna_specmaker.util import find_cycle
 from ayuna_specmaker.workspace import Workspace
 
@@ -36,64 +44,58 @@ class AuditRegressions(unittest.TestCase):
     def tearDown(self) -> None:
         self.p.cleanup()
 
-    def living(self, extra_intro: str = "") -> str:
-        return ("# identity/session\n\n## Purpose\n\nKeeps sessions valid only while users are active.\n\n"
-                "## Requirements\n\n" + extra_intro +
-                "### Requirement: [AUTH-02] Token format\nThe system SHALL issue opaque tokens.\n\n"
-                "#### Scenario: [AUTH-02.1] Example\n- **WHEN** a user signs in\n- **THEN** the token looks like:\n\n"
-                "```text\n## not a heading\ntoken: abc\n```\n\n"
-                "### Requirement: [AUTH-03] Sign out\nThe system SHALL end sessions on sign-out.\n\n"
-                "#### Scenario: [AUTH-03.1] Sign out\n- **WHEN** the user signs out\n- **THEN** the token is invalid\n\n"
-                "## Notes\n\nTrailer stays.\n")
+    PAGE = "docs/design/areas/identity/session.md"
 
-    def to_retro_docs_only(self, cid: str, delta: str) -> None:
-        docs_only_to_retro(self.p, cid, delta)
+    def living(self) -> Path:
+        """A page of the master with two requirements, a code example and a group after them."""
+        return write_area(self.p, "identity/session", text=(
+            "# identity/session\n\n## Overview\n\n### Purpose\n\nKeeps sessions valid only while users are active, on every node.\n\n"
+            "## Requirements\n\n### Requirement: [AUTH-02] Token format\n\nThe system SHALL issue opaque tokens.\n\n"
+            "#### Scenario: [AUTH-02.1] Example\n- **WHEN** a user signs in\n- **THEN** the token looks like:\n\n"
+            "```text\n## not a heading\ntoken: abc\n```\n\n"
+            "### Requirement: [AUTH-03] Sign out\n\nThe system SHALL end sessions on sign-out.\n\n"
+            "#### Scenario: [AUTH-03.1] Sign out\n- **WHEN** the user signs out\n- **THEN** the token is invalid\n\n"
+            "## Data\n\n### Session record\n\nTrailer stays.\n"))
 
     ADD = ADD_REQUIREMENT
 
-    def test_merge_keeps_fences_intro_and_trailer(self) -> None:
+    def test_archive_changes_only_the_approved_blocks(self) -> None:
         p = self.p
-        spec = p.write("specmaker/specs/identity/session/spec.md",
-                       self.living("All timeouts are measured on the server.\n\n"))
-        self.to_retro_docs_only("add-idle", self.ADD)
+        page = self.living()
+        before = page.read_text()
+        docs_only_to_retro(p, "add-idle", self.ADD)
         p.run("archive", "add-idle")
-        text = spec.read_text()
-        self.assertIn("All timeouts are measured on the server.", text)
+        text = page.read_text()
         self.assertIn("```text\n## not a heading\ntoken: abc\n```", text)
-        self.assertIn("Trailer stays.", text)
-        self.assertLess(text.index("[AUTH-03]"), text.index("[AUTH-04]"))
-        self.assertLess(text.index("[AUTH-04]"), text.index("## Notes"))
+        added = requirement(change="") + "\nLast changed by [add-idle](../../decisions/add-idle.md)\n\n"
+        self.assertEqual(text.replace(added, ""), before)               # last in its group, and nothing else moved
+        self.assertLess(text.index("[AUTH-04]"), text.index("## Data"))
         reqs = json.loads(p.run("spec", "--json").stdout)["identity/session"]
         self.assertEqual([r["id"] for r in reqs], ["AUTH-02", "AUTH-03", "AUTH-04"])
 
-    def test_failed_merge_writes_nothing(self) -> None:
+    def test_failed_archive_writes_nothing(self) -> None:
         p = self.p
-        spec = p.write("specmaker/specs/identity/session/spec.md", self.living())
-        original = spec.read_text()
-        self.to_retro_docs_only("add-idle", self.ADD)
-        # living spec changes underneath after accreditation: MODIFY target vanishes -> merge must not half-write
-        bad = self.ADD + ("\n## MODIFIED Requirements\n\n### Requirement: [AUTH-03] Sign out\n"
-                          "The system SHALL end sessions on sign-out.\n\n#### Scenario: [AUTH-03.1] Sign out\n"
-                          "- **WHEN** the user signs out\n- **THEN** the token is invalid\n")
-        p.write("specmaker/changes/add-idle/specs/identity/session/spec.md", bad)
-        spec.write_text(original.replace("### Requirement: [AUTH-03]", "### Requirement: [AUTH-09]")
-                        .replace("[AUTH-03.1]", "[AUTH-09.1]"))
-        before = spec.read_text()
+        page = self.living()
+        docs_only_to_retro(p, "add-idle", self.ADD)
+        # the page changes underneath after accreditation, and so does the record: nothing may be written halfway
+        record(p, "add-idle", {8: self.ADD + "\n" + requirement("AUTH-03", "Sign out", "modified")})
+        page.write_text(page.read_text().replace("AUTH-03", "AUTH-09"))
+        before = page.read_text()
         r = p.run("archive", "add-idle", ok=False)
         self.assertIn("design changed after accreditation", r.stdout)
-        self.assertEqual(spec.read_text(), before)
+        self.assertEqual(page.read_text(), before)
         self.assertEqual(p.state("add-idle")["phase"], "retro")
 
     def test_archive_name_clash_changes_nothing(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
-        self.to_retro_docs_only("add-idle", self.ADD)
+        page = self.living()
+        docs_only_to_retro(p, "add-idle", self.ADD)
         import datetime
-        (p.tmp / f"specmaker/archive/{datetime.date.today().isoformat()}-add-idle").mkdir(parents=True)
+        p.write(f"specmaker/archive/{datetime.date.today().isoformat()}-add-idle/retro.md", "# R\n")
         r = p.run("archive", "add-idle", ok=False)
         self.assertIn("already exists", r.stdout)
         self.assertEqual(p.state("add-idle")["phase"], "retro")
-        self.assertNotIn("AUTH-04", (p.tmp / "specmaker/specs/identity/session/spec.md").read_text())
+        self.assertNotIn("AUTH-04", page.read_text())
 
     def test_a_cycle_through_the_changed_component_is_found_first(self) -> None:
         graph = {"x": ["y"], "y": ["x"], "a": ["z"], "z": ["b", "?"], "b": ["b2", "a"], "b2": []}
@@ -110,9 +112,9 @@ class AuditRegressions(unittest.TestCase):
 
     def test_depends_on_cycle_is_named(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
-        self.to_retro_docs_only("a-one", self.ADD)
-        self.to_retro_docs_only("b-two", self.ADD.replace("AUTH-04", "AUTH-05"))
+        self.living()
+        docs_only_to_retro(p, "a-one", self.ADD)
+        docs_only_to_retro(p, "b-two", self.ADD.replace("AUTH-04", "AUTH-05"))
         p.run("set", "a-one", "depends_on", "b-two")
         p.run("set", "b-two", "depends_on", "a-one")
         self.assertIn("cycle", p.run("archive", "a-one", ok=False).stdout)
@@ -120,10 +122,8 @@ class AuditRegressions(unittest.TestCase):
     def test_wont_only_coverage_is_an_error(self) -> None:
         p = self.p
         p.run("new", "x", "--track", "lite")
-        p.write("specmaker/changes/x/specs/area/spec.md",
-                "# area\n\n## Purpose\n\nThis capability does an important thing for users.\n\n"
-                "## ADDED Requirements\n\n### Requirement: [AR-01] Thing\nThe system SHALL x.\n\n"
-                "#### Scenario: [AR-01.1] s\n- **WHEN** a\n- **THEN** b\n\n#### Scenario: [AR-01.2] t\n- **WHEN** a\n- **THEN** c\n")
+        record(p, "x", {8: NO_TOPICS + on_page("area", requirement("AR-01")
+                                               + "\n#### Scenario: [AR-01.2] t\n- **WHEN** a\n- **THEN** c\n", new=True)})
         p.write("specmaker/changes/x/backlog.md", textwrap.dedent("""\
             # Backlog
             #### S1 - one
@@ -145,12 +145,9 @@ class AuditRegressions(unittest.TestCase):
     def test_tilde_fences_are_skipped(self) -> None:
         p = self.p
         p.run("new", "x", "--track", "lite")
-        p.write("specmaker/changes/x/specs/area/spec.md",
-                "# area\n\n## Purpose\n\nThis capability does an important thing for users.\n\n"
-                "## ADDED Requirements\n\n### Requirement: [AR-01] Thing\nThe system SHALL x.\n\n"
-                "#### Scenario: [AR-01.1] s\n- **WHEN** a\n- **THEN** b\n\n~~~~markdown\n"
-                "### Requirement: no id inside a tilde fence\n~~~~\n")
-        p.run("check", "x", "specs")
+        record(p, "x", {8: NO_TOPICS + on_page("area", requirement("AR-01") + "\n~~~~markdown\n"
+                                               "### Requirement: no id inside a tilde fence\n~~~~\n", new=True)})
+        p.run("check", "x", "record")
 
 
 class LogicReview(unittest.TestCase):
@@ -159,74 +156,64 @@ class LogicReview(unittest.TestCase):
     setUp = AuditRegressions.setUp
     tearDown = AuditRegressions.tearDown
     living = AuditRegressions.living
-    to_retro_docs_only = AuditRegressions.to_retro_docs_only
+    PAGE = AuditRegressions.PAGE
     ADD = ADD_REQUIREMENT
-    PURPOSE = "Keeps signed-in sessions valid only while their users are active.\n"
+    REMOVED = ("### Requirement: [AUTH-03] Sign out\nChange: removed\n\n"
+               "**Reason**: sign-out moves to the gateway.\n**Migration**: none.\n")
+    REMOVE = NO_TOPICS + on_page("identity/session", REMOVED)
 
-    REMOVE = ("# identity/session\n\n## REMOVED Requirements\n\n### Requirement: [AUTH-03] Sign out\n"
-              "**Reason**: sign-out moves to the gateway.\n**Migration**: none.\n")
-
-    def delta_check(self, delta: str, ok: bool) -> str:
+    def record_check(self, changes: str, ok: bool) -> str:
         p = self.p
-        if "x" not in [c.name for c in (p.tmp / "specmaker/changes").iterdir()]:
+        if not p.change("x").exists():
             p.run("new", "x", "--track", "lite")
-        p.write("specmaker/changes/x/specs/identity/session/spec.md", delta)
-        return p.run("check", "x", "specs", ok=ok).stdout
+        record(p, "x", {8: changes})
+        return p.run("check", "x", "record", ok=ok).stdout
 
     def test_fences_and_hidden_headings(self) -> None:
-        self.p.write("specmaker/specs/identity/session/spec.md", self.living())
+        self.living()
         req = self.ADD.split("#### Scenario")[0]
         scn = "#### Scenario" + self.ADD.split("#### Scenario")[1]
         # a ~~~ fence hides a fake requirement; an inline ```code``` line opens nothing
-        out = self.delta_check(req + "```npm test``` runs it.\n\n" + scn
+        out = self.record_check(req + "```npm test``` runs it.\n\n" + scn
                                + "\n~~~text\n### Requirement: [AUTH-05] fake\n~~~\n", ok=True)
         self.assertNotIn("AUTH-05", out)
-        out = self.delta_check(req + "```text\nSHALL in an example\n" + scn, ok=False)
+        out = self.record_check(req + "```text\nSHALL in an example\n" + scn, ok=False)
         self.assertIn("never closed", out)
-        out = self.delta_check(req + "### Notes\nhidden\n\n" + scn, ok=False)
-        self.assertIn("would be hidden from checks", out)
+        out = self.record_check(req + "### Notes\nhidden\n\n" + scn, ok=False)
+        self.assertIn("'### Notes' needs the line 'Change: added'", out)
 
-    def test_spec_folder_and_purpose_rules(self) -> None:
+    def test_page_and_purpose_rules(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
-        out = self.delta_check(self.ADD.replace("# identity/session\n",
-                                                "# identity/session\n\n## Purpose\n\n" + self.PURPOSE), ok=False)
-        self.assertIn("'## Purpose' is only for a new capability", out)
-        p.write("specmaker/changes/x/specs/billing/spec.md",
-                self.ADD.replace("identity/session", "billing").replace("AUTH-04", "BILL-01")
-                .replace("## ADDED", "## Purpose\n\nTBD\n\n## ADDED"))
-        p.write("specmaker/changes/x/specs/identity/session/spec.md", self.ADD)
-        out = p.run("check", "x", "specs", ok=False).stdout
+        self.living()
+        again = "\n".join(["## Overview", "", "### Purpose", "Change: added", "", "x" * 60, "", "## Requirements"])
+        out = self.record_check(self.ADD.replace("## Requirements", again), ok=False)
+        self.assertIn("'Purpose' is in areas/identity/session.md already", out)
+        billing = on_page("billing", requirement("BILL-01"), new=True)
+        out = self.record_check(NO_TOPICS + billing.replace("Behaviour of billing, described", "Bills"), ok=False)
         self.assertIn("at least 50 characters", out)
-        p.write("specmaker/changes/x/specs/billing/spec.md", "")
-        (p.change("x") / "specs/billing/spec.md").unlink()
-        p.write("specmaker/changes/x/specs/notes.md", "# stray\n")
-        self.assertIn("not read", p.run("check", "x", "specs", ok=False).stdout)
-        (p.change("x") / "specs/notes.md").unlink()
+        out = self.record_check(NO_TOPICS + on_page("billing", requirement("BILL-01")), ok=False)
+        self.assertIn("areas/billing.md is new: it needs the block 'Purpose'", out)
+        self.assertIn("is no page of the master", self.record_check(self.ADD.replace("areas/", "specs/"), ok=False))
+        self.record_check(self.ADD, ok=True)
         p.run("set", "x", "skip_specs", "true")
-        self.assertIn("skip_specs is set but delta specs exist", p.run("check", "x", "specs", ok=False).stdout)
+        self.assertIn("skip_specs is set but section 8 changes requirements", p.run("check", "x", "record", ok=False).stdout)
         p.run("set", "x", "skip_specs", "false")
-        out = p.run("check", "x", "specs").stdout
-        self.assertNotIn("not merged", out)
-        out = self.delta_check(self.ADD.replace("## ADDED Requirements\n", "## ADDED Requirements\n\nStray note.\n"),
-                               ok=True)
-        self.assertIn("is not merged into the living spec", out)
+        out = self.record_check(self.ADD.replace("## Requirements\n", "## Requirements\n\nStray note.\n"), ok=False)
+        self.assertIn("'Stray note.' is in no block", out)
 
-    def test_living_lint_and_merge_lint(self) -> None:
+    def test_master_lint(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
+        text = self.living().read_text()
         p.run("spec", "--lint")
-        p.write("specmaker/specs/identity/token/spec.md",
-                "# identity/token\n\n## Purpose\n\nx\n\n## Requirements\n\n" + self.living().split("## Requirements\n\n")[1])
-        out = p.run("spec", "--lint", ok=False).stdout
-        self.assertIn("defined more than once", out)
-        rep = specs.lint_living({"a/spec.md": "# a\n\n## Requirements\n\n### Requirement: [A-01] x\nNo normative word.\n"})
-        self.assertFalse(rep.ok)
+        write_area(p, "identity/token", text=text.replace("# identity/session", "# identity/token", 1))
+        self.assertIn("defined more than once", p.run("spec", "--lint", ok=False).stdout)
+        rep = check_pages({"areas/a.md": "# a\n\n## Requirements\n\n### Requirement: [A-01] x\n\nNo normative word.\n"}, {})
+        self.assertIn("SHALL or MUST", "\n".join(rep.errors))
 
     def test_removals_need_a_story_and_no_leftover_tests(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
-        self.to_retro_docs_only("drop-signout", self.REMOVE)
+        self.living()
+        docs_only_to_retro(p, "drop-signout", self.REMOVE)
         p.write("tests/test_signout.py", "# covers: AUTH-03.1\ndef test_signout():\n    pass\n")  # written later
         out = p.run("trace", "drop-signout").stdout
         self.assertIn("## Removals", out)
@@ -236,15 +223,13 @@ class LogicReview(unittest.TestCase):
         (p.tmp / "tests/test_signout.py").unlink()
         self.assertIn("nothing (confirmed)", p.run("trace", "drop-signout").stdout)
         p.run("archive", "drop-signout")
-        self.assertNotIn("AUTH-03", (p.tmp / "specmaker/specs/identity/session/spec.md").read_text())
+        self.assertNotIn("AUTH-03", (p.tmp / self.PAGE).read_text())
 
     def test_backlog_removes_field(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
+        self.living()
         p.run("new", "trim", "--track", "lite")
-        p.write("specmaker/changes/trim/specs/identity/session/spec.md", self.ADD + self.REMOVE.split("\n", 1)[1])
-        p.write("specmaker/changes/trim/lld.md", "# LLD\n\n> **TL;DR** x\n\n## Architecture\nx\n## Interfaces\nx\n"
-                "## Test Strategy\nx\n## File Boundary\nsrc/session.py, src/signout.py\n")
+        record(p, "trim", {7: LITE[7].replace("`tests/test_session.py`", "`src/signout.py`"), 8: self.ADD + "\n" + self.REMOVED})
         p.run("phase", "trim", "accredit")
         p.write("specmaker/changes/trim/reviews/accredit-r1-readiness.md", REPORT_PASS)
         p.write("specmaker/changes/trim/accreditation.md", "# A\n")
@@ -258,43 +243,42 @@ class LogicReview(unittest.TestCase):
         p.write("specmaker/changes/trim/backlog.md", "# Backlog: trim\n\n" + story
                 + remover.replace("**Removes**: AUTH-03", "**Covers**:") + plan)
         out = p.run("check", "trim", "backlog", ok=False).stdout
-        self.assertIn("REMOVED [AUTH-03]", out)
+        self.assertIn("removed requirement [AUTH-03]", out)
         p.write("specmaker/changes/trim/backlog.md", "# Backlog: trim\n\n" + story
                 + remover.replace("AUTH-03", "AUTH-02") + plan)
-        self.assertIn("**Removes** [AUTH-02], which no delta spec lists under REMOVED",
+        self.assertIn("**Removes** [AUTH-02], which section 8 of the record does not remove",
                       p.run("check", "trim", "backlog", ok=False).stdout)
         p.write("specmaker/changes/trim/backlog.md", "# Backlog: trim\n\n" + story + remover + plan)
         p.run("check", "trim", "backlog")
 
     def test_archive_rolls_back_on_failure(self) -> None:
         p = self.p
-        spec = p.write("specmaker/specs/identity/session/spec.md", self.living())
-        self.to_retro_docs_only("add-idle", self.ADD)
-        original = spec.read_text()
+        page = self.living()
+        docs_only_to_retro(p, "add-idle", self.ADD)
+        original = page.read_text()
         c = workspace.Workspace(p.tmp / "specmaker").change("add-idle")
         p.write("specmaker/blocker", "a file where a folder is needed\n")
-        plan = {spec: "rewritten\n", p.tmp / "specmaker/blocker/adr.md": "x\n"}
+        gone = p.write("docs/design/areas/gone.md", "x\n")
+        head = p.record("add-idle").read_text()
+        plan = {page: "rewritten\n", gone: None, p.tmp / "specmaker/blocker/x.md": "x\n"}
         with self.assertRaises(SystemExit):
-            merge.apply_archive(c, plan, p.tmp / "specmaker/archive/add-idle", 1)
-        self.assertEqual(spec.read_text(), original)
+            archive.finish(c, plan, p.tmp / "specmaker/archive/add-idle", "archive", "")
+        self.assertEqual((page.read_text(), gone.read_text(), p.record("add-idle").read_text()), (original, "x\n", head))
         self.assertEqual(p.state("add-idle")["phase"], "retro")
         self.assertFalse((p.tmp / "specmaker/archive/add-idle").exists())
-        self.assertEqual([x.name for x in spec.parent.iterdir()], ["spec.md"])
+        self.assertEqual([x.name for x in page.parent.iterdir()], ["session.md"])
 
     def review_setup(self, report: str) -> None:
         p = self.p
         p.run("new", "rv", "--track", "lite")
-        p.write("specmaker/changes/rv/specs/identity/session/spec.md",
-                self.ADD.replace("# identity/session\n", "# identity/session\n\n## Purpose\n\n" + self.PURPOSE))
-        p.write("specmaker/changes/rv/lld.md", "# LLD\n\n> **TL;DR** x\n\n## Architecture\nx\n## Interfaces\nx\n"
-                "## Test Strategy\nx\n## File Boundary\nsrc/session.py\n")
+        record(p, "rv", {8: NO_TOPICS + on_page("identity/session", requirement(), new=True)})
         p.run("phase", "rv", "accredit")
         p.write("specmaker/changes/rv/reviews/accredit-r1-readiness.md", report)
         p.write("specmaker/changes/rv/accreditation.md", "# A\n")
 
     BLOCKER = ("# Readiness review - round 1\n- Verdict: FAIL\n\n## Findings\n### G1 [Blocker] No error code\n"
                "- Evidence: absent:error code\n- Problem: x\n- Suggested fix: y\n### G2 [Major] Vague timer\n"
-               "- Evidence: doc:lld.md#Interfaces\n- Problem: x\n- Suggested fix: y\n")
+               "- Evidence: record#8\n- Problem: x\n- Suggested fix: y\n")
 
     def test_incomplete_report_is_refused(self) -> None:
         self.review_setup("# Readiness review\nI looked at it and it seems fine.\n")
@@ -321,7 +305,7 @@ class LogicReview(unittest.TestCase):
         p = self.p
         self.review_setup(self.BLOCKER)
         p.run("ledger", "rv", "--kind", "contested", "--ref", "accredit-r1-readiness#G1",
-              "contested: doc:lld.md#Interfaces names the code")
+              "contested: record#8 names the code")
         p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi")
         self.review_setup_round2()
 
@@ -365,22 +349,22 @@ class LogicReview(unittest.TestCase):
 
     def test_docs_only_cannot_retire_named_ids(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
+        self.living()
         p.write("tests/test_signout.py", "# covers: AUTH-03.1\n")
         p.run("new", "split", "--track", "lite")
         p.run("set", "split", "docs_only", "true")
-        p.write("specmaker/changes/split/specs/identity/session/spec.md", self.REMOVE)
-        out = p.run("check", "split", "specs", ok=False).stdout
+        record(p, "split", {8: self.REMOVE})
+        out = p.run("check", "split", "record", ok=False).stdout
         self.assertIn("a docs-only change builds nothing", out)
         p.run("set", "split", "docs_only", "false")
-        p.run("check", "split", "specs")
+        p.run("check", "split", "record")
 
     def test_sprint_removals_are_scoped(self) -> None:
         p = self.p
-        p.write("specmaker/specs/identity/session/spec.md", self.living())
+        self.living()
         p.write("tests/test_signout.py", "# covers: AUTH-03.1\n")
         p.run("new", "trim", "--track", "lite")
-        p.write("specmaker/changes/trim/specs/identity/session/spec.md", self.REMOVE)
+        record(p, "trim", {8: self.REMOVE})
         c = workspace.Workspace(p.tmp / "specmaker").change("trim")
         self.assertFalse(specs.check_removals(c, only_reqs={"AUTH-03"}).ok)  # the sprint that removes it
         self.assertTrue(specs.check_removals(c, only_reqs={"AUTH-02"}).ok)   # another sprint is not blamed
