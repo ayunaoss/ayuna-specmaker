@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="pytest tests">
+  <testsuite name="pytest" errors="1" failures="2" skipped="2" tests="11" time="0.035" hostname="host">
+    <testcase classname="test_export" name="test_EXP_01_1_joins_values" time="0.000" />
+    <testcase classname="test_export" name="test_EXP_01_10_other" time="0.000" />
+    <testcase classname="test_export" name="test_EXP_01_2_skipped" time="0.000">
+      <skipped type="pytest.skip" message="later">...</skipped>
+    </testcase>
+    <testcase classname="test_export" name="test_EXP_01_3_fails" time="0.000">
+      <failure message="assert False">...</failure>
+    </testcase>
+    <testcase classname="test_export" name="test_EXP_01_5_one_case_fails[1]" time="0.000" />
+    <testcase classname="test_export" name="test_EXP_01_5_one_case_fails[2]" time="0.001">
+      <failure message="assert 2 == 1">...</failure>
+    </testcase>
+    <testcase classname="test_export" name="test_EXP_01_6_setup_breaks" time="0.000">
+      <error message="failed on setup with &quot;RuntimeError: setup&quot;">...</error>
+    </testcase>
+    <testcase classname="test_export" name="test_EXP_01_7_all_cases_pass[a]" time="0.000" />
+    <testcase classname="test_export" name="test_EXP_01_7_all_cases_pass[b]" time="0.000" />
+    <testcase classname="test_export" name="test_EXP_01_8_expected_failure" time="0.000">
+      <skipped type="pytest.xfail" message="" />
+    </testcase>
+    <testcase classname="test_export.TestEXP_01_9" name="test_id_only_in_group" time="0.000" />
+  </testsuite>
+</testsuites>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="demo.OldTest" time="0.008" tests="1" errors="0" skipped="0" failures="0">
+  <testcase name="EXP_01_11_deleted_later" classname="demo.OldTest" time="0.005" />
+</testsuite>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="11" failures="3" errors="0" time="0.001682">
+  <testsuite tests="11" failures="3" skipped="1" time="0.002000" name="demo">
+    <testcase classname="demo" name="TestEXP_01_3_fails" time="0.000000">
+      <failure message="Failed" type="">...</failure>
+    </testcase>
+    <testcase classname="demo" name="TestExport/EXP-01.5_one_case_fails#01" time="0.000000">
+      <failure message="Failed" type="">...</failure>
+    </testcase>
+    <testcase classname="demo" name="TestExport" time="0.000000">
+      <failure message="Failed" type="">...</failure>
+    </testcase>
+    <testcase classname="demo" name="TestEXP_01_2_skipped" time="0.000000">
+      <skipped message="..." />
+    </testcase>
+    <testcase classname="demo" name="TestEXP_01_1_joins" time="0.000000" />
+    <testcase classname="demo" name="TestEXP_01_10_other" time="0.000000" />
+    <testcase classname="demo" name="TestExport/EXP-01.5_one_case_fails" time="0.000000" />
+    <testcase classname="demo" name="TestExport/EXP-01.7_all_cases_pass" time="0.000000" />
+    <testcase classname="demo" name="TestExport/EXP-01.7_all_cases_pass#01" time="0.000000" />
+    <testcase classname="demo" name="TestEXP_01_9/id_only_in_group" time="0.000000" />
+    <testcase classname="demo" name="TestEXP_01_9" time="0.000000" />
+  </testsuite>
+</testsuites>

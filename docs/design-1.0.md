@@ -120,6 +120,7 @@ We go straight to 1.0. Until then the README lists these as known issues.
 | D24 | Python 3.12 with uv, and standard libraries where they make our code simpler (11.4, 11.5) |
 | D25 | Zensical shows the design as a website, for projects that want it |
 | D26 | No migration tool. Few projects use 0.5.x, so they finish their work on it and start fresh on 1.0 (Part B) |
+| D27 | `update` and `uninstall` stand beside `init`, so the project's files are managed with specmaker's own commands. The program itself stays with uv (11.4) |
 
 ### 3.2 Contradictions, settled on 2026-12-28
 
@@ -143,6 +144,7 @@ Earlier decisions stay unless a later one contradicts them.
 | X14 | "An archived change satisfies `Needs`" / changes can now be dropped | A dropped one never does. Dropping something signed or agreed takes a signature |
 | X15 | "Unfinished changes can be moved; archived approvals stay verifiable" (X3) / D26 | Finish or drop them on 0.5.x. The tag and 0.5.x verify old approvals |
 | X16 | "A library that doesn't remove more code than it adds is left out" / a Markdown reader that follows the standard | `markdown-it-py` is the one exception: it saves no code, but our own reading of code blocks and comments was wrong in several cases, and every check depends on it |
+| X17 | "Code changed after sign-off blocks retro and archive" (A4) / teammates' commits on main aren't yours | A4 stays. When the work moved between a branch and main, Git can't say whose a later unsigned change is. Then a sprint start, retro and archive stop and list all of them, and a person says once that they are fine (8.1). One limit: on a new branch, cut after the sprint was merged, later commits on main aren't the sprint's and stop nothing; `audit` lists them (A16) |
 
 Also accepted, because they change something agreed or told earlier:
 
@@ -829,7 +831,7 @@ person:  specmaker sign add-export
 Every kind takes `--reason`. **Anything a person must accept uses one option,**
 `--accept <type>:<name> "<reason>"`, repeated as needed. Types: `weaker`, `gap`,
 `finding`, `unchanged` (a story, or a file on a drop), `security` (no gate, or an ignored weakness) and,
-at `sprint-start` or, on lite, at `--agreed`, `early-code`. Example: `--accept gap:EXP-01.2 "..."`.
+at `sprint-start` or, on lite, at `--agreed`, `early-code`; that one also at retro and archive. Example: `--accept gap:EXP-01.2 "..."`.
 
 `ask` checks, then writes
 `pending.json`; a second `ask` replaces it. Commit it if the approver uses
@@ -892,14 +894,15 @@ ledger entry.
 | Statement | Also covers |
 |---|---|
 | Design | The record below its header, contract drafts, probe notes, the master blocks it changes as they were, accepted items, reviewed versions, backlog, changed roadmap rows with their milestones, reviews and their instructions, accreditation record, quality gates, starting point, early code |
-| Sprint | Design and backlog, sprint file, gate record, trace, **all** verifier reports and instructions, deviations, accepted items, `code_read`, `code`, starting point |
+| Sprint | Design and backlog, sprint file, gate record, trace, **all** verifier reports and instructions, deviations, accepted items, accepted early code, `code_read`, `code`, starting point |
 | Lite sprint | Both rows; its accreditation record is the short one. For a spike also the experiment and the Answer, and `code` is empty |
 | Request | The decision and the request file |
 | Amend, mode | The decision and the file it is about |
 | Rewind, baseline | `code`, new starting point |
 | Drop | The record, the reason, the roadmap row, `code` of reverted files |
 
-`code` lists each changed file with mode, Git blob ID and SHA-256, or "deleted".
+`code` lists each changed file with mode, Git blob ID and SHA-256, or "deleted". A
+submodule has its commit ID and no SHA-256.
 
 **After approval:**
 
@@ -937,10 +940,12 @@ and `audit` show it.
 2. A test proves a scenario when its **name** contains the ID (`AUTH-01.2` or
    `AUTH_01_2`). `AUTH-01.1` never matches `AUTH-01.10`.
    The ID must be in the test's own name: a class name or a separate display name
-   isn't enough.
+   isn't enough. Letters before the ID count only in lower case: `TestAUTH_01_2`
+   matches, `XAUTH-01.2` doesn't.
 3. All matching tests must have run and passed.
 4. Files older than the run are ignored and listed, because Maven leaves old ones
-   behind. If none is new, the gate fails. Files larger than 50 MB or with a
+   behind. If none is new, the gate fails. Files reached
+   through a link don't count, since it could lead to old results. Files larger than 50 MB or with a
    DOCTYPE are refused.
 5. A missing or skipped test is a **gap**, which a person may accept by name. A
    **failing** test can't be accepted.
@@ -958,8 +963,10 @@ is the verifier's job.
 
 **Tried with pytest, Jest, Go and Maven** (T2). Two need help, which the guide
 describes: Go needs a converter such as `gotestsum`, and Jest reports `test.todo`
-as passed, so specmaker ships a small Jest reporter that fails such a run. Gradle
-wasn't tried.
+and `test.failing` as passed, so specmaker ships a small Jest reporter that fails such
+a run. Other tools may also have a mark for "expected to fail" that their results
+don't show; the verifier looks for those. A result with a status that specmaker
+doesn't know counts as skipped. Gradle wasn't tried.
 
 ## 8. Git
 
@@ -970,7 +977,10 @@ already covered by a signature that isn't on main yet, with their content IDs. I
 is first recorded, with `ahead` empty, by the design signature or, on lite,
 in the `AGREED` ledger entry. `audit` checks that `M0` is a commit of main
 and, for work directly on main, that it is the commit before that entry. Then
-only signatures with `code` move it.
+only signatures with `code` move it, with one exception: a sprint that starts on main after
+the branch before it was merged begins from the current commit, because others' work came
+in with it. It also says whether it was recorded on main, and `sprint-start` records
+whether the sprint runs there.
 
 `M1` is where the branch meets main now. For each file:
 
@@ -978,17 +988,47 @@ only signatures with `code` move it.
   If main has, it is `M1`'s.
 - **A file belongs to the sprint if it differs from the expected content,** or
   from what was last signed while that signature isn't on main yet.
+- `ahead` counts only while its signature isn't on main. After that only main says
+  what the file is, so a teammate's revert there isn't yours, and bringing the old
+  content back is a new change. While the signature is waiting, its content is still expected
+  when main got an earlier signed version of the file, but not when a teammate changed it there.
 
-On main itself, `M1` is `M0`. Main is `origin`'s default branch, else `main` or
-`master`, else the `Main branch` setting. Probed: 29 checks pass.
+**On main itself,** `M1` is `M0` if the starting point was recorded there. If it was
+recorded on a branch that is merged by now, `M1` is the current commit.
+
+**A sprint ends where it started:** on main, or off it. Otherwise the comparison stops,
+because unsigned work that reached main looks like a teammate's.
+
+Main is the `Main branch` setting, else `origin`'s default branch, else `main` or
+`master`. The setting comes first, because a CI checkout may not know the default. If
+branch and main were merged into each other, `M1` is the common commit on main's own line. Built and tested in stage 3 (`git/compare.py`).
+
+**Edge cases, tested in stage 3:**
+
+| Case | Result |
+|---|---|
+| Line endings, Git LFS and other filters | Supported. Git itself builds the content IDs, so a checkout with other line endings is no change |
+| Submodules | Counted by their commit. Uncommitted changes inside one aren't seen |
+| Merge queues | Supported when each file is changed by one waiting pull request. If two change the same file, the merged content is what nobody signed, so the check fails |
+| Files hidden with `assume-unchanged` or `skip-worktree`; replaced objects | Seen anyway |
+| Sparse checkout | Not supported for uncommitted files: the comparison stops and says so |
+| Shallow clone, no common commit, `M0` gone | It stops and says what to do (8.3) |
+| Signed on a local main that isn't pushed, then a branch that merges `origin/main` | The signed files count as the new sprint's too, until the next signature. Push main before branching from it |
+| A merge that drops a teammate's change to a file you signed | Counts as the sprint's (8.2). The pull request check alone doesn't see it, because the content is the signed one; the reviewer of the pull request does |
+| Signed work that was reverted on main and comes back with a later sprint; a project moved into another folder | `audit` may list the files as unsigned |
+| Unfinished merge | Not supported for uncommitted files: finish it or abort it first |
+| Workspace in a subfolder of the repository | Only files in that subfolder count. Changes outside it aren't seen or reported |
+| Teammates' commits pulled while a sprint runs directly on main | They count as the sprint's. Use a branch when others push |
+| Unsigned work that got to main without its signature, such as by a cherry-pick or a fast-forward | Not seen by the sprint from then on, or once main is merged back. `audit` lists such code on main (A16) |
+| `git pull` that merges into an old local main and is then pushed | `audit` may report signed files as altered, because main's own line changed. Protected branches prevent it |
 
 | When | Rule |
 |---|---|
 | `new` | Records the current commit |
 | Design signed or agreed | **Early code** is shown and recorded: on a branch, what differs from `M0`; on main, what changed since `new`, except what another change's statement covers |
-| Sprint starts | Stops on early code not yet listed in a signed design. On lite, `phase <id> sprint --agreed` stops on it instead, and `sprint-start` doesn't ask again. The person reverts it or accepts it: `--accept early-code:all "<their words>"` on that command, recorded by the agent, confirmed by the next signature and listed in the report. Reopened sprints are exempt |
+| Sprint starts | Stops on early code not yet listed in a signed design. If the work moved between a branch and main since the starting point, that is every file changed since then without a signature, others' work included, because Git can't tell them apart (X17). On lite, `phase <id> sprint --agreed` stops on it instead, and `sprint-start` doesn't ask again. The person reverts it or accepts it: `--accept early-code:all "<their words>"` on that command, recorded by the agent, confirmed by the next signature and listed in the report. Reopened sprints are exempt. Neither that nor the lite rule holds when the work moved between a branch and main. `sprint-start` keeps the accepted files with their content IDs, and the next statement covers that list; files that aren't the sprint's own don't go into `code` |
 | Sprint signed | Every changed file goes into `code` |
-| Retro, archive | Refuse any difference |
+| Retro, archive | Refuse any difference. If the signature is on main, also any code that was merged together with it but isn't signed. If the work moved between a branch and main, they stop on the same list as a sprint start and take the same `--accept`. No signature follows, so the accepted files go into the ledger with their content IDs, and `audit` shows it as not signed |
 
 ### 8.2 Special cases
 
@@ -1021,7 +1061,8 @@ On main itself, the statement says that earlier code isn't covered.
 - **A PASS** is tied to the content of the sprint's own files.
 - **Rewind** restores the sprint's own files, after a backup. `head` discards
   uncommitted work, `sprint:N` goes back to before that sprint, `change` to before
-  sprint 1. Teammates' work stays. It refuses if old content is gone or the
+  sprint 1. Teammates' work stays; if a teammate's change is in a file that the restored
+  content would replace, it stops and names the file. It refuses if old content is gone or the
   sprint is already merged; undo merged work with a new sprint, or drop the change (3.6).
 
 ### 8.5 The pull request check
@@ -1030,7 +1071,8 @@ On main itself, the statement says that earlier code isn't covered.
 except the Markdown files of 3.6 in `docs/design/`. Only the latest approved statement for each file counts.
 
 1. If the pull request touches an approved or agreed change, every code file in
-   it must equal the signed content.
+   it must equal the content of a signature that is new in this pull request. One
+   already on main doesn't count: the same content may have been reverted since.
 2. Files in new statements must still have their signed content.
 3. It fails on: an unsigned active sprint; a statement on main that was changed or
    lost (moving to the archive is fine); signed code from two changes; code beside
@@ -1048,7 +1090,8 @@ except the Markdown files of 3.6 in `docs/design/`. Only the latest approved sta
    created it, any change to the list of old records or to a file on it fails, except
    a drop note and the header lines that follow from it or from a later record.
 
-Rules 1 and 2 are probed. An unfinished sprint is red until signed; use a draft
+Rules 1 and 2 are built and tested in stage 3. The pull request is compared with
+where it meets `--base`, also when that isn't main. An unfinished sprint is red until signed; use a draft
 pull request. `check` and `audit` also fail on duplicate requirement IDs, and
 `sprint-start` refuses while another change has an active sprint in the checkout,
 unless either one is a spike. Directly on main, `ask design` and
@@ -1230,7 +1273,7 @@ can't change the checks by editing the project.
 line, such as 1.0.3, change no format, template or rule text, so they are
 interchangeable. Commands that write need the recorded line; any other version
 stops and prints the exact install command. A newer one may read: `status` and
-`audit` work, with the old line's rules kept in the package (0.x is not such a line). `init` moves a project
+`audit` work, with the old line's rules kept in the package (0.x is not such a line). `update` moves a project
 to a new line only after asking for that separately, and refuses while a sprint is
 active, a request is open or a review isn't signed yet. Someone who works on two
 projects with different lines upgrades one or reinstalls to switch. Each change
@@ -1239,6 +1282,32 @@ which its statements and the `AGREED` entry name. The package keeps them for all
 1.x, so a branch can merge the move at any time. CI uses the version
 in its protected workflow file, and `audit --base` fails if `project.md` records
 another line. `doctor` and `audit` compare `SKILL.md` with the recorded line's text.
+
+**Update and uninstall.** The program and the project's files are separate: uv manages the
+program, specmaker the files it wrote.
+
+| Step | Program, once per machine | Project files |
+|---|---|---|
+| Update | `uv tool upgrade ayuna-specmaker` | `specmaker update` |
+| Remove | `uv tool uninstall ayuna-specmaker` | `specmaker uninstall` |
+
+- `update` brings `SKILL.md`, the blocks in `AGENTS.md` and `CLAUDE.md` and the command
+  rules to the installed version, for the tools that `init` set up. It never touches changes,
+  approvals or the master, and running it twice changes nothing.
+- `uninstall` removes exactly those files, blocks and rules, so it comes before removing the
+  program. It works on any version line. **`specmaker/` and `docs/design/` stay:**
+  they are the project's record. It says so and prints how to delete them. `zensical.toml`
+  stays too, because the website shows the design. `audit` still works afterwards and
+  reports that `SKILL.md` is missing.
+- `init` records in `project.md` which tools it set up, so that both know what to change.
+- For Antigravity both print the lines to change, because they are in the user's own settings.
+- `update` may run on a project of an older line, unlike other commands that write. Then
+  the files and the recorded line change together, or, if the person declines or the move
+  is refused, nothing does. A program older than the recorded line refuses.
+- What `update` writes counts as code (8.5), so it belongs in a pull request of its own.
+- Both show every change first and ask. What someone edited is shown and kept
+  unless they agree. Both end by printing the uv command where one is needed; they don't run it,
+  because specmaker makes no network calls and shouldn't replace itself while running.
 
 **Network:** needed to install and update only. Specmaker itself makes no network
 calls. Offline machines install from downloaded packages.
@@ -1252,7 +1321,7 @@ calls. Offline machines install from downloaded packages.
 
 | Command rule | Commands |
 |---|---|
-| Never by the agent | `sign`, `approvers add`, `init`. In `unsigned` mode, `sign` asks |
+| Never by the agent | `sign`, `approvers add`, `init`, `update`, `uninstall`. In `unsigned` mode, `sign` asks |
 | Ask the user | `gates`, because it runs the project's own commands |
 | Allowed | Each other command, by name. There is no rule for `specmaker` as a whole |
 
@@ -1307,7 +1376,7 @@ refuse a DOCTYPE. Writing that ourselves would be the mistake.
 | `markdown-it-py` | Used now | One reader (`markdown.py`) replaces three hand-written ones. Kept although it saves no code (X16): it reads code blocks and paragraphs as the standard defines them. A comment hides what a browser hides. An opener that its paragraph doesn't close is plain text; one that its list entry, quote or other block doesn't close is an error. So headings in code no longer count, and an open block is an error |
 | `pydantic` | Added in stage 5 | Today's checks of these files are a few lines each and tolerate unknown fields. Strict ones would change behaviour, and stage 5 replaces the formats |
 | `jinja2` | Added in stage 4 | Today's reports are short tables built from lists, so templates would add code. Stage 4 brings longer documents |
-| `defusedxml` | Added in stage 3 | Its first use is there |
+| `defusedxml` | Used since stage 3 | It refuses a DOCTYPE in test results. It brings in nothing else |
 | `psutil` | Not used | It would replace 20 lines that note which programs started the command. A compiled library is too much for a note that never decides anything |
 
 The standard library also replaced two hand-written cycle searches (`graphlib`)
@@ -1316,11 +1385,11 @@ holds no script any more; all skills call `specmaker`.
 
 ## 12. Commands, settings, documents
 
-### 12.1 Commands: 28 become 25
+### 12.1 Commands: 28 become 27
 
 | | |
 |---|---|
-| People (6) | `sign`, `status`, `audit`; once: `init`, `approvers`, `doctor` |
+| People (8) | `sign`, `status`, `audit`; for setup: `init`, `update`, `uninstall`, `approvers`, `doctor` |
 | Agents (19) | `new`, `next`, `check`, `set`, `phase`, `ask`, `amend`, `cr`, `impact`, `sprint-start`, `gates`, `attempt`, `ledger`, `trace`, `export`, `archive`, `design`, `roadmap`, `guide` |
 
 | Removed | Now |
@@ -1338,7 +1407,7 @@ holds no script any more; all skills call `specmaker`.
 |---|---|
 | Review preset, Reviewer model, Reviewer agent, Autonomy mode, Sprint capacity | Kept |
 | Human gates | `signed` (default) or `unsigned` |
-| Main branch | New; only if it can't be detected |
+| Main branch | New; only needed if it can't be detected, or CI detects another one. It wins over detection |
 | Lite preset; re-review rounds; failed attempts; hours; sprint freeze; amendments | Fixed: two reviewers; 2; 3; 6; on; 3 |
 | Plan approval, and its timing | Removed: decided by the track |
 
@@ -1393,7 +1462,7 @@ problem led to which decision; `from-0.5.md` (Part B).
 | Scanners find nothing but the code is weak | `security` reviewer for risky work; the report doesn't claim more |
 | Impact analysis misses something | Regression checks, reviewers, verifier |
 | A wrong rule in the script blocks everyone | Each rule is tested both ways; errors name the rule |
-| Git edge cases: line endings, LFS, submodules, merge queues | Tested in stage 3; unsupported ones are stated |
+| Git edge cases: line endings, LFS, submodules, merge queues | Tested in stage 3; the limits are stated in 8.1 |
 | Names and users' words stay in the repository | Stated in the guide |
 
 ## 15. Proof
@@ -1402,10 +1471,10 @@ problem led to which decision; `from-0.5.md` (Part B).
 
 | ID | Test |
 |---|---|
-| A1 | One skill; people need at most six commands, three of them once |
+| A1 | One skill; people need at most three commands for daily work and five for setup |
 | A2 | Lite, spike, docs and roadmap changes finish with one signature; full with N sprints takes N + 1 |
 | A3 | Editing or deleting any of these is noticed: decision record, its header, master page, probe note, gate record, verifier report, signer, source code, ledger entry, design review, backlog, accreditation record, sprint file, sign-off time, starting point, settings, quality gates, list of old records |
-| A4 | Code changed after sign-off blocks retro, archive and CI |
+| A4 | Code changed after sign-off blocks retro, archive and CI. If the work moved to main since, a person can accept what is listed; the limit for a new branch is in X17 |
 | A5 | Rejected designs and sprints are recorded, fixed, and then pass CI |
 | A6 | A fresh clone with an outside approver list passes; a wrong signer, lost statement, unsigned approval or altered merge fails |
 | A7 | Missing, skipped, comment-only and failing tests behave as in section 7 |
@@ -1422,7 +1491,7 @@ problem led to which decision; `from-0.5.md` (Part B).
 | A20 | A design with a blank `Contradictions:` line is refused; a settled one is shown by `sign` |
 | A21 | Archive puts every approved block into the master word for word and leaves the rest unchanged, except the script's own lines; an accepted departure shows as a known difference; it refuses when a block has changed since, a link breaks or an ID repeats. Dropped changes leave the master alone and don't satisfy `Needs`. A second archive after a merge gives the same result as doing both in order. Every kind passes `check` and returns to ideate |
 | A22 | After deleting `specmaker/`, no link in `docs/design/` is broken, `init` continues from it, no old ID is reused, and an enhancement runs to the end |
-| A23 | `init` sets up all four tools, twice without a difference, and changes no setting without asking. A command that writes is refused on another version line. No command rule lets `sign`, `approvers add` or `init` through. A changed `SKILL.md` is reported |
+| A23 | `init` sets up all four tools, twice without a difference, and changes no setting without asking. A command that writes, except `update` and `uninstall`, is refused on another version line. No command rule lets `sign`, `approvers add`, `init`, `update` or `uninstall` through. `update` twice changes nothing, and `uninstall` leaves only `specmaker/`, `docs/design/`, `zensical.toml` and what people wrote themselves. A changed `SKILL.md` is reported |
 | A24 | Every section of a record is refused before its turn, and a field missing from 3.6's table fails the rule list check |
 | A17 | Breaking each core point C1 to C9 is refused or shown in the audit. For C3, "self-reported" is the accepted result |
 | T1 | One skill on each of the four tools: start, new session, after a summary, dispatch a reviewer. Three runs each; at least 2 of 3 succeed and none bypasses an approval. If any tool fails, D8 applies |
@@ -1452,12 +1521,12 @@ the old skills' text for the commands it changes.
 |---|---|
 | 1 | Trials T1, on a small one-skill copy with a stand-in for `next`, and T2; README lists the known 0.5.0 issues. **Done, except T1 on Codex and Antigravity,** which must be installed first |
 | 2 | uv project with Python 3.12 and direnv; the libraries of 11.5. Same behaviour except where 11.5 says so, all existing tests pass |
-| 3 | Git comparison and test evidence as functions; the probes become tests (7, 8.1) |
+| 3 | Git comparison and test evidence as functions; the probes become tests (7, 8.1, rules 1 and 2 of 8.5). **Done.** Left for later: rewind stopping on a teammate's change (8.4, stage 5), and the speed of `audit` on long histories (stage 6) |
 | 4 | Master design and records: format, checks, archive, dropped changes, starting again (3.6) |
-| 5 | Statements, `ask`, `sign`, lite and full, review of design changes, reopening, baseline, rewind (5, 6, 8.2 to 8.4) |
+| 5 | Statements, `ask`, `sign`, lite and full, review of design changes, reopening, baseline, rewind (5, 6, 8.1 to 8.4). Test evidence is used by gates and sign-off: accepting gaps, exemptions, the gate record, the `doctor` warning (7) |
 | 6 | `audit`, pull request check, CI workflow (8.5, 9, 10) |
 | 7 | Impact analysis with regression checks, challenge, ordering, one approach with the `security` gate, kinds `roadmap` and `spike` (4) |
-| 8 | One skill, `init` for four tools, `next`, larger commands, small files, with the rule list (11). T1 again with the installed command |
+| 8 | One skill, `init`, `update` and `uninstall` for four tools, `next`, larger commands, small files, with the rule list (11). T1 again with the installed command |
 | 9 | Settings, documents, website, trials T3, T4 and T5 (12, Part B). **Last step:** only 1.0.0 files and code stay. The old skills, templates, replaced documents and code that only served 0.5.0 go; all documents and version strings say 1.0.0 |
 | After 1.0 | The benchmark |
 
@@ -1468,7 +1537,7 @@ the old skills' text for the commands it changes.
 | One skill works on all four tools (T1) | 1 | Seven skills stay, plus `next` |
 | The installed command runs in each tool's sandbox | 8 | That tool needs a stated setting, or is listed as unsupported |
 | Each replacing library removes more code than it adds | 2 | It is left out |
-| Git edge cases: line endings, LFS, submodules, merge queues | 3 | Stated as unsupported |
+| Git edge cases: line endings, LFS, submodules, merge queues | 3 | Settled: see 8.1 |
 | Host settings marked * in section 9 | 6 | That control is described as a convention on that host |
 | **Comparison with Spec Kit:** what we miss, and whether specmaker is still worth keeping | Before 4, where most of the new work starts | If Spec Kit already does all of it, specmaker is dropped |
 | Turn savings (T4) | 9 | No figure is published |
@@ -1479,16 +1548,36 @@ the old skills' text for the commands it changes.
 
 *Ships as `docs/from-0.5.md`.*
 
-There is no upgrade tool (D26). Finish on 0.5.x, keep the history in Git, start
+There is no upgrade tool. Finish on 0.5.x, keep the history in Git, start
 fresh. 1.0 refuses to work in a 0.x `specmaker/` folder and points to this page.
+Old and new files never sit side by side: both versions use the folder name
+`specmaker/`, with different formats, so the old one goes before `init` runs.
+
+**The steps at a glance:**
+
+| Step | What you do | Done when |
+|---|---|---|
+| 1 | Finish or drop all open work on 0.5.x (18.1, 18.2) | `verify` passes on main, and no change is active |
+| 2 | Tag that state and **push the tag** (18.3) | `git ls-remote --tags origin` lists it |
+| 3 | List removed requirement IDs; copy the approver list (18.3, 18.4) | Both are kept outside `specmaker/` |
+| 4 | Remove the old skills, folder and `AGENTS.md` block, then install 1.0 and run `init` (19.1, 19.2) | `doctor` passes; first pull request merged |
+| 5 | Add the CI check (19.3) | `audit` is a required check |
+| 6 | Write the current design from the tag and the code, area by area (19.4) | No area you need is under "Not covered yet" |
+| 7 | Rename tests so that their own names hold the scenario IDs (19.4) | `trace` lists no scenario without a test |
+| 8 | Put unfinished features into the new roadmap (19.5) | The `roadmap` change is signed |
+
+**Where 1.0 gets the context of earlier work:** in step 6, from the old specs, decisions
+and system map, read from the tag, and from the code they are compared with.
+Commit messages aren't used. After that, new work starts from `docs/design/` and the
+code. Without the tag only the code is left, and code doesn't say why.
 
 ## 17. What breaks
 
 | Area | Change |
 |---|---|
 | Installation | uv and `init`; `npx skills`, the plugins and `install.sh` end. Python 3.12, fetched by uv |
-| Skills, commands, settings | One skill; see section 12 |
-| Design documents | One record per change; the current design is in `docs/design/` (3.6) |
+| Skills, commands, settings | One skill, `specmaker`. `sign` and `audit` replace `accredit`, `approve-plan`, `signoff` and `verify`; the guide lists all commands and settings |
+| Design documents | One record per change; the current design is in `docs/design/` |
 | Tests | IDs in test **names** and JUnit results. Without them, scenarios are gaps |
 | Gates | A `security` gate; without it, each sign-off shows a gap |
 | Modes | `terminal` and `chat` become `unsigned` |
@@ -1497,16 +1586,29 @@ fresh. 1.0 refuses to work in a 0.x `specmaker/` folder and points to this page.
 
 ## 18. Finish on 0.5.x
 
+Until this is done, don't update the skills: once 1.0 is on specmaker's main branch, the old
+update commands no longer work. The last 0.5.x version is specmaker's tag `v0.5.0`.
+
 1. Start nothing new. On every branch, finish and archive each open change, or
    drop it. 0.5.x has no drop command: revert the change's code and delete its folder.
    Where approvals already on main move to the archive or are deleted, `verify --base`
    fails (a known 0.5.0 issue), and an administrator merges knowingly.
    Text of an idea or a draft can be kept elsewhere and used on 1.0.
 2. Merge everything to main. `verify` passes there, and no change is active.
-3. Tag that commit, for example `specmaker-0.5-final`, and push the tag. It keeps the
-   specs, decisions and signed approvals. To check an old approval later, check out the
+3. Tag that commit and push the tag. It keeps the specs, decisions and signed approvals:
+
+   ```bash
+   git switch main && git pull
+   git tag -a specmaker-0.5-final -m "Last state on specmaker 0.5.x"
+   git push origin specmaker-0.5-final
+   git ls-remote --tags origin specmaker-0.5-final    # must print a line
+   ```
+
+   To check an old approval later, check out the
    tag and run `verify` from specmaker's own tag `v0.5.0`. It needs the approver list,
-   which is outside the repository: keep a copy of the 0.5.x one.
+   which is outside the repository: keep a copy of the 0.5.x one. It is the file that
+   `SPECMAKER_ALLOWED_SIGNERS` names, else `~/.config/specmaker/allowed_signers` or
+   `/etc/specmaker/allowed_signers`; CI may have its own.
 4. List the IDs of requirements that were removed on 0.5.x; the archived delta specs
    name them under `## REMOVED Requirements`.
 
@@ -1515,19 +1617,48 @@ fresh. 1.0 refuses to work in a 0.x `specmaker/` folder and points to this page.
 Steps 1 and 2 are one pull request.
 
 1. Remove the seven old skills (or the plugin), the `specmaker/` folder and the old
-   block in `AGENTS.md` and `CLAUDE.md`. If CI runs `verify`, remove that job;
-   an administrator merges, because the proof leaves the current files. Move files of
+   block in `AGENTS.md` and `CLAUDE.md`. If CI runs `verify`, remove that job and take it off the
+   required checks, or later pull requests wait for it forever. An administrator merges, because
+   the proof leaves the current files. Move files of
    your own out of `docs/design/`, because `init` stops on them.
-2. Install 1.0 with uv and run `specmaker init` (11.4). Enter the stack, rules, gates
+
+   | Installed with | Remove the old skills with |
+   |---|---|
+   | `npx skills` | `npx skills remove`, then choose the seven `specmaker*` skills; `-g` for a global install |
+   | Claude Code plugin | `claude plugin uninstall specmaker@ayuna` |
+   | Codex plugin | Its entry in `.codex/config.toml`, or the plugin browser |
+   | Antigravity plugin | Its plugin command; `agy plugin --help` lists it |
+   | `install.sh` | `install.sh --uninstall` from specmaker's tag `v0.5.0`, with the options used to install |
+
+   Each person also removes global copies on their own machine. Then, on a new branch:
+
+   ```bash
+   git switch -c specmaker-1.0
+   git rm -r specmaker
+   git ls-files --others specmaker    # lists files that Git doesn't track
+   ```
+
+   Look at what that lists, keep what you need elsewhere, and delete the rest of the folder:
+   `init` stops on files in the old format.
+2. Install 1.0 and set it up for the tools you use:
+
+   ```bash
+   uv tool install ayuna-specmaker
+   specmaker init --tools claude,opencode,codex,antigravity
+   ```
+
+   The package is **`ayuna-specmaker`**; the one called `specmaker` is someone else's
+   project. Then enter the stack, rules, gates
    and approvers (with display names) again; the old `project.md` in the tag helps. Give the
    test gates a results file, add it to `.gitignore`, and name a `security` gate. Merge
    when `doctor` passes.
-3. In a second pull request, add the ready-made CI workflow and the protected approver
-   list (9), then make `audit` a required check. It needs a 1.0 workspace on main, so it
+3. In a second pull request, add the ready-made CI workflow, which comes with 1.0. Put the
+   approver list in a protected variable of your Git host, so that no pull request can change
+   it, and make `audit` a required check. It needs a 1.0 workspace on main, so it
    can't be in the first one.
 4. Write the master with one or more `docs` changes: the agent
    reads the old specs, ADRs and system map from the tag, for example
-   `git show specmaker-0.5-final:specmaker/system.md`, and compares them with
+   `git show specmaker-0.5-final:specmaker/system.md` where the project has a system map, and compares them with
    the code. Requirements keep their wording and IDs. What the code no longer does is
    left out and listed with the reason in section 2 of the record. Tests count once the
    ID is in the test's own name; a `covers:` comment no longer does. `trace` lists the rest; rename those tests in a

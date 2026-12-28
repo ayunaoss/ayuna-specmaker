@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="10" failures="3" errors="0" time="0.236">
+  <testsuite name="undefined" errors="0" failures="3" skipped="1" time="0.116" tests="10">
+    <testcase classname=" EXP-01.1 joins values" name=" EXP-01.1 joins values" time="0.002">
+    </testcase>
+    <testcase classname=" EXP-01.10 other" name=" EXP-01.10 other" time="0">
+    </testcase>
+    <testcase classname=" EXP-01.2 skipped" name=" EXP-01.2 skipped" time="0">
+      <skipped />
+    </testcase>
+    <testcase classname=" EXP-01.3 fails" name=" EXP-01.3 fails" time="0.003">
+      <failure>...</failure>
+    </testcase>
+    <testcase classname=" EXP-01.5 one case fails 1" name=" EXP-01.5 one case fails 1" time="0">
+    </testcase>
+    <testcase classname=" EXP-01.5 one case fails 2" name=" EXP-01.5 one case fails 2" time="0">
+      <failure>...</failure>
+    </testcase>
+    <testcase classname="setup EXP-01.6 setup breaks" name="setup EXP-01.6 setup breaks" time="0">
+      <failure>...</failure>
+    </testcase>
+    <testcase classname=" EXP-01.7 all cases pass a" name=" EXP-01.7 all cases pass a" time="0">
+    </testcase>
+    <testcase classname=" EXP-01.7 all cases pass b" name=" EXP-01.7 all cases pass b" time="0">
+    </testcase>
+    <testcase classname=" EXP-01.8 planned" name=" EXP-01.8 planned" time="0">
+    </testcase>
+    <testcase classname="EXP-01.9 group id only in group" name="EXP-01.9 group id only in group" time="0">
+    </testcase>
+  </testsuite>
+</testsuites>

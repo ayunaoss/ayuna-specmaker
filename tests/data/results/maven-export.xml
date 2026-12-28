@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="demo.ExportTest$EXP_01_9" time="0.002" tests="10" errors="0" skipped="1" failures="2">
+  <testcase name="EXP_01_7_all_cases_pass(int)[1]" classname="demo.ExportTest" time="0.008" />
+  <testcase name="EXP_01_7_all_cases_pass(int)[2]" classname="demo.ExportTest" time="0.002" />
+  <testcase name="EXP_01_5_one_case_fails(int)[1]" classname="demo.ExportTest" time="0.003" />
+  <testcase name="EXP_01_5_one_case_fails(int)[2]" classname="demo.ExportTest" time="0.003">
+    <failure message="expected: &lt;1&gt; but was: &lt;2&gt;" type="org.opentest4j.AssertionFailedError">...</failure>
+  </testcase>
+  <testcase name="EXP_01_1_joins" classname="demo.ExportTest" time="0.001" />
+  <testcase name="EXP_01_2_skipped" classname="demo.ExportTest" time="0.0">
+    <skipped message="void demo.ExportTest.EXP_01_2_skipped() is @Disabled" />
+  </testcase>
+  <testcase name="displayOnly" classname="demo.ExportTest" time="0.0" />
+  <testcase name="EXP_01_10_other" classname="demo.ExportTest" time="0.0" />
+  <testcase name="EXP_01_3_fails" classname="demo.ExportTest" time="0.001">
+    <failure type="...">...</failure>
+  </testcase>
+  <testcase name="idOnlyInGroup" classname="demo.ExportTest$EXP_01_9" time="0.001" />
+</testsuite>

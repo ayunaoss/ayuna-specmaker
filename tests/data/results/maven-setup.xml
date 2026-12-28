@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="demo.SetupTest" time="0.043" tests="1" errors="1" skipped="0" failures="0">
+  <testcase name="EXP_01_6_setup_breaks" classname="demo.SetupTest" time="0.022">
+    <error message="setup" type="java.lang.RuntimeException">...</error>
+  </testcase>
+</testsuite>

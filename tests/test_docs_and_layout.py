@@ -310,7 +310,9 @@ class CodeLayout(unittest.TestCase):
     LAYERS: ClassVar = ["markdown", "util", "workspace", "files", "specs", "documents", "unknowns", "sizing", "system.map", "system.delta",
               "system.contracts", "system.check", "backlog", "trace", "roadmap", "merge", "gates", "approvals", "phases",
               "requests", "doctor", "commands.setup", "commands.lifecycle", "commands.sprint",
-              "commands.changes", "commands.records", "cli"]
+              "commands.changes", "commands.records", "cli",
+              # not used by a command yet (design-1.0.md, stages 5 and 6)
+              "git.states", "git.compare", "evidence.results"]
 
     def modules(self) -> dict:
         return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f
