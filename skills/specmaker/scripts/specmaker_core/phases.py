@@ -442,6 +442,12 @@ def deviation_paths(text: str) -> List[str]:
     return out
 
 
+def deviated_files(c: Change, n: int) -> List[str]:
+    """What the sprint's deviations name, less what git would refuse as a path. A name that is no file matches nothing."""
+    return [p for x in sprint_deviations(c, n) for p in deviation_paths("- " + x)
+            if p[0] not in ":/-" and ".." not in p.split("/")]
+
+
 def check_boundary(c: Change, n: int, b: Backlog) -> Report:
     """Changed files must be inside the sprint's task file boundary or be declared as deviations."""
     rep = Report()

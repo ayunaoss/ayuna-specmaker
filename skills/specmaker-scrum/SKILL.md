@@ -46,7 +46,8 @@ Call the printed folder `SM`; run `python3 $SM/scripts/specmaker.py` from the pr
 - Ask the user two things, one at a time:
   - Sprint capacity in points: how much they can review and sign off in one
     sprint. The default is `project.md` → `Sprint capacity` (8).
-  - Who does the work (agent, humans, or both). Tasks that need a human, such
+  - Who does the work (agent, humans, or both). If people write much of the
+    code, capacity must allow for that too: points count only review. Tasks that need a human, such
     as credentials, vendor accounts or manual QA, get `owner: human`.
 
 ### 2. Structure
@@ -72,7 +73,7 @@ Copy `assets/templates/backlog.md` to `changes/<id>/backlog.md`.
     spec). Its tasks delete the code and the tests that name the old
     scenarios. Every REMOVED requirement needs such a story.
 - **Tasks** (`- [ ] T<story>.<n> <imperative> - files: <paths>`) are concrete
-  steps of a few hours each. The paths must come from the LLD File Boundary
+  steps: one clear action whose result can be checked. The paths must come from the LLD File Boundary
   (`check` refuses any other), and lie in a component, if there is a system
   map. A task asks for nothing the design lacks. Every user of a
   breaking contract gets a task that updates it in this change.
@@ -94,7 +95,7 @@ has started.
   stories building what an unknown affects depend on its spike and come later.
 - Fill in the `## Sprint Plan` table. Map LLD phases to sprints in order. Keep
   dependencies in the same or an earlier sprint. Stay within capacity (`check`
-  refuses more), and leave slack for fixes. Each sprint has a goal that a person
+  refuses more); it is a ceiling, not a target. Each sprint has a goal that a person
   can demo.
 - Stories marked `Won't` stay in the file, out of the plan, as a record of
   what was dropped.

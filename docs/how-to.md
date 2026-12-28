@@ -685,7 +685,11 @@ summed and trackers get the number they expect. A team that keeps points writes
 | Appetite: the most sprints a change is worth | 3 (full), 1 (lite) | `S set <id> appetite 4`; a human gate once the design is approved |
 | Capacity of a sprint | 8 points | `project.md` → `Sprint capacity`; a backlog may state less |
 | Failed attempts at one problem | 3 | `project.md` → `Max failed attempts` |
-| Hours on one story | 6 | `project.md` → `Max hours per story` |
+| Hours of work on one story | 6, without the time spent waiting for a person | `project.md` → `Max hours per story` |
+
+The limits do not depend on how fast the agent writes. They are starting points:
+adjust them from what your retros show. Points leave out the effort of writing
+code, so if people write much of it, set a capacity that allows for that.
 
 All of this applies to changes created by version 0.5.0 or later. A change
 already in flight keeps its points, its epics and the checks it started with.
@@ -765,9 +769,9 @@ For each story, the agent:
 4. ticks the tasks
 5. logs progress in `sprints/sprint-01.md`
 
-When the same problem has failed three times, or a story has run for six hours,
-the agent stops and asks you instead of trying again
-(`S attempt <id> S1 --failed "..."`; `gates` counts by itself). Answer with a
+When the same problem has failed three times, or the agent has worked on a story
+for six hours (time spent waiting for you does not count), it stops and asks you
+instead of trying again (`S attempt <id> S1 --failed "..."`; `gates` counts by itself). Answer with a
 hint, a smaller story or a design change; it records your answer with
 `--resume` and carries on.
 
@@ -795,9 +799,16 @@ Agent: Please run in your terminal:
            python3 .agents/skills/specmaker/scripts/specmaker.py signoff idle-session-timeout 1 --by alex@example.com
 ```
 
+**Read the code of every M and L story before you sign**, or have someone you
+name read it. The agent gives you the `git diff` command for each
+(`S check <id> sprint:1` prints them, and so does `signoff`), and signing
+confirms it. For XS and S stories the evidence
+is enough.
+
 As with the verdict, you run it and touch your key. The signed statement binds
 the sprint run, the digest of the gate record, the verifier report's name and
-digest, and every deviation and finding you accept. Re-running gates or replacing the report after you sign is
+digest, the stories whose code you confirm was read, and every deviation and
+finding you accept. Re-running gates or replacing the report after you sign is
 detected. In `terminal` mode you type your name instead; in `chat` mode the
 agent runs the command with `--by` itself.
 
@@ -1754,7 +1765,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `amend --wording-only` | `S amend add-sso --wording-only --reason "typo"` | Human gate: meaning-neutral fix; no new reviews needed, no sprints reopened; refused if any requirement or scenario ID changes |
 | `approve-plan` | `S approve-plan add-sso --by alex@example.com` | Human gate: approve the complete backlog tree and sprint plan; required before `phase <id> sprint` and again after any plan change (per `Plan approval`) |
 | `sprint-start` | `S sprint-start add-sso 2 [--accept-prior "<reason>" --by <approver>]` | Previous sprints must be signed off and the plan approved; refuses code changed since the last checkpoint unless a person accepts it (`--accept-prior`, a human gate); records the git base |
-| `attempt` | `S attempt add-sso S3 --failed "timeout test still fails"` | Counts failed attempts and hours on a story (or `verifier`) of the active sprint; without an option it starts the clock. Exit 1 and STOP at a limit (§4.5); `--resume "<what the user decided>"` starts the counts again |
+| `attempt` | `S attempt add-sso S3 --failed "timeout test still fails"` | Counts failed attempts and hours on a story (or `verifier`) of the active sprint; without an option it starts the clock, and `--wait "<what for>"` stops it while a person is needed. Exit 1 and STOP at a limit (§4.5); `--resume "<what the user decided>"` starts the counts again |
 | `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); writes `reviews/sprint-NN-gates.json` |
 | `trace` | `S trace add-sso --out reviews/trace.md --strict` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them |
 | `signoff` | `S signoff add-sso 2 --by alex@example.com` | Human sign-off; re-checks all evidence; `--accept-gaps` and `--accept-findings` record what you accept; same signed, terminal and chat rules as `accredit` |

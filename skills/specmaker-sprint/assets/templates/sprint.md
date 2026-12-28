@@ -30,6 +30,7 @@
 - Trace: [reviews/sprint-NN-trace.md](../reviews/) - <!-- n/n scenarios with tests -->
 - Verifier: [reviews/sprint-NN-verification.md](../reviews/) - <!-- verdict -->
 - Manually verified scenarios: <!-- ID - how - by whom, or "none" -->
+- Code read by a person: <!-- each M and L story - by whom, or "no M or L story" -->
 - Known issues carried forward: <!-- or "none" -->
 
 ## Demo

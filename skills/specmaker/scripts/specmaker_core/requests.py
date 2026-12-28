@@ -59,7 +59,7 @@ def reopen_affected_sprints(c: "Change", rec: dict) -> List[str]:
                       for sc in b.stories[sid].covers if sc.rsplit(".", 1)[0] in changed})
         if hit:
             s.setdefault("history", []).append({k: v for k, v in s.items() if k != "history"})
-            for k in ("by", "via", "at", "context", "accepted_gaps", "deviations", "accepted_findings"):
+            for k in ("by", "via", "at", "context", "accepted_gaps", "deviations", "accepted_findings", "code_read"):
                 s.pop(k, None)  # the signed sign-off lives on in history only
             s.update({"status": "reopened", "reopened_at": now(), "reopen_scenarios": hit})
             out.append(f"sprint {n} REOPENED: its stories cover changed scenarios {', '.join(hit)}; "

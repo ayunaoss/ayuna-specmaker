@@ -20,6 +20,7 @@ DEFAULT_APPETITE = {"full": 3, "lite": 1}   # sprints
 DEFAULT_CAPACITY = 8                        # points per sprint: one L and one M
 MAX_ATTEMPTS = 3
 MAX_HOURS = 6
+READ_CODE = ("M", "L")   # at sign-off a person has read the diff of these; for smaller stories the evidence is enough
 
 
 def sized(c: Change) -> bool:
@@ -78,6 +79,48 @@ def hours_since(at: str) -> float:
     return (datetime.now(timezone.utc) - t).total_seconds() / 3600
 
 
+def hours_waited(work: dict) -> float:
+    """Hours spent waiting for a person, with the wait that is still going on."""
+    past, wait = work.get("waited"), work.get("waiting")
+    return (past if isinstance(past, (int, float)) else 0.0) + \
+        (hours_since(str(wait.get("at"))) if isinstance(wait, dict) else 0.0)
+
+
+def hours_worked(work: dict) -> float:
+    return hours_since(str(work.get("started"))) - hours_waited(work)
+
+
+def start_wait(work: dict, what: str) -> None:
+    """Stop the clock. A second wait replaces the reason and keeps the time the first one began."""
+    wait = work.get("waiting")
+    work["waiting"] = {"at": wait.get("at") if isinstance(wait, dict) else now(), "what": what}
+
+
+def end_wait(work: dict) -> None:
+    """Work on the story goes on: the wait no longer counts, and the clock runs again."""
+    if "waiting" in work:
+        work["waited"] = round(hours_waited(work), 3)
+        del work["waiting"]
+
+
+def pause_finished(sprint: dict, finished: List[str]) -> None:
+    """A finished story's clock stops, so that verification, sign-off and later stories do not count as its hours."""
+    work = sprint.get("work")
+    for k in finished:
+        w = work.get(k) if isinstance(work, dict) else None
+        if isinstance(w, dict) and w.get("started") and not w.get("stopped") and not w.get("waiting"):
+            start_wait(w, "finished")
+
+
+def sizes_at_start(sprint: dict) -> dict:
+    sizes = sprint.get("sizes")
+    return {k: v for k, v in sizes.items() if isinstance(v, str)} if isinstance(sizes, dict) else {}
+
+
+def larger_size(a: str, b: str) -> str:
+    return max(a, b, key=lambda s: SIZE_POINTS.get(s, 0))
+
+
 def note_failure(ws: Workspace, work: dict, what: str, timed: bool) -> Optional[str]:
     """Record a failed attempt. Returns the reason to stop, if a limit is reached."""
     work.setdefault("failed", []).append({"at": now(), "what": what})
@@ -87,7 +130,7 @@ def note_failure(ws: Workspace, work: dict, what: str, timed: bool) -> Optional[
 
 
 def note_time(ws: Workspace, work: dict) -> Optional[str]:
-    if not work.get("stopped") and work.get("started") and hours_since(work["started"]) >= max_hours(ws):
+    if not work.get("stopped") and work.get("started") and hours_worked(work) >= max_hours(ws):
         work["stopped"] = f"{max_hours(ws)} hours without finishing"
     return work.get("stopped")
 
@@ -97,7 +140,14 @@ def overdue(ws: Workspace, sprint: dict, unfinished: List[str]) -> List[Tuple[st
     work = sprint.get("work")
     return [(k, f"{max_hours(ws)} hours without finishing") for k in unfinished
             if isinstance(work, dict) and isinstance(work.get(k), dict) and not work[k].get("stopped")
-            and work[k].get("started") and hours_since(work[k]["started"]) >= max_hours(ws)]
+            and work[k].get("started") and hours_worked(work[k]) >= max_hours(ws)]
+
+
+def waiting_work(sprint: dict) -> List[Tuple[str, str]]:
+    """[(story, what it waits for)]: the clock of these stories is stopped."""
+    work = sprint.get("work")
+    return [(k, str(w["waiting"].get("what", "a person"))) for k, w in sorted(work.items())
+            if isinstance(w, dict) and isinstance(w.get("waiting"), dict) and not w.get("stopped")] if isinstance(work, dict) else []
 
 
 def stopped_work(sprint: dict) -> List[Tuple[str, str]]:

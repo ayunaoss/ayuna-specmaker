@@ -76,9 +76,11 @@ In dependency order:
    boundaries if the user's workflow allows.
 
 **Stop rule** (`$SM/references/sizing.md`): run `attempt <id> S3` when you begin
-story S3, and `attempt <id> S3 --failed "<what still fails>"` after each fix
+story S3 or go on with it after a break, and `attempt <id> S3 --failed "<what still fails>"` after each fix
 that did not work. After 3 failed attempts or 6 hours it says STOP: report to
-the user and end your turn. Never use `--resume` before they answer.
+the user and end your turn. Never use `--resume` before they answer. Whenever
+you end your turn with a story unfinished, first run
+`attempt <id> S3 --wait "<what you need>"`, so waiting does not count.
 
 You may delegate a story to a subagent: give it the story, its LLD sections
 and the rules below, and review its diff before ticking.
@@ -134,8 +136,9 @@ When every committed story is done:
 
 Fill in the sprint file's Verification section: the gates, trace and verifier
 results, deviations, and known issues. List every deviation and open Major
-to the user: signing accepts them. Add a short demo: commands or steps
-that show the sprint goal working. Then ask:
+to the user: signing accepts them. Give them the `git diff` commands that `check
+<id> sprint:N` prints for M and L stories: a person reads that code before
+signing (`sizing.md`). Add a short demo: commands or steps that show the sprint goal working. Then ask:
 **"Do you sign off sprint N? Reply yes with your approver identity, or tell me
 what is missing."** End your turn. If you cannot ask, stop (conventions §4a).
 

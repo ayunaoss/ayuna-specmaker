@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import re
+import shlex
 from typing import Dict, List, Optional, Tuple
 
 from .documents import outside_boundary
 from .files import guarded, SCENARIO_ID_RE, skip_path, task_paths
 from .sizing import (
-    POINTS_SIZE, SIZE_POINTS, sized, smallest_plausible_size, sprint_capacity,
+    larger_size, POINTS_SIZE, READ_CODE, SIZE_POINTS, sized, sizes_at_start, smallest_plausible_size, sprint_capacity,
 )
 from .specs import delta_scenarios, H2_RE, removed_reqs
 from .system.contracts import breaking_users, contracts_in, undeclared_contracts
@@ -202,6 +203,34 @@ def footprint(change: Change, s: Story) -> Tuple[int, int]:
     """(files, existing contracts) a story's tasks touch: how far its review reaches."""
     paths = sorted(set(task_paths(s)))
     return len(paths), len(contracts_in(paths, living_system(change.ws)[0]))
+
+
+def stories_to_read(c: Change, b: Backlog, n: int, deviated: List[str]) -> List[Tuple[str, str]]:
+    """[("S1 (M)", git command)]: the stories of sprint n whose code a person reads before signing it off.
+
+    The size counts as the larger of now and when the sprint started. The diff runs from before the change's first
+    code: a rerun, a moved story or accepted prior code must not hide code that nobody has read.
+    `deviated`: files changed outside the tasks, shown with every story. Tolerates hand-edited state."""
+    if not sized(c):
+        return []
+    sprints = c.state.get("sprints", {})
+    first = sprints.get("1", {})
+    past, prior = first.get("history"), c.state.get("accepted_prior")
+    first = next((h for h in past if isinstance(h, dict)), first) if isinstance(past, list) else first
+    base = first.get("base_sha")
+    for ap in prior if isinstance(prior, list) else []:
+        if isinstance(ap, dict) and str(ap.get("at")) <= str(first.get("started")):
+            base = ap.get("checkpoint") or base   # written before the first sprint, and accepted
+            break
+    began = sizes_at_start(sprints.get(str(n), {}))
+    out = []
+    for sid in b.plan.get(n, []):
+        s = b.stories.get(sid)
+        size = larger_size(s.size, began.get(sid, "")) if s else ""
+        if size in READ_CODE:
+            files = " ".join(shlex.quote(x) for x in sorted(set(task_paths(s) + deviated)))
+            out.append((f"{sid} ({size})", f"git diff {base or '<base>'} -- {files}"))
+    return out
 
 
 def check_backlog(change: Change) -> Tuple[Report, Optional[Backlog]]:

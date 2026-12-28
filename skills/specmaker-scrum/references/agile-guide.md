@@ -7,7 +7,7 @@
 | Epic: a roadmap milestone | Not sized | States an outcome someone cares about, not a component name |
 | Feature: a change | Its appetite, one to three sprints | A coherent slice of behaviour you could switch on behind one flag |
 | Story | XS to L | INVEST, below |
-| Task | A few hours | One clear action on named files; done or not done |
+| Task | Not sized | One clear action on named files; done or not done |
 
 ## INVEST (stories)
 
@@ -54,7 +54,7 @@ scenario.
   SSO and see their dashboard", not "Auth work".
 - Put risky or uncertain stories early, so problems surface while there is
   time to adjust.
-- Fill to about 80% of capacity.
+- Capacity is a ceiling, not a target. Plan below it when a story is uncertain.
 - Keep sprints short. The more an agent builds between two sign-offs, the
   harder each sign-off is.
 

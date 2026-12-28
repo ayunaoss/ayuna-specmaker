@@ -66,7 +66,7 @@ reviewer applies.
 - **Limits that match human review.** Stories are sized XS to L by the effort to
   review them, and map to story points. A change has an appetite in sprints, a
   sprint has a capacity, and an agent stops and asks after 3 failed attempts or
-  6 hours on a story.
+  6 hours of work on a story. A person reads the code of the larger stories.
 - **Decisions that outlive the change.** ADRs are promoted to a project-wide
   decision log when a change is archived.
 - **Change requests under control.** Requests are recorded and parked, and

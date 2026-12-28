@@ -243,6 +243,12 @@ class SignedAttacks(SignedGates):
         self.edit_state(lambda st: st["sprints"]["1"].pop("deviations"))
         self.fails("verify", "--require-signed", expect="differs from what was signed (deviations)")
 
+    def test_code_reading_is_bound_by_the_signature(self) -> None:
+        self.to_signed_off()
+        self.assertEqual(self.p.state()["sprints"]["1"]["code_read"], ["S1 (M)"])
+        self.edit_state(lambda st: st["sprints"]["1"].pop("code_read"))
+        self.fails("verify", "--require-signed", expect="differs from what was signed (code_read)")
+
     def test_removing_the_plan_guard_is_caught(self) -> None:
         self.to_signed_off()
         self.edit_state(lambda st: st.pop("plan_guard"))

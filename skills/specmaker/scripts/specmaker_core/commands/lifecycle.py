@@ -14,17 +14,17 @@ from ..approvals import (
     check_approvals, confirm_human, flagged_decisions, gate_cmdline, GATE_MODES, human_gate_mode, project_gate_mode,
     signers_file, writable_by_me,
 )
-from ..backlog import check_backlog, parse_backlog, plan_digest, plan_required, plan_with_verdict
+from ..backlog import check_backlog, parse_backlog, plan_digest, plan_required, plan_with_verdict, stories_to_read
 from ..documents import check_adrs, check_boundary_paths, HLD_REQUIRED, lint_doc, LLD_REQUIRED
 from ..files import guarded, PLAN_GUARD, set_checkpoint
 from ..merge import apply_archive, base_hashes, merge_change, promote_adrs
 from ..phases import (
-    check_review_reports, check_sprint, design_report, gate, next_step, REQUIRED_LENSES, review_lenses,
+    check_review_reports, check_sprint, design_report, deviated_files, gate, next_step, REQUIRED_LENSES, review_lenses,
     REVIEW_NAME_RE,
 )
 from ..requests import delta_req_hashes, reopen_affected_sprints
 from ..roadmap import ARCHIVE_DIR_RE, archived_ids, living_roadmap, milestone_of, ROADMAP_FILE, roadmap_progress
-from ..sizing import DEFAULT_APPETITE, FLAG as SIZING, overdue, sized, sprint_capacity, stopped_work, whole_number
+from ..sizing import DEFAULT_APPETITE, FLAG as SIZING, overdue, sized, sprint_capacity, stopped_work, waiting_work, whole_number
 from ..specs import check_removals, check_specs, delta_req_ids, delta_scenarios
 from ..system.check import check_system
 from ..system.delta import system_plan
@@ -129,6 +129,7 @@ def cmd_status(a: argparse.Namespace) -> int:
         act = active_sprint(c)
         info["stopped"] = [{"target": k, "reason": why} for k, why in
                            (stopped_work(c.state["sprints"][act]) if act else [])]
+        info["waiting"] = []
         ms = milestone_of(progress, c.id)
         info["milestone"] = ({k: ms[k] for k in ("name", "archived", "total", "current")} if ms else None)
         if c.p("backlog.md").is_file():
@@ -139,6 +140,8 @@ def cmd_status(a: argparse.Namespace) -> int:
                                "points": sum(s.points for s in b.stories.values()),
                                "points_done": sum(s.points for s in b.stories.values() if s.done)}
             if sized(c) and act:
+                info["waiting"] = [{"target": k, "for": what} for k, what in waiting_work(c.state["sprints"][act])
+                                   if k in b.stories and not b.stories[k].done]
                 info["stopped"] += [{"target": k, "reason": why} for k, why in overdue(
                     ws, c.state["sprints"][act], [s.id for s in b.stories.values() if not s.done and s.id in b.plan.get(int(act), [])])]
             if sized(c):
@@ -178,6 +181,8 @@ def cmd_status(a: argparse.Namespace) -> int:
                   + (f", {info['backlog']['capacity']} points each" if "backlog" in info else ""))
         for x in info["stopped"]:
             print(f"  STOPPED: {x['target']} ({x['reason']}); the user decides how to go on")
+        for x in info["waiting"]:
+            print(f"  waiting: {x['target']} ({x['for']}); its clock is stopped until `attempt {info['id']} {x['target']}`")
         for n, s in sorted(info["sprints"].items(), key=lambda kv: int(kv[0])):
             print(f"  sprint {n}: {s.get('status')}" + (f" by {s.get('by')}" if s.get("by") and s.get("status") == "signed-off" else ""))
         if info["requests"]:
@@ -254,6 +259,10 @@ def cmd_check(a: argparse.Namespace) -> int:
     else:
         for w, r in runs:
             print(r.render(w))
+            if w.startswith("sprint:") and c.p("backlog.md").is_file():
+                for label, cmd in stories_to_read(c, parse_backlog(read(c.p("backlog.md")))[0], int(w.split(":", 1)[1]),
+                                                  deviated_files(c, int(w.split(":", 1)[1]))):
+                    print(f"a person reads this code before sign-off, {label}: {cmd}")
     return 0 if total.ok else 1
 
 

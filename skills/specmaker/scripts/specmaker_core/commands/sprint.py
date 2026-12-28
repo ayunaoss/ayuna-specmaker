@@ -8,11 +8,11 @@ import os
 from typing import List, Optional
 
 from ..approvals import check_approvals, confirm_human, covered_req_digest, gate_cmdline
-from ..backlog import check_backlog, footprint, sprint_load, plan_approval_problem, plan_digest
+from ..backlog import check_backlog, footprint, parse_backlog, sprint_load, plan_approval_problem, plan_digest, stories_to_read
 from ..files import code_since_checkpoint, guarded, set_checkpoint
 from ..gates import gate_key, gate_plan, gates_file, run_gate
-from ..phases import check_sprint, sprint_deviations, verifier_findings
-from ..sizing import max_attempts, note_failure, note_time, sized, sprint_capacity, stop_message, stopped_work
+from ..phases import check_sprint, deviated_files, sprint_deviations, verifier_findings
+from ..sizing import end_wait, larger_size, max_attempts, note_failure, note_time, pause_finished, sized, sizes_at_start, sprint_capacity, start_wait, stop_message, stopped_work
 from ..specs import check_removals
 from ..trace import trace_matrix
 from ..util import die, now, read, sha256
@@ -32,6 +32,7 @@ def cmd_gates(a: argparse.Namespace) -> int:
     watch = sized(c) and s.get("status") == "active"   # the stop rule covers the sprint being built
     if watch:
         refuse_if_stopped(c, s, "gates")
+        pause_finished(s, finished_stories(c))
     results = []
     for g in plan:
         where = "" if g["cwd"] == "." else f" (in {g['cwd']})"
@@ -78,8 +79,13 @@ def refuse_if_stopped(c: "Change", sprint: dict, target: str) -> None:
             die(stop_message(c.id, k, why), code=1)
 
 
+def finished_stories(c: "Change") -> List[str]:
+    f = c.p("backlog.md")
+    return [k for k, st in parse_backlog(read(f))[0].stories.items() if st.done] if f.is_file() else []
+
+
 def cmd_attempt(a: argparse.Namespace) -> int:
-    """The stop rule: after 3 failed attempts, or 6 hours, on one story the agent asks instead of trying again."""
+    """The stop rule: after 3 failed attempts, or 6 hours of work, on one story the agent asks instead of trying again."""
     ws = Workspace.locate(a.root)
     c = ws.change(a.id)
     if not sized(c):
@@ -95,7 +101,12 @@ def cmd_attempt(a: argparse.Namespace) -> int:
         die(f"'{a.target}' is not a story of sprint {n} ({', '.join(s.get('stories', []))}), 'gates' or 'verifier'")
     all_work = s.setdefault("work", {})
     w = all_work.setdefault(a.target, {})
-    note = " ".join((a.failed or a.resume or "").split())
+    note = " ".join((a.failed or a.resume or a.wait or "").split())
+    if a.wait is not None:
+        if not story:
+            die("only a story has a clock to stop; `gates` and `verifier` count failures")
+        if not note:
+            die("--wait needs what you are waiting for, and from whom")
     if a.resume is not None:
         if not note:
             die("--resume needs what the user decided")
@@ -105,6 +116,12 @@ def cmd_attempt(a: argparse.Namespace) -> int:
         print(f"{a.target}: counts start again ({lid})")
         return 0
     if not w.get("stopped"):
+        finished = finished_stories(c)
+        pause_finished(s, [k for k in finished if k != a.target])
+        if a.target in finished:   # finished, and worked on again: the failures still count, the hours start anew
+            w["started"] = now()
+            w.pop("waited", None)
+            w.pop("waiting", None)
         w.setdefault("started", now())
         if a.failed is not None:
             if not note:
@@ -112,10 +129,18 @@ def cmd_attempt(a: argparse.Namespace) -> int:
             note_failure(ws, w, note, timed=story)
         elif story:
             note_time(ws, w)
+        if a.wait is None:
+            end_wait(w)
+        elif not w.get("stopped"):
+            start_wait(w, note)
     c.save()
     if w.get("stopped"):
         print(stop_message(c.id, a.target, w["stopped"]))
         return 1
+    if a.wait is not None:
+        print(f"{a.target}: the clock is stopped, waiting for: {note}. Run `attempt {c.id} {a.target}` "
+              f"when work goes on")
+        return 0
     print(f"{a.target}: {len(w.get('failed', []))} of {max_attempts(ws)} failed attempts, started {w['started']}")
     return 0
 
@@ -212,6 +237,10 @@ def cmd_sprint_start(a: argparse.Namespace) -> int:
         append_ledger(c, "decision", f"accepted {len(early)} file(s) changed before sprint {n}: {a.accept_prior} "
                       f"(by {by}, via {via})")
     old = sprints.get(str(n), {})
+    # sizes when the sprint started; starting an active sprint again must not make one smaller
+    sizes = {k: st.size for k, st in b.stories.items()}
+    if old.get("status") == "active":
+        sizes = {k: larger_size(v, sizes_at_start(old).get(k, "")) for k, v in sizes.items()}
     history = list(old.get("history", []))
     snapshot = {k: v for k, v in old.items() if k != "history"}
     if snapshot and (not history or history[-1] != snapshot):
@@ -219,6 +248,7 @@ def cmd_sprint_start(a: argparse.Namespace) -> int:
     prior = sorted(f.name for f in c.p("reviews").glob(f"sprint-{n:02d}-verification*.md")) if c.p("reviews").is_dir() else []
     sprints[str(n)] = {"status": "active", "started": now(), "stories": b.plan[n], "run": (old.get("run") or 0) + 1,
                        "base_sha": git(ws, "rev-parse", "HEAD"), **({"history": history} if history else {}),
+                       **({"sizes": sizes} if sized(c) else {}),
                        **({"prior_verifications": prior} if prior else {}),
                        # starting an active sprint again does not clear its failure counts
                        **({"work": old["work"]} if old.get("status") == "active" and old.get("work") else {})}
@@ -272,6 +302,10 @@ def cmd_signoff(a: argparse.Namespace) -> int:
     for kind, items in (("deviation from the plan", deviations), ("verifier finding", majors)):
         for x in items:
             print(f"signing off accepts this {kind}: {x}")
+    to_read = stories_to_read(c, b, n, deviated_files(c, n)) if b else []
+    code_read = [label for label, _ in to_read]
+    for label, cmd in to_read:
+        print(f"signing off confirms that a person has read the code of {label}: {cmd}")
     covered_reqs = sorted({sc.rsplit(".", 1)[0] for sid in (b.plan.get(n, []) if b else []) if sid in b.stories
                            for sc in b.stories[sid].covers})
     payload = {"action": "signoff", "sprint": n, "run": s.get("run"), "base_sha": s.get("base_sha"),
@@ -279,6 +313,7 @@ def cmd_signoff(a: argparse.Namespace) -> int:
                **({"plan_guard": True} if guarded(c) else {}),
                **({"deviations": deviations} if deviations else {}),
                **({"accepted_findings": accepted} if accepted else {}),
+               **({"code_read": code_read} if code_read else {}),
                "gates_digest": sha256(gf) if gf.is_file() else None,
                "verification": vf.name if vf.is_file() else None,
                "verification_digest": sha256(vf) if vf.is_file() else None,
@@ -286,7 +321,8 @@ def cmd_signoff(a: argparse.Namespace) -> int:
     by, via, ctx = confirm_human(ws, f"sign off sprint {n} of change '{c.id}'"
                             + (f" ACCEPTING untested scenarios {', '.join(gaps)}" if gaps else "")
                             + (f" ACCEPTING {len(deviations)} deviation(s): {'; '.join(deviations)}" if deviations else "")
-                            + (f" ACCEPTING verifier finding(s): {'; '.join(majors)}" if majors else ""), a.by,
+                            + (f" ACCEPTING verifier finding(s): {'; '.join(majors)}" if majors else "")
+                            + (f" CONFIRMING that a person has read the code of {', '.join(code_read)}" if code_read else ""), a.by,
                                  gate_cmdline(ws, *parts), c, payload)
     s.update({"status": "signed-off", "by": by, "via": via, "at": now(), "context": ctx})
     set_checkpoint(c, f"sprint {n} sign-off")
@@ -296,6 +332,8 @@ def cmd_signoff(a: argparse.Namespace) -> int:
         s["deviations"] = deviations
     if accepted:
         s["accepted_findings"] = accepted
+    if code_read:
+        s["code_read"] = code_read
     c.log("signoff", f"sprint {n} by {by} (via {via})")
     c.save()
     print(f"{c.id}: sprint {n} signed off by {by} (via {via})")

@@ -136,6 +136,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("target", help="story of the active sprint (S3), or gates, or verifier")
     x = s.add_mutually_exclusive_group()
     x.add_argument("--failed", metavar="WHAT", help="record a failed attempt: what was tried and what still fails")
+    x.add_argument("--wait", metavar="WHAT", help="you must wait for a person: stops the story's clock until the next `attempt`")
     x.add_argument("--resume", metavar="DECISION", help="after a STOP: what the USER decided; the counts start again")
     s.set_defaults(fn=cmd_attempt)
     s = sub.add_parser("ledger", help="append to (or print) the change's decision ledger")

@@ -136,8 +136,9 @@ class PhaseLoad(unittest.TestCase):
     shared files it is told to read first. Like the word budgets, a ceiling is a REVIEW TRIGGER: trim or move
     detail into on-demand references first; raise the number here, with a reason, only if the text is needed."""
 
-    PHASE_BYTES = 24_300          # about 6,000 tokens; the heaviest phase (accredit) is at 24 KB
-                                  # +100 for who runs the signers-file commands; +200 for the sprint's stop rule
+    PHASE_BYTES = 24_600          # about 6,000 tokens; the heaviest phase (accredit) is at 24 KB
+                                  # +100 for who runs the signers-file commands; +200 for the sprint's stop rule;
+                                  # +300 for the sprint's --wait and the code a person reads before signing
     DESCRIPTIONS_BYTES = 5_500    # all seven descriptions together, always loaded
 
     def first_reads(self, text: str) -> list:
@@ -255,7 +256,8 @@ class Brevity(unittest.TestCase):
               # +20 for the system-map rule that breaking-contract users are updated in the same change
               # +5: tasks stay inside the approved File Boundary
               # +60: sizes, capacity, the appetite, and what older changes keep, which the planning agent has to respect (detail in sizing.md)
-              "specmaker-scrum": 1235,
+              # +20: capacity has to allow for code people write, which only the planning agent can ask about
+              "specmaker-scrum": 1255,
               # consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
               # +20 for declaring contract changes, which propose alone can do;
               # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
@@ -265,7 +267,9 @@ class Brevity(unittest.TestCase):
               # +115 for building only what was approved: the rule has to be in front of the agent that writes the code,
               # and the verifier must be handed every approved document
               # +60 for the stop rule: it only works if the agent that keeps failing has it in view
-              "specmaker-sprint": 1225,
+              # +50: stopping the clock when a turn ends, and handing a person the diffs they must read before signing;
+              # both happen at a moment when the agent would not go back to sizing.md
+              "specmaker-sprint": 1275,
               # +15: wrong sizes and stops are retro facts
               "specmaker-retro": 1065,
               # triage discipline summarised in-skill (full rules in review-protocol.md)

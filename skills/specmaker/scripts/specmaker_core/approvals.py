@@ -213,8 +213,8 @@ def check_approvals(c: "Change", require_signed: bool = False, require_hardware:
             bad.append("plan_guard")
         if action == "accredit" and (pay.get("appetite") is not None) != sized(c):
             bad.append("sizing")
-        if action == "signoff":   # present only when the person accepted some
-            bad += [k for k in ("deviations", "accepted_findings") if pay.get(k) != rec.get(k)]
+        if action == "signoff":   # present only when the person accepted, or confirmed, some
+            bad += [k for k in ("deviations", "accepted_findings", "code_read") if pay.get(k) != rec.get(k)]
         for k, v in (facts.get("_bind") or {}).items():
             if k not in pay:
                 if c.dir.parent != c.ws.archive:   # an archived change cannot be signed again: nothing to act on
