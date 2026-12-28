@@ -66,7 +66,7 @@ class Drop(test_archive.Case):
         self.assertNotIn("src/app.py", out)
         p.sh("git rm -q src/session.py tests/test_session.py && git commit -qm undo")
         self.drop("idea")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_the_code_of_every_run_of_a_sprint_counts(self) -> None:
         p = self.p
@@ -118,7 +118,7 @@ class Drop(test_archive.Case):
         self.assertIn("changed after its approval: record (modified)", self.drop("idea", ok=False))
         f.write_text(good)
         self.drop("idea")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_a_drop_that_fails_leaves_no_trace(self) -> None:
         p = self.p

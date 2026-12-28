@@ -1,19 +1,16 @@
-"""Commands: init, verify, doctor."""
+"""Commands: init, doctor."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 import shutil
 import uuid
 from pathlib import Path
 
 from ..approvals.mode import project_mode
-from ..approvals.signers import MIN_OPENSSH, openssh_version, require_openssh, signers_file
-from ..approvals.statement import chain
-from ..approvals.verify import check_approvals
+from ..approvals.signers import MIN_OPENSSH, openssh_version, signers_file
 from ..doctor import (
     CANARY_RE,
     INSTRUCTION_FILES,
@@ -22,17 +19,18 @@ from ..doctor import (
     probe_state_file,
     write_agents_block,
 )
-from ..files import ws_rel
 from ..git.states import NoComparison, Repo
+from ..hosts import host_lines
 from ..model.attempts import archived_changes
 from ..model.blocks import README, read_page, write_page
-from ..model.design_files import lock_drift
 from ..model.header import read_head
 from ..model.master import new_readme, page_files
 from ..model.oldrecords import OLD_FILE, list_old, never_built, save_old
 from ..model.record import record_ids, record_path
-from ..util import DEFAULT_ROOT, STATE_FILE, TEMPLATES, Report, die, now, read
-from ..workspace import Change, Workspace, git_z
+from ..util import DEFAULT_ROOT, TEMPLATES, die, now, read
+from ..workspace import Workspace
+
+ATTRIBUTES = "# Signatures cover the exact bytes, so Git must not change line endings here.\n* -text\n"
 
 
 def cmd_init(a: argparse.Namespace) -> int:
@@ -51,6 +49,9 @@ def cmd_init(a: argparse.Namespace) -> int:
         keep = d / ".gitkeep"
         if not any(d.iterdir()):
             keep.touch()
+    kept_as = ws.root / ".gitattributes"
+    if not kept_as.exists():
+        kept_as.write_text(ATTRIBUTES, encoding="utf-8")
     if again:
         start_again(ws)
     pm = ws.root / "project.md"
@@ -128,43 +129,6 @@ def start_again(ws: Workspace) -> None:
               f"or start it again (`new {cid} --again`)")
 
 
-def cmd_verify(a: argparse.Namespace) -> int:
-    """Verify signed human decisions of active and archived changes (for CI). Exit 1 on any problem."""
-    if a.allowed_signers:
-        os.environ["SPECMAKER_ALLOWED_SIGNERS"] = a.allowed_signers
-    require_openssh()
-    ws = Workspace.locate(a.root)
-    changes = [ws.change(cid) for cid in ws.change_ids()]
-    if ws.archive.is_dir():
-        changes += [Change(ws, d) for d in sorted(ws.archive.iterdir()) if (d / STATE_FILE).is_file()]
-    if a.id:
-        changes = [c for c in changes if c.id == a.id or c.dir.name == a.id]
-        if not changes:
-            die(f"no active or archived change '{a.id}'", code=1)
-    failed = False
-    if a.base:
-        rep = Report()
-        fields = git_z(ws, "diff", "--name-status", "--no-renames", "-z", "--relative", a.base, "--", ws_rel(ws))
-        if fields is None:
-            rep.err("base", f"cannot diff against '{a.base}'")
-        else:
-            for k in range(0, len(fields) - 1, 2):
-                st, path = fields[k], fields[k + 1]
-                if "/approvals/" in path and st[0] in "DM":
-                    rep.err("approvals", f"{path} was {'deleted' if st[0] == 'D' else 'modified'} since {a.base}; "
-                            f"signed statements are append-only")
-        print(rep.render(f"append-only approvals since {a.base}"))
-        failed |= not rep.ok
-    for c in changes:
-        rep = check_approvals(c, require_signed=a.require_signed, require_hardware=a.require_hardware)
-        for d in lock_drift(c):
-            rep.err("lock", f"design changed after it was approved: {d}")
-        where = "archived " if c.dir.parent == ws.archive else ""
-        print(rep.render(f"{where}{c.id}: {len(chain(c))} human decision(s)"))
-        failed |= not rep.ok
-    return 1 if failed else 0
-
-
 def cmd_doctor(a: argparse.Namespace) -> int:
     ws = Workspace.locate(a.root, must_exist=False)
     if a.isolation == "start":
@@ -212,4 +176,6 @@ def cmd_doctor(a: argparse.Namespace) -> int:
         fails = sum(1 for r in rows if r[0] == "FAIL")
         warns = sum(1 for r in rows if r[0] == "WARN")
         print(f"\n{fails} failure(s), {warns} warning(s)")
+        if any(area == "team" for _, area, _ in rows):
+            print("\n" + "\n".join(host_lines(ws)))
     return 1 if any(r[0] == "FAIL" for r in rows) else 0

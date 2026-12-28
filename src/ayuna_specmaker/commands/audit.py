@@ -1,0 +1,103 @@
+"""Command: audit, which checks every decision and what follows from it, for people, CI and outside auditors (design 10)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+from ..approvals.signers import require_openssh, signers_file
+from ..audit.merged import OnMain, check_lost, check_merged, on_main_lines
+from ..audit.project import Project, check_files, check_text, open_project
+from ..audit.pull_request import check_pull_request
+from ..audit.report import LIMITS, NOT_COVERED, describe, render
+from ..audit.rules import check_change
+from ..audit.statements import check_statements
+from ..checks.master import check_master, unknown_records
+from ..git.states import NoComparison, Repo
+from ..model.oldrecords import check_old, load_old
+from ..util import VERSION, Report, die, write_text
+from ..workspace import Change, Workspace
+
+
+def cmd_audit(a: argparse.Namespace) -> int:
+    ws = Workspace.locate(a.root)
+    if a.allowed_signers:
+        if not Path(a.allowed_signers).is_file():
+            die(f"{a.allowed_signers}: there is no such list of approvers", code=1)
+        os.environ["SPECMAKER_ALLOWED_SIGNERS"] = str(Path(a.allowed_signers).resolve())
+    if a.out and not Path(a.out).resolve().is_relative_to(ws.project.resolve()):
+        die("--out writes only inside the project")
+    if a.id and a.base:
+        die("--base looks at the whole pull request: leave out the change")
+    require_openssh()
+    try:
+        out = _audit(ws, Repo(ws), a)
+    except NoComparison as e:
+        die(f"Git can't tell what changed: {e}", code=1)
+    text = json.dumps(out, indent=2, ensure_ascii=False) + "\n" if a.json else render(out)
+    if a.out:
+        write_text(Path(a.out), text.encode("utf-8", "backslashreplace").decode())
+        print(f"{out['verdict']}\nreport: {a.out}")
+        print("\n".join(f"  ERROR   {x}" for x in out["problems"]))
+    else:
+        print(text, end="")
+    return 1 if out["problems"] else 0
+
+
+def _audit(ws: Workspace, repo: Repo, a: argparse.Namespace) -> dict:
+    rep, merged, gone = Report(), OnMain(), 0
+    base = repo.commit(a.base) if a.base else ""
+    check_text(ws, rep)
+    p = open_project(ws, repo, rep, base) if rep.ok else Project(ws, repo, [], "", (), {})
+    readable = rep.ok
+    shown = [c for c in p.changes if a.id in (None, c.id, c.dir.name)]
+    if a.id and not shown and readable:
+        die(f"no active or archived change '{a.id}'", code=1)
+    if readable:                # the rest reads all changes, and would stop at one that is broken
+        check_files(ws, repo, rep, strict=bool(base))
+        _check_each(p, shown, a, rep, bool(base))
+        if not a.id:
+            _check_design(ws, rep)
+        if base:
+            shown = check_pull_request(p, base, rep)
+        else:
+            one = shown[0] if a.id else None
+            gone = check_lost(p, rep, one.id if one else None)
+            merged = check_merged(p, rep, one)
+    return {
+        "verdict": _verdict(rep, merged, p.changes if not a.id else shown, readable, gone), "ok": rep.ok, "release": VERSION, "commit": repo.commit("HEAD"),
+        "base": a.base or "", "approvers": str(signers_file() or ""), "problems": list(dict.fromkeys(rep.errors)), "listed": list(dict.fromkeys(rep.warnings)),
+        "on_main": on_main_lines(merged) if readable and not a.id and not base else [], "changed_since_signed": list(merged.changed),
+        "never_signed": list(merged.never), "older_code": merged.older, "changes": [describe(p, c) for c in shown] if readable else [],
+        "not_covered": list(NOT_COVERED), "limits": list(LIMITS)}
+
+
+def _check_each(p: Project, changes: list[Change], a: argparse.Namespace, rep: Report, base: bool) -> None:
+    for c in changes:
+        one = check_change(p, c, a.require_hardware)
+        rep.errors += [f"{c.id}: {x}" for x in one.errors]
+        rep.warnings += [f"{c.id}: {x}" for x in one.warnings]
+        check_statements(p, c, rep, a.allow_unsigned, base)
+
+
+def _check_design(ws: Workspace, rep: Report) -> None:
+    rep.extend(check_master(ws))
+    rep.extend(check_old(ws))
+    rep.extend(unknown_records(ws))
+    if old := load_old(ws):
+        rep.warn("old records", f"{len(old)} record(s) of a former workspace: their approvals can't be checked here, and Git history may still "
+                 f"hold them ({', '.join(old)})")
+
+
+def _verdict(rep: Report, m: OnMain, changes: list[Change], readable: bool, gone: int) -> str:
+    if not readable:
+        return f"FAIL - {len(rep.errors)} problem(s), and nothing else was checked, because they come first"
+    holds = f"every decision that is there holds, but {gone} that main once had are gone or replaced" if gone else "every decision holds"
+    out = f"PASS - {len(changes)} change(s), {holds}" if rep.ok else f"FAIL - {len(set(rep.errors))} problem(s)"
+    if n := sum(" is unsigned, so nothing proves" in x for x in rep.warnings):
+        out += f"; {n} decision(s) are unsigned, so nothing proves who took them"
+    if m.changed or m.never:
+        out += f"; on main, {len(m.changed)} file(s) changed since they were signed and {len(m.never)} changed without ever being signed"
+    return out

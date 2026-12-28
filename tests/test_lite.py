@@ -81,12 +81,12 @@ class Lite(unittest.TestCase):
         self.assertEqual((list(s["design"]["lock"]), s["sprint"]["n"]), (["record"], 1))
         self.assertIn("reviews/design-r1-accreditation.md", s["files"])
         self.assertEqual(p.state()["approval"]["status"], "approved")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("phase", CID, "retro")
         p.write(f"{C}/retro.md", "# R\n")
         commit(p)
         p.run("archive", CID)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_what_needs_the_full_track(self) -> None:
         p = self.p
@@ -132,12 +132,12 @@ class Lite(unittest.TestCase):
     def test_the_agreement_cannot_be_edited(self) -> None:
         p = ready(agreed)
         self.addCleanup(p.cleanup)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         good = p.state()
         for change in (lambda st: st["approval"]["lock"].update(record="0"), lambda st: st["approval"].update(appetite=3),
                        lambda st: st["point"].update(on_main=True), lambda st: st["approval"].update(source="L-009")):
             p.edit(lambda st, change=change: (st.clear(), st.update(json.loads(json.dumps(good))), change(st)))
-            self.assertIn("the agreement differs", p.run("verify", ok=False).stdout)
+            self.assertIn("the agreement differs", p.run("audit", "--allow-unsigned", ok=False).stdout)
         p.edit(lambda st: (st.clear(), st.update(good), st.update(approval=None)))
         self.assertIn("hasn't agreed", p.run("sprint-start", CID, "1", ok=False).stdout)
 
@@ -157,7 +157,7 @@ class Lite(unittest.TestCase):
         p.run("sprint-start", CID, "1")
         built(p, backlog=TICKED)
         sign(p, "sprint", "1")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_any_new_agreement_reopens_the_signed_sprint(self) -> None:
         p = ready(agreed)
@@ -175,11 +175,11 @@ class Lite(unittest.TestCase):
         out = p.run("phase", CID, "sprint", "--agreed", "fine").stdout
         self.assertIn("sprint 1 is REOPENED: the design changed", out)
         commit(p)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("sprint-start", CID, "1")
         built(p)
         sign(p, "sprint", "1")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
 
 if __name__ == "__main__":

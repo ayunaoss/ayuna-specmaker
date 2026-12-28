@@ -100,7 +100,7 @@ def load_record(change: Change) -> Record:
     return parse_record(read(f) if f.is_file() else "")
 
 
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=1024)       # an audit reads every record for each change
 def parse_record(text: str) -> Record:
     parts: dict[int, list[Line]] = {}
     odd: list[tuple[int, str]] = []

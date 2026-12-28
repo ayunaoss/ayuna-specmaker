@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from datetime import datetime
 from typing import NamedTuple
 
 from ..workspace import MASTER_PAGE_RE
+from .history import arrivals, changed_by, some_files
 from .states import Content, Files, NoComparison, Repo
 
 Code = dict[str, Content | None]                       # the files that a signature covers
@@ -36,8 +38,7 @@ class Signed(NamedTuple):
 
 def is_code(repo: Repo, path: str) -> bool:
     """Everything except the workspace and the pages of the master design."""
-    folder = repo.ws.root.relative_to(repo.ws.project).as_posix()
-    return not path.startswith(folder + "/") and not MASTER_PAGE_RE.fullmatch(path)
+    return not path.startswith(repo.ws.folder + "/") and not MASTER_PAGE_RE.fullmatch(path)
 
 
 def differ(repo: Repo, a: Files | Code, b: Files | Code) -> list[str]:
@@ -148,6 +149,16 @@ def latest(signed: Iterable[Signed]) -> Code:
     return out
 
 
+def in_order(signed: Iterable[Signed]) -> list[Signed]:
+    """The oldest first. Times are only claimed, and clocks differ, but inside one change the numbers give the order."""
+    reached, timed = dict[str, float](), list[tuple[float, Signed]]()
+    for s in sorted(signed, key=lambda s: s.statement):
+        folder = s.statement.rsplit("/", 1)[0]
+        reached[folder] = max(reached.get(folder, 0.0), datetime.fromisoformat(s.at).timestamp())
+        timed.append((reached[folder], s))
+    return [s for _, s in sorted(timed, key=lambda x: x[0])]
+
+
 def not_on(repo: Repo, main: Files, signed: Iterable[Signed]) -> list[Signed]:
     """Signatures whose statement isn't among these files. It counts wherever it is, because archiving moves it."""
     head, there = repo.files("HEAD"), {content.id for content in main.values()}
@@ -171,7 +182,7 @@ def last_signed(signed: Iterable[Signed]) -> dict[str, Signed]:
 def changed_after(repo: Repo, s: Signed, files: Iterable[str]) -> dict[str, set[str]]:
     """File -> the commits that gave it other content after this statement was committed. When it has the signed
     content again, somebody brought it back, and the signature doesn't explain that."""
-    folder, statement = repo.ws.root.relative_to(repo.ws.project).as_posix(), repo.files("HEAD").get(s.statement)
+    folder, statement = repo.ws.folder, repo.files("HEAD").get(s.statement)
     commits = repo.run("log", "--no-patch", "--format=%H", f"--find-object={statement.id}", "HEAD", "--",
                        f":(literal){folder}").split() if statement else []
     out: dict[str, set[str]] = {}
@@ -193,21 +204,16 @@ def altered_on_main(repo: Repo, signed: Iterable[Signed], ours: set[str] | None 
     """Rules 1 and 2 again, for what is on main already: files that the commit which brought a signature there changed
     without one, or with other content. Later edits on main don't count. Needs the signatures of all changes, because
     one commit can bring several; one that isn't on main is left out. `ours`: only what came with these statements."""
-    folder = repo.ws.root.relative_to(repo.ws.project).as_posix()
     main = repo.meets_main() if repo.on_main() else repo.main()
-    head, arrived, wanted = repo.files("HEAD"), dict[str, Code](), set[str]()
+    head, there, arrived, wanted = repo.files("HEAD"), arrivals(repo, main), dict[str, Code](), set[str]()
     for s in signed:
         statement = head.get(s.statement)
-        # by content, because archiving moves it
-        commits = repo.run("log", "--first-parent", "--diff-merges=first-parent", "--no-patch", "--format=%H",
-                           f"--find-object={statement.id}", main, "--", f":(literal){folder}").split() if statement else []
-        if commits:
-            arrived.setdefault(commits[-1], {}).update(s.code)
-            wanted |= {commits[-1]} if ours is None or s.statement in ours else set()
+        if statement and (here := there.get(statement.id)):
+            arrived.setdefault(here.commit, {}).update(s.code)
+            wanted |= {here.commit} if ours is None or s.statement in ours else set()
     found: set[str] = set()
     for commit, code in ((k, v) for k, v in arrived.items() if k in wanted):
-        then = repo.files(commit)
-        parent = repo.ask("rev-parse", "--verify", "--quiet", f"{commit}^1")
+        then = some_files(repo, commit, code)
         found |= {f for f, content in code.items() if then.get(f) != content}
-        found |= {f for f in differ(repo, then, repo.files(parent)) if f not in code} if parent else set()
+        found |= {f for f in changed_by(repo, commit) if is_code(repo, f) and f not in code}
     return sorted(found)

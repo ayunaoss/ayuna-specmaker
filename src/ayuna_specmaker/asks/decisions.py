@@ -78,7 +78,7 @@ def prepare_mode(c: Change, ask: Ask, _repo: Repo) -> Prepared:
     needs_reason(ask, rep)
     if ask.to != "unsigned":
         rep.err("mode", "only loosening is asked: `ask <id> mode unsigned`. `set <id> mode signed` needs no decision")
-    elif c.state["mode"] == "unsigned":
+    elif now == "unsigned":
         rep.err("mode", "this change is unsigned already")
     elif project_mode(c.ws) != "unsigned":
         rep.err("mode", "project.md says 'Human gates: signed', and the stricter one applies: change that first")

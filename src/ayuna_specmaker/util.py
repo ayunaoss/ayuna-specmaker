@@ -137,7 +137,7 @@ def canonical(obj: dict) -> str:
 
 
 def digest(obj) -> str:
-    return hashlib.sha256(canonical(obj if isinstance(obj, dict) else {"v": obj}).encode()).hexdigest()
+    return hashlib.sha256(canonical(obj if isinstance(obj, dict) else {"v": obj}).encode("utf-8", "surrogateescape")).hexdigest()
 
 
 def find_cycle(graph: dict[str, list[str]], first: set[str] | None = None) -> list[str] | None:

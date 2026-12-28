@@ -22,7 +22,7 @@ from ..requests import check_signed_plan, delta_req_hashes, reopen_sprints
 from ..unknowns import design_unknowns
 from ..util import Report, read
 from ..workspace import Change
-from .common import Ask, Prepared
+from .common import Ask, Prepared, one_at_a_time
 
 
 def carried_files(c: Change) -> set[str]:
@@ -139,6 +139,7 @@ def prepare_design(c: Change, ask: Ask, repo: Repo) -> Prepared:
         rep.err("design", f"changed after it was {a['status']}: `amend` first, or --wording-only for a pure wording fix")
     if ask.wording_only and (not a or "design" not in changed):
         rep.err("wording-only", "is for an approved design whose text was edited")
+    rep.extend(one_at_a_time(c, repo))
     if "design" in changed:
         rep.extend(check_design(c, accepted, ask.wording_only))
         if ask.wording_only and (ids := [f"{x} ({how})" for x, how in versions(c)[-1].changed.items() if how != "changed"] if versions(c) else []):

@@ -104,6 +104,7 @@ class AuditRegressions(unittest.TestCase):
     def test_depends_on_cycle_is_named(self) -> None:
         p = self.p
         self.living()
+        p.sh("git add -A && git commit -qm page && git checkout -qb both")
         docs_to_retro(p, "a-one", self.ADD)
         docs_to_retro(p, "b-two", self.ADD.replace("AUTH-04", "AUTH-05"))
         p.run("set", "a-one", "depends_on", "b-two")

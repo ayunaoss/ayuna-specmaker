@@ -142,6 +142,7 @@ class Roadmap(unittest.TestCase):
         p = self.p
         p.write("specmaker/roadmap.md", "# Roadmap\n\n## Milestone: m1-docs\n- Goal: document it.\n"
                 "- Changes: first-doc, second-doc\n")
+        p.sh("git checkout -qb both")
         for cid, cap, prefix in (("first-doc", "docs/one", "ONE"), ("second-doc", "docs/two", "TWO")):
             docs_to_retro(p, cid, NO_TOPICS + on_page(cap, requirement(f"{prefix}-01"), new=True))
         out = p.run("archive", "first-doc").stdout

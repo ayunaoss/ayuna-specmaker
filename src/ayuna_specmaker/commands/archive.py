@@ -6,11 +6,11 @@ import argparse
 import shutil
 from pathlib import Path
 
-from ..approvals.statement import approved, not_committed
+from ..approvals.statement import not_committed
 from ..approvals.verify import check_approvals
 from ..asks.common import PENDING
 from ..asks.drop import decided
-from ..checks.changes import check_changes, updated_master
+from ..checks.changes import check_changes, open_departures, updated_master
 from ..checks.closing import check_unsigned, note_accepted
 from ..git.compare import differ
 from ..git.states import NoComparison, Repo
@@ -19,7 +19,7 @@ from ..model.attempts import unmet_needs
 from ..model.blocks import README
 from ..model.design_files import unapproved
 from ..model.header import read_head, superseded, write_head
-from ..model.master import Known, base_hashes, load_master
+from ..model.master import base_hashes, load_master
 from ..model.oldrecords import drop_old, load_old, never_built
 from ..model.record import decisions, load_record, record_path, split_record
 from ..phases import OPEN
@@ -103,12 +103,6 @@ def master_update(c: Change) -> tuple[Texts, list[str]]:
     texts: Texts = {ws.design / p: t for p, t in pages.items()}
     texts |= {f: write_head(title, rows) + split_record(read(f))[1] for f, title, rows in superseded_heads(c)}
     return texts, log
-
-
-def open_departures(c: Change) -> list[Known]:
-    """Accepted differences from section 8 that no later sprint resolved. The master shows them as known."""
-    said = [s.sprint for _, s in approved(c, "sprint") if s.sprint and c.state["sprints"][str(s.sprint.n)]["status"] == "signed-off"]
-    return [Known(d.page, d.key, d.text) for d in said[-1].departures] if said else []
 
 
 def superseded_heads(c: Change) -> list[tuple[Path, str, dict[str, str]]]:

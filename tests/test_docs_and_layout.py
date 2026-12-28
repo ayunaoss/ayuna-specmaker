@@ -31,6 +31,7 @@ from support import (
 )
 
 from ayuna_specmaker import roadmap
+from ayuna_specmaker.hosts import HOSTS
 from ayuna_specmaker.model.record import parse_record
 from ayuna_specmaker.system import contracts as system_contracts
 from ayuna_specmaker.system import map as system_map
@@ -141,6 +142,16 @@ class DocsInSync(unittest.TestCase):
                     if opt not in howto:
                         missing.append(f"option {' '.join(h)} {opt}")
         self.assertEqual(missing, [], "document these in docs/how-to.md")
+
+    def test_the_workflow_and_the_host_settings_are_documented_as_shipped(self) -> None:
+        howto = (REPO / "docs/how-to.md").read_text()
+        flow = (REPO / "src/ayuna_specmaker/templates/ci-github.yml").read_text()
+        self.assertIn(flow, howto)
+        self.assertRegex(flow, r"uvx ayuna-specmaker@\d+\.\d+\.\d+ audit --base")     # `specmaker` on PyPI is another project
+        for uses in re.findall(r"uses: (\S+)", flow):
+            self.assertRegex(uses, r"@[0-9a-f]{40}$")
+        for host in HOSTS:
+            self.assertIn(f"| {host} |", howto)
 
 
 class PhaseLoad(unittest.TestCase):
@@ -315,13 +326,14 @@ class CodeLayout(unittest.TestCase):
     # lower layers never import higher ones
     LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "workspace", "files", "model.ledger",
               "model.record", "model.design_files", "model.header", "model.master", "model.oldrecords",
-              "model.attempts", "specs", "git.states", "git.compare", "git.restore", "git.without", "approvals.mode",
-              "approvals.signers", "approvals.signature", "approvals.statement", "evidence.code", "evidence.results",
+              "model.attempts", "specs", "git.states", "git.history", "git.compare", "git.restore", "git.without",
+              "approvals.signers", "approvals.signature", "approvals.statement", "approvals.mode", "evidence.code", "evidence.results",
               "system.map", "system.delta", "system.contracts", "system.check", "gates", "sizing", "checks.master",
-              "checks.changes", "checks.record", "checks.verifier", "documents", "roadmap", "doctor", "unknowns",
+              "checks.changes", "checks.record", "checks.verifier", "documents", "roadmap", "hosts", "doctor", "unknowns",
               "model.versions", "backlog", "checks.reviews", "checks.lite", "requests", "approvals.verify", "checks.sprint",
               "phases", "trace", "asks.common", "checks.closing", "asks.decisions", "asks.design", "asks.agreed",
-              "asks.rewind", "asks.sprint", "commands.approvers", "commands.attempt", "commands.changes",
+              "asks.rewind", "asks.sprint", "audit.project", "audit.statements", "audit.rules", "audit.pages",
+              "audit.pull_request", "audit.merged", "audit.report", "commands.approvers", "commands.attempt", "commands.audit", "commands.changes",
               "commands.finish", "asks.drop", "commands.archive", "commands.ask", "commands.lifecycle",
               "commands.records", "commands.setup", "commands.sign", "commands.sprint", "commands.status", "cli"]
 

@@ -18,16 +18,26 @@ OLD_FILE = "old-records.json"
 LEFT_OUT = ("Superseded decisions", "Status", "Reason")
 
 
-def load_old(ws: Workspace) -> dict[str, dict]:
+def _read_old(ws: Workspace) -> tuple[dict[str, dict], str]:
+    """(the list, what is wrong with it)."""
     f = ws.root / OLD_FILE
-    if not f.is_file():
-        return {}
     try:
-        found = json.loads(read(f))
+        found = json.loads(read(f)) if f.is_file() else {}
     except ValueError as e:
-        die(f"{OLD_FILE} is not valid JSON ({e}); restore it from git")
+        return {}, f"is not valid JSON ({e}); restore it from git"
     if not isinstance(found, dict) or not all(isinstance(e, dict) for e in found.values()):
-        die(f"{OLD_FILE} was edited by hand; restore it from git")
+        return {}, "was edited by hand; restore it from git"
+    return found, ""
+
+
+def old_problem(ws: Workspace) -> str:
+    return _read_old(ws)[1]
+
+
+def load_old(ws: Workspace) -> dict[str, dict]:
+    found, problem = _read_old(ws)
+    if problem:
+        die(f"{OLD_FILE} {problem}")
     return found
 
 

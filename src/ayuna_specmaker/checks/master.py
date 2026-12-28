@@ -11,10 +11,12 @@ from ..model.header import read_head
 from ..model.master import Master, page_files, read_pages
 from ..model.record import record_ids, record_path
 from ..specs import lint_requirement, parse_requirement
-from ..util import Report, read
+from ..util import CHANGE_ID_RE, Report, read
 from ..workspace import Workspace
 
 OUTSIDE_RE = re.compile(r"[a-z][a-z0-9+.-]*:|//", re.IGNORECASE)          # a link that leaves the project
+
+REPEATED = "is defined more than once"
 
 
 def link_problem(page: str, target: str, there: set[str]) -> str | None:
@@ -41,6 +43,11 @@ def check_master(ws: Workspace, texts: dict[str, str | None] | None = None) -> R
                        {f"decisions/{cid}.md": read(record_path(ws, cid)) for cid in record_ids(ws)})
 
 
+def repeated_ids(ws: Workspace) -> list[str]:
+    """Two changes that were merged one after the other can bring the same ID."""
+    return [e for e in check_master(ws).errors if REPEATED in e]
+
+
 def unknown_records(ws: Workspace) -> Report:
     """Every record belongs to a change of this workspace, or is on the list of old records."""
     rep = Report()
@@ -48,6 +55,10 @@ def unknown_records(ws: Workspace) -> Report:
     for cid in record_ids(ws):
         if cid not in known:
             rep.err(f"decisions/{cid}.md", "belongs to no change of this workspace and is not on the list of old records")
+    folder = ws.design / "decisions"
+    for f in sorted(folder.rglob("*.md")) if folder.is_dir() else []:
+        if f.parent != folder or f.stem not in known and not CHANGE_ID_RE.fullmatch(f.stem):
+            rep.err(f.relative_to(ws.design).as_posix(), "is no decision record, because its name is no ID of a change: move it out of decisions/")
     return rep
 
 
@@ -91,5 +102,5 @@ def _check_blocks(master: Master, rep: Report) -> None:
                 rep.err(path, f"line {b.line}: '{b.title}' is in the wrong place")
             for name in ids:
                 if name in seen and seen[name] != path:
-                    rep.err(path, f"[{name}] is defined more than once (also in {seen[name]})")
+                    rep.err(path, f"[{name}] {REPEATED} (also in {seen[name]})")
                 seen.setdefault(name, path)

@@ -7,6 +7,7 @@ from ..asks.common import read_accepts
 from ..evidence.code import kept, not_others, open_repo, signed_by_others, uncommitted
 from ..git.compare import altered_on_main, early_code
 from ..git.states import NoComparison, Repo
+from ..model.ledger import accepted_as
 from ..util import Report
 from ..workspace import Change, append_ledger
 
@@ -55,4 +56,4 @@ def note_accepted(c: Change, accepted: dict) -> None:
     if accepted:
         c.state["accepted_code"].update(accepted["files"])
         append_ledger(c, "accepted", f"code that nobody signed: {accepted['reason']} ["
-                      + ", ".join(f"{f} {x['id'][:12] if x else 'deleted'}" for f, x in accepted["files"].items()) + "]", c.phase)
+                      + ", ".join(accepted_as(f, x) for f, x in accepted["files"].items()) + "]", c.phase)

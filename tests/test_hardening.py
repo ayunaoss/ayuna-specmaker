@@ -95,7 +95,7 @@ class GitRobustness(unittest.TestCase):
         sign(self.p, "sprint", "1")
         said = json.loads((self.p.change() / "approvals/002-sprint.json").read_text())
         self.assertEqual(sorted(said["code"]), ["src/café.py", "src/session.py", "tests/test_sessión.py"])
-        self.p.run("verify")
+        self.p.run("audit", "--allow-unsigned")
 
     def test_monorepo_subdirectory(self) -> None:
         proj = self.drive_to_sprint("apps/web")
@@ -105,7 +105,7 @@ class GitRobustness(unittest.TestCase):
         sign(self.p, "sprint", "1")
         self.assertEqual(json.loads((proj / "specmaker/changes/session-expiry/approvals/002-sprint.json").read_text())["code"].keys(),
                          {"src/café.py", "src/session.py", "tests/test_sessión.py"})
-        self.p.run("verify")
+        self.p.run("audit", "--allow-unsigned")
         self.p.run("phase", "session-expiry", "retro")
 
     def test_rewind_unicode_quotes_and_monorepo(self) -> None:
@@ -124,7 +124,7 @@ class GitRobustness(unittest.TestCase):
         branch = re.search(r"backup branch: (\S+)", out)[1]
         self.assertEqual(self.p.sh(f"git show '{branch}:apps/web/src/wip.py'"), "wip\n")
         self.assertTrue((proj / "specmaker/changes/session-expiry/change.json").is_file())
-        self.p.run("verify")
+        self.p.run("audit", "--allow-unsigned")
 
     def test_deviation_paths_match_exactly(self) -> None:
         self.drive_to_sprint()
@@ -165,9 +165,9 @@ class IntegrityGuards(unittest.TestCase):
         commit(p)
         p.run("new", "y", "--track", "lite")
         set_gate_mode(p, "signed")
-        p.run("verify")                                                      # what was unsigned then stays valid
+        p.run("audit", "--allow-unsigned")                                   # what was unsigned then stays valid
         self.assertEqual(mode_of(self.change("y")), "signed")                # and what is open is signed from now on
-        self.assertIn("is not signed", p.run("verify", "--require-signed", ok=False).stdout)     # CI can always demand it
+        self.assertIn("it reached main before the project switched", p.run("audit").stdout)
 
     def test_retro_gate_needs_a_readable_plan(self) -> None:
         p = self.p

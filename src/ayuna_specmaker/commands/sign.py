@@ -17,6 +17,7 @@ from ..evidence.code import uncommitted
 from ..git.states import NoComparison
 from ..model.header import refresh_head
 from ..model.ledger import ledger_state
+from ..roadmap import epic_of
 from ..util import VERSION, die, now, sha256, today, write_text
 from ..workspace import Change, Workspace
 from .ask import prepare, show
@@ -139,6 +140,8 @@ def _record(c: Change, ask: Ask, p: Prepared, answer: Answer, signer: tuple[Appr
             p.undo()
         die(f"nothing was signed, and everything is as it was: {e if not isinstance(e, SystemExit) else 'no valid signature'}", code=3)
     pending_file(c).unlink(missing_ok=True)
+    if signer and s.seq == 1:
+        c.state["mode"] = "signed"          # also when the project switched to signed after the change began
     name = c.rel(f)
     done = f"{p.what}: {answer.verdict} by {answer.name}" + (f" - {answer.reason}" if answer.reason else "")
     if approved and p.finish:
@@ -149,6 +152,7 @@ def _record(c: Change, ask: Ask, p: Prepared, answer: Answer, signer: tuple[Appr
         return 0
     lines = (p.carry_out if approved else p.rejected)(s, name)
     c.log(f"sign-{s.action}", f"{answer.verdict} by {answer.name} ({name})")
+    c.state["epic"] = s.epic
     refresh_head(c)
     c.save()
     print("\n".join([done, *lines]))
@@ -170,7 +174,7 @@ def _statement(c: Change, ask: Ask, p: Prepared, parts: dict, answer: Answer, si
     at = now()
     return Statement.model_validate({
         "format": 1, "line": LINE, "release": VERSION, "seq": prev.seq + 1 if prev else 1, "prev": prev.sha if prev else None,
-        "repo": repo_identity(c.ws, prev.said.repo if prev and prev.said else ""), "change": c.id, "change_uid": c.state["change_uid"], "epic": c.state["epic"], "feature": c.feature,
+        "repo": repo_identity(c.ws, prev.said.repo if prev and prev.said else ""), "change": c.id, "change_uid": c.state["change_uid"], "epic": epic_of(c.ws, c.feature), "feature": c.feature,
         "settings": {"track": c.track, "kind": c.kind, "preset": preset_of(c), "mode": "signed" if signer else "unsigned",
                      "skip_specs": c.state["skip_specs"], "appetite": c.state["appetite"]},
         "ledger": ledger_state(c), "action": ask.action, "verdict": answer.verdict, "wrong": answer.wrong,

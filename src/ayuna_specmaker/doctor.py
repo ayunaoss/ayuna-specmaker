@@ -23,6 +23,7 @@ from .approvals.signers import (
 )
 from .checks.master import check_master, unknown_records
 from .gates import quality_gates
+from .hosts import CONVENTION
 from .markdown import OPEN_BLOCK, unclosed
 from .model.blocks import COMPONENTS
 from .model.master import load_master
@@ -203,6 +204,8 @@ def doctor_checks(ws: Workspace) -> list[tuple[str, str, str]]:
             key = signing_key()
             if key and "_sk" not in key.name and has_no_passphrase(key):
                 add(("WARN", "approvals", f"{key} has no passphrase: whatever runs as you can sign with it, an agent too"))
+            if len({x.id for x in principals}) > 1:
+                add(("WARN", "team", f"several approvers: {CONVENTION} (how-to §20)"))
             w = writable_by_me(sf)  # type: ignore[arg-type]
             add(("WARN" if w else "PASS", "approvals", f"signed; {len(principals)} approver(s) in {sf}"
                  + (" (user-writable: an agent running as you could add a key; `approvers check`)" if w else "")))

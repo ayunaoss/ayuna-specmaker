@@ -260,7 +260,7 @@ def make(target: Path) -> None:
         s.sh("git", "config", "user.email", "alex@example.com")
         baseline(s)
         idle(s)
-        s.run("verify")
+        s.run("audit", "--allow-unsigned")
         files = subprocess.run(["git", "ls-files", "-z"], cwd=s.w, check=True, capture_output=True, text=True).stdout.split("\0")
         if target.exists():
             shutil.rmtree(target)

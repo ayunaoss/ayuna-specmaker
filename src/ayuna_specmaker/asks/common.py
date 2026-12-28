@@ -13,7 +13,7 @@ from ..approvals.statement import ACTIONS, Accepted, Statement
 from ..git.states import Repo
 from ..model.state import Strict, first_problem
 from ..util import Report, die, read, write_text
-from ..workspace import Change
+from ..workspace import Change, decided
 
 PENDING = "pending.json"
 ACCEPTS = {"design": ("weaker",), "sprint": ("weaker", "gap", "finding", "unchanged"), "drop": ("unchanged",),
@@ -38,6 +38,17 @@ class Ask(Strict):
     def names(self, kind: str) -> dict[str, str]:
         """Name -> reason, of what is accepted of one type."""
         return {a.name: a.reason for a in self.accept if a.type == kind}
+
+
+def one_at_a_time(c: Change, repo: Repo) -> Report:
+    """Directly on main nothing keeps the code of two changes apart, so only one is built there at a time (design 8.5)."""
+    rep = Report()
+    if not decided(c) and repo.on_main():
+        for cid in c.ws.change_ids():
+            if cid != c.id and decided(c.ws.change(cid)):
+                rep.err("main", f"'{cid}' is approved and not archived yet, and directly on main only one change is built at a time: finish it, "
+                        "or work in a branch")
+    return rep
 
 
 @dataclass

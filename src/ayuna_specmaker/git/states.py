@@ -113,6 +113,9 @@ class Repo:
         """The commit where the current branch meets main. On main itself that is the current commit."""
         return self.commit("HEAD") if self.on_main() else self.meets(self.main())
 
+    def has(self, commit: str) -> bool:
+        return bool(self.ask("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"))
+
     def is_ancestor(self, older: str, newer: str) -> bool:
         return self.ask("merge-base", "--is-ancestor", older, newer) is not None
 

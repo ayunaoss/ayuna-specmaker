@@ -5,15 +5,17 @@ The command line: argparse setup and dispatch to the cmd_* functions."""
 from __future__ import annotations
 
 import argparse
+import sys
 
 from .commands.approvers import cmd_approvers
 from .commands.archive import cmd_archive
 from .commands.ask import cmd_ask
 from .commands.attempt import cmd_attempt
+from .commands.audit import cmd_audit
 from .commands.changes import cmd_amend, cmd_cr, cmd_impact
 from .commands.lifecycle import cmd_list, cmd_new, cmd_phase, cmd_set
 from .commands.records import cmd_coverage, cmd_export, cmd_ledger, cmd_roadmap, cmd_spec, cmd_system, cmd_trace
-from .commands.setup import cmd_doctor, cmd_init, cmd_verify
+from .commands.setup import cmd_doctor, cmd_init
 from .commands.sign import cmd_sign
 from .commands.sprint import cmd_gates, cmd_sprint_start
 from .commands.status import cmd_check, cmd_status
@@ -58,6 +60,9 @@ def _ask_parsers(sub: argparse._SubParsersAction) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for out in (sys.stdout, sys.stderr):        # Git allows file names that aren't UTF-8
+        if hasattr(out, "reconfigure"):
+            out.reconfigure(errors="backslashreplace")
     p = argparse.ArgumentParser(prog="specmaker", description=__doc__.split("\n\n")[0])
     p.add_argument("--root", help=f"workspace directory (default: nearest ./{DEFAULT_ROOT} or $SPECMAKER_ROOT)")
     p.add_argument("--version", action="version", version=VERSION)
@@ -199,13 +204,15 @@ def main(argv: list[str] | None = None) -> int:
         x = asub.add_parser(name, help=hlp)
         x.add_argument("--file", help="allowed signers file to inspect")
         x.set_defaults(fn=cmd_approvers)
-    s = sub.add_parser("verify", help="verify signed human decisions (CI); exit 1 on any problem")
-    s.add_argument("id", nargs="?")
-    s.add_argument("--require-signed", action="store_true", help="every human decision must carry a valid signature")
+    s = sub.add_parser("audit", help="check all decisions, and the code they cover; exit 1 on any problem")
+    s.add_argument("id", nargs="?", help="only this change")
+    s.add_argument("--base", metavar="REF", help="check a pull request that goes to this branch, e.g. origin/main (CI)")
+    s.add_argument("--allowed-signers", metavar="FILE", help="the list of approvers to trust (CI, auditors: one that the agent can't change)")
+    s.add_argument("--allow-unsigned", action="store_true", help="for trials: list unsigned decisions instead of failing")
     s.add_argument("--require-hardware", action="store_true", help="every signer must use a hardware-backed (sk-*) key")
-    s.add_argument("--allowed-signers", help="allowed signers file to trust (CI: a file the agent cannot change)")
-    s.add_argument("--base", help="git ref (e.g. origin/main): fail if any approval file was deleted or modified since")
-    s.set_defaults(fn=cmd_verify)
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--out", metavar="FILE", help="write the report to a file")
+    s.set_defaults(fn=cmd_audit)
     s = sub.add_parser("spec", help="list the requirements of the master design, print one by ID, or lint the master (--lint)")
     s.add_argument("req", nargs="?")
     s.add_argument("--json", action="store_true")

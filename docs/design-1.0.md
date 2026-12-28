@@ -1014,7 +1014,7 @@ branch and main were merged into each other, `M1` is the common commit on main's
 
 | Case | Result |
 |---|---|
-| Line endings, Git LFS and other filters | Supported. Git itself builds the content IDs, so a checkout with other line endings is no change |
+| Line endings, Git LFS and other filters | Supported. Git itself builds the content IDs, so a checkout with other line endings is no change. In the workspace, signatures cover exact bytes, so `init` writes a `.gitattributes` there that switches conversion off |
 | Submodules | Counted by their commit. Uncommitted changes inside one aren't seen |
 | Merge queues | Supported when each file is changed by one waiting pull request. If two change the same file, the merged content is what nobody signed, so the check fails |
 | Files hidden with `assume-unchanged` or `skip-worktree`; replaced objects | Seen anyway |
@@ -1123,11 +1123,11 @@ The signer has read the M and L code; the teammate is a second reader.
 |---|---|---|---|
 | No self-approval | Always | Premium or Ultimate | Policy |
 | Approval renewed after changes | Dismiss stale approvals | Premium or Ultimate | Reset votes |
-| Audit and project tests pass | Required checks | Required pipeline * | Build validation |
-| Branch up to date | Setting | Setting * | Policy * |
-| No administrator bypass | Off by default | Check your edition * | Permission * |
+| Audit and project tests pass | Required checks | *Pipelines must succeed* | Build validation |
+| Branch up to date | Setting | Merge method: semi-linear | Build expires when the target moves |
+| No administrator bypass | Off by default | Convention only: not documented | Nobody has the bypass permissions by default |
 
-\* Confirm in the host's documentation before release.
+Checked in the hosts' documentation in stage 6; the exact names are in how-to §20.
 
 For a team, `doctor` prints this list and says plainly: **without branch
 protection and CI,
@@ -1538,7 +1538,7 @@ the old skills' text for the commands it changes.
 | 3 | Git comparison and test evidence as functions; the probes become tests (7, 8.1, rules 1 and 2 of 8.5). **Done.** Left for later: rewind stopping on a teammate's change (8.4, stage 5), and the speed of `audit` on long histories (stage 6) |
 | 4 | Master design and records: format, checks, archive, dropped changes, starting again (3.6). **Done** for full, lite and `docs` changes. Until sprints sign their `code` (5), `gates` records each run's own files, so that a merged change can be dropped; a draft that nobody decided anything on is deleted with a note of the code changed on main, because Git can't tell whose it is. Left for the stage that builds the input: the statuses and names that come from statements, `ask` for a drop, accepted departures as known differences (5), the check that old records were on main in CI (6), the impact confirmation, the content of section 3, and kinds `roadmap` and `spike` (7), `init --site` (9) |
 | 5 | Statements, `ask`, `sign`, lite and full, review of design changes, reopening, baseline, rewind (5, 6, 8.1 to 8.4). Test evidence is used by gates and sign-off: accepting gaps, exemptions, the gate record, the `doctor` warning (7). **Done.** With it, what stage 4 had left for this stage: names and dates from statements, `ask` for a drop, accepted departures as known differences. Left for the stage that builds the input: an approver's end date checked against Git, and a mode that was loosened by editing files before the first signature (`audit` and CI, 6); the verifier's instructions in the statement, once `gates` writes them (8); in a statement, the changed roadmap rows, the challenge, the impact confirmation and spikes (7); a requirement dropped after a challenge counting as accepted (7) |
-| 6 | `audit`, pull request check, CI workflow (8.5, 9, 10) |
+| 6 | `audit`, pull request check, CI workflow (8.5, 9, 10). **Done,** with the end date of a key checked against main, unsigned decisions, and old records on main. `verify` is gone. On main itself, one change is approved and built at a time (N17). Left for the stage that builds the input: requirements kept against a challenge, security checks of dependencies, and roadmap approvals in the report (7), review runs and stops (8), copying the workflow into a project, and the version line in `project.md` (8) |
 | 7 | Impact analysis with regression checks, challenge, ordering, one approach with the `security` gate, kinds `roadmap` and `spike` (4) |
 | 8 | One skill, `init`, `update` and `uninstall` for four tools, `next`, larger commands, small files, with the rule list (11). T1 again with the installed command |
 | 9 | Settings, documents, website, trials T3, T4 and T5 (12, Part B). The documents include a guide to every command, step-by-step walkthroughs and example use cases, all well formatted and rich in diagrams, so that newcomers get going quickly. They are part of specmaker's own Zensical website (12.3). **Last step:** only 1.0.0 files and code stay. The old skills, templates, replaced documents and code that only served 0.5.0 go; all documents and version strings say 1.0.0 |
@@ -1552,7 +1552,6 @@ the old skills' text for the commands it changes.
 | The installed command runs in each tool's sandbox | 8 | That tool needs a stated setting, or is listed as unsupported |
 | Each replacing library removes more code than it adds | 2 | It is left out |
 | Git edge cases: line endings, LFS, submodules, merge queues | 3 | Settled: see 8.1 |
-| Host settings marked * in section 9 | 6 | That control is described as a convention on that host |
 | Turn savings (T4) | 9 | No figure is published |
 
 ---

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from ..approvals.statement import approved
 from ..markdown import links, strip_comments
 from ..model.blocks import AREA_RE, COMPONENTS, README, Block, capability, groups_of, write_page
 from ..model.header import FINISHED, record_status
@@ -13,7 +14,7 @@ from ..model.record import WHERE, Record, load_record, parse_record, read_fields
 from ..specs import check_removals, lint_requirement, load_living, other_change_ids, parse_requirement
 from ..util import Report, has_content, read
 from ..workspace import Change, Workspace
-from .master import OUTSIDE_RE, check_master
+from .master import OUTSIDE_RE, check_master, repeated_ids
 
 # topic of section 8 -> where its blocks are: (page, or "areas" for any area page; group, or "" for any)
 TOPICS = {
@@ -52,6 +53,7 @@ def check_changes(change: Change, record: Record | None = None) -> Report:
             rep.err(where, f"'{b.title}' is changed twice")
         seen.add((page, b.key))
         _check_block(where, page, b, pages, rep)
+    rep.errors += repeated_ids(change.ws)
     _check_purpose(change, record, rep)
     _check_requirements(change, record, rep)
     if rep.ok:
@@ -134,6 +136,12 @@ def updated_master(ws: Workspace, record: Record, cid: str, known: Iterable[Know
     return texts, log, problems
 
 
+def open_departures(c: Change) -> list[Known]:
+    """Accepted differences from section 8 that no later sprint resolved. The master shows them as known."""
+    said = [s.sprint for _, s in approved(c, "sprint") if s.sprint and c.state["sprints"][str(s.sprint.n)]["status"] == "signed-off"]
+    return [Known(d.page, d.key, d.text) for d in said[-1].departures] if said else []
+
+
 def _no_line(problem: str) -> str:
     return re.sub(r"\bline \d+: ", "", problem)
 
@@ -160,7 +168,9 @@ def _check_requirements(change: Change, record: Record, rep: Report) -> None:
             rep.err(WHERE, f"[{r.id}] exists already on the page of '{old[0]}': use a new ID")
         if r.section == "ADDED" and r.id in gone:
             rep.err(WHERE, f"[{r.id}] was removed by {gone[r.id]}, and its ID is never used again: use a new one")
-        if r.id in others:
+        if r.id in others and r.section == "ADDED" and not old:
+            rep.err(WHERE, f"[{r.id}] is also added by open change(s) {', '.join(others[r.id])}: use another ID in one of them")
+        elif r.id in others:
             rep.warn(WHERE, f"[{r.id}] is also touched by open change(s) {', '.join(others[r.id])}; "
                      f"agree an order (`set <id> depends_on ...`) before both are archived")
         if r.section == "MODIFIED" and old:

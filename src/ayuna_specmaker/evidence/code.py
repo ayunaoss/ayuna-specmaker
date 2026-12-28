@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import datetime
 
 from ..approvals.statement import content, signed_code, signed_work, start_of
-from ..git.compare import Code, Signed, Start, changed_after, is_code, last_signed, not_on, others_since, own_files
+from ..git.compare import Code, Signed, Start, changed_after, in_order, is_code, last_signed, not_on, others_since, own_files
 from ..git.states import Content, Files, NoComparison, Repo
 from ..util import STATE_FILE, die, digest
 from ..workspace import Change, Workspace
@@ -38,7 +38,7 @@ def signed_by_others(c: Change, work: bool = False) -> list[Signed]:
     sprints that are still in force."""
     folders = [d for top in (c.ws.changes, c.ws.archive) if top.is_dir() for d in sorted(top.iterdir())
                if d != c.dir and (d / STATE_FILE).is_file()]
-    return sorted((s for d in folders for s in (signed_work if work else signed_code)(Change(c.ws, d))), key=lambda s: datetime.fromisoformat(s.at))
+    return in_order(s for d in folders for s in (signed_work if work else signed_code)(Change(c.ws, d)))
 
 
 def not_others(c: Change, repo: Repo, start: Start, files: Iterable[str], there: Files, sprint: dict | None = None) -> list[str]:

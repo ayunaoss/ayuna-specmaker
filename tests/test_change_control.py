@@ -118,7 +118,7 @@ class Requests(Base):
         self.assertEqual((s["run"], s["early"], s["carried"]), (2, {}, ["src/session.py", "tests/test_session.py"]))
         built(p)
         sign(p, "sprint", "1")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_parked_requests_are_decided_before_the_next_sprint(self) -> None:
         self.p.run("cr", "add", CID, "--title", "a", "--by", "PM")
@@ -138,7 +138,7 @@ class Requests(Base):
         self.p.run("cr", "add", CID, "--title", "a", "--by", "PM")
         sign(self.p, "request", "CR-001", "--outcome", "defer", "--reason", "later", reject="not yet")
         self.assertEqual(self.p.state()["requests"]["CR-001"]["status"], "parked")
-        self.p.run("verify")
+        self.p.run("audit", "--allow-unsigned")
 
 
 class Amendments(Base):
@@ -163,7 +163,7 @@ class Amendments(Base):
         sign(p, "sprint", "1")
         self.assertEqual((p.change() / "reviews/sprint-01-gates.json").read_bytes(), old)      # evidence is never written over
         self.assertTrue((p.change() / "reviews/sprint-01-run2-gates.json").is_file())
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("phase", CID, "retro")
 
     def test_a_design_that_changes_no_covered_requirement_reopens_nothing(self) -> None:
@@ -177,7 +177,7 @@ class Amendments(Base):
         self.assertEqual(p.state()["sprints"]["1"]["status"], "signed-off")
         p.run("phase", CID, "sprint")
         commit(p)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("phase", CID, "retro")
 
     def test_a_forged_state_cannot_skip_the_reopening(self) -> None:
@@ -186,7 +186,7 @@ class Amendments(Base):
         p.run("amend", CID, "--reason", "20", "--cr", request(p))
         redesign(p, 20)
         p.edit(lambda st: st.update(sprints=before))
-        self.assertIn("AUTH-01 changed after sprint 1", self.refused("verify"))
+        self.assertIn("AUTH-01 changed after sprint 1", self.refused("audit", "--allow-unsigned"))
         self.assertIn("AUTH-01 changed after sprint 1", self.refused("phase", CID, "retro"))
 
     def test_a_wording_fix_reopens_nothing(self) -> None:
@@ -199,7 +199,7 @@ class Amendments(Base):
         self.assertFalse(list(p.change().glob("reviews/accredit-r2-critic.md")))            # consistency alone
         out = sign(p, "design", "--wording-only").stdout
         self.assertNotIn("REOPENED", out)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("phase", CID, "retro")
 
     def test_what_is_no_wording_fix(self) -> None:
@@ -229,10 +229,10 @@ class Amendments(Base):
         self.assertIn("1 amendments are the limit", self.refused("amend", CID, "--reason", "2", "--cr", cid))
         sign(p, "amend", "--over-budget", "--reason", "regulator")
         p.run("amend", CID, "--reason", "2", "--cr", cid)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         self.assertEqual(len(p.state()["amendments"][-1]["permits"]), 1)
         p.edit(lambda st: st["amendments"][-1].update(permits=[]))
-        self.assertIn("amendment 2 is over the limit of 1", self.refused("verify"))
+        self.assertIn("amendment 2 is over the limit of 1", self.refused("audit", "--allow-unsigned"))
 
 
 class Rejections(Base):
@@ -243,11 +243,11 @@ class Rejections(Base):
         sign(p, "sprint", "1", reject="wrong screen", wrong="code")
         self.assertIn("names the accepted request", self.refused("amend", CID, "--reason", "x"))
         built(p, code={"src/session.py": "x = 2  # AUTH-01.1\n"})                  # new code and new evidence: nothing was frozen
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         sign(p, "sprint", "1", reject="wrong idea", wrong="design")
         self.assertEqual(p.state()["sprints"]["1"]["status"], "active")
         p.run("amend", CID, "--reason", "x")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         redesign(p, 20)
         self.assertIn("names the accepted request", self.refused("amend", CID, "--reason", "again"))
 
@@ -325,10 +325,11 @@ class Plan(Base):
         self.assertNotIn("New dependencies", out)
         sign(p, "design")
         p.run("sprint-start", CID, "1")
+        p.run("audit", "--allow-unsigned")
         p.run("set", CID, "appetite", "2")
         self.assertIn("2 sprint(s) instead of the 3", self.refused("sprint-start", CID, "1"))
         self.assertIn("new or changed: appetite\n", p.run("ask", CID, "design").stdout)
-        p.run("verify")
+        self.assertIn("2 sprint(s) instead of the 3", self.refused("audit", "--allow-unsigned"))
 
     def test_a_rejected_plan_change_leaves_the_old_one_in_force(self) -> None:
         p = self.p

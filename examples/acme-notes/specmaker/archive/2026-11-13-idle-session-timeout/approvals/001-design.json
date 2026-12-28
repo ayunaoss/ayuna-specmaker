@@ -6,7 +6,7 @@
   "prev": null,
   "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
   "change": "idle-session-timeout",
-  "change_uid": "eccf471ea9f54237acb67a8bb7c2e4ab",
+  "change_uid": "592d54a7398347cb8f19c131a68b4244",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -92,7 +92,7 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+    "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}

@@ -96,6 +96,7 @@ class Archive(Case):
 
     def test_two_changes_of_the_same_block(self) -> None:
         p = self.p
+        p.sh("git checkout -qb both")
         change = NO_TOPICS + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))
         docs_to_retro(p, "one", change)
         docs_to_retro(p, "two", change)
@@ -145,7 +146,7 @@ class Archive(Case):
         p.run("archive", "two")
         self.assertIn("| Superseded decisions | D1 by two/D1 |", self.head("one"))
         self.assertEqual(p.record("one").read_text().split("\n## ", 1)[1], body)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_an_accepted_departure_is_shown_in_the_master(self) -> None:
         p = self.p
@@ -186,7 +187,7 @@ class Drop(Case):
         folder = next((p.tmp / "specmaker/archive").iterdir())
         self.assertEqual(json.loads((folder / "change.json").read_text())["dropped"]["by"], "Ravi")
         self.assertIn("change dropped by Ravi", (folder / "ledger.md").read_text())
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("spec", "--lint")
 
     def test_files_go_back_first(self) -> None:
@@ -216,7 +217,7 @@ class Drop(Case):
         sign(p, "rewind", "--to", "change", cid="idea")
         self.assertFalse((p.tmp / "src/session.py").exists())
         self.drop("idea")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_a_feature_is_started_again_under_a_new_id(self) -> None:
         p = self.p
@@ -227,6 +228,8 @@ class Drop(Case):
         self.drop("idea")
         self.assertRegex(p.run("roadmap").stdout, r"idea\s+dropped")
         self.assertIn("an ID is used once", p.run("new", "idea", ok=False).stderr)
+        self.commit()
+        p.sh("git checkout -qb both")           # on main itself only one change is built at a time
         docs_to_retro(p, "next", ADD_REQUIREMENT)
         p.run("set", "next", "depends_on", "idea")
         self.assertIn("change 'idea' was dropped, so what this change needs isn't there", p.run("archive", "next", ok=False).stdout)

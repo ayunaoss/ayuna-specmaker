@@ -105,7 +105,7 @@ class SizesAndLimits(Base):
         self.edit(lambda st: st.update(appetite=9))
         self.assertIn("9 sprint(s) instead of the 3", self.p.run("sprint-start", CID, "1", ok=False).stdout)
         self.edit(lambda st: (st.update(appetite=9), st["approval"].update(appetite=9)))
-        self.p.run("verify", ok=False)
+        self.p.run("audit", "--allow-unsigned", ok=False)
 
     def test_unreadable_limit_is_never_no_limit(self) -> None:
         for text in ("", "lots", "0", "-1", "1.5", None):

@@ -125,7 +125,7 @@ class EndToEnd(unittest.TestCase):
         self.assertFalse(p.change().exists())
         self.assertEqual(len([d for d in (p.tmp / "specmaker/archive").iterdir() if d.is_dir()]), 1)
         self.assertIn("2 with tests", p.run("coverage").stdout)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_modify_remove_and_base_drift(self) -> None:
         p = self.p

@@ -181,5 +181,11 @@ def check_roadmap(ws: Workspace) -> Report:
     return rep
 
 
+def epic_of(ws: Workspace, feature: str) -> str | None:
+    """The milestone that has this feature now."""
+    ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), feature)
+    return ms["name"] if ms else None
+
+
 def milestone_of(progress: list[dict], cid: str) -> dict | None:
     return next((p for p in progress if any(r["id"] == cid for r in p["changes"])), None)

@@ -275,7 +275,7 @@ class Findings(Base):
         self.assertIn("**open**", text)                                      # the Major nobody settled: the person saw it
         self.assertIn("reviews/design-r1-accreditation.md", json.loads((p.change() / "approvals/001-design.json").read_text())["files"])
         (p.change() / "reviews/design-r1-accreditation.md").write_text("x\n")
-        self.assertIn("was changed after", p.run("verify", ok=False).stdout)
+        self.assertIn("was changed after", p.run("audit", "--allow-unsigned", ok=False).stdout)
 
 
 if __name__ == "__main__":

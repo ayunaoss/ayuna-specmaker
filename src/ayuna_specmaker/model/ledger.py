@@ -61,6 +61,12 @@ def agreement(c: Change) -> tuple[str, str]:
     return f"[covers {digest(covered)[:16]}]", f"[start {p['commit']} on {where}]"
 
 
+def accepted_as(path: str, content: dict | None) -> str:
+    """How an ACCEPTED entry names a file that a person took without a signature."""
+    path = path.replace("\r", "\\r").replace("\n", "\\n")        # an entry is one line
+    return f"{path} {content['id'][:12] if content else 'deleted'}"
+
+
 def agreed_entries(c: Change) -> dict[str, str]:
     return {lid: text for lid, kind, _, text in entries(c) if kind == "agreed"}
 

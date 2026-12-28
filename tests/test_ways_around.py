@@ -116,7 +116,12 @@ class SharedFile(Case):
 
     def test_a_rewind_stops_when_the_other_change_signed_the_file_since(self) -> None:
         p = self.project(start)
-        first, second = begin(p, "aaa", "src/f.py"), begin(p, "bbb", "src/f.py")
+        first = begin(p, "aaa", "src/f.py")
+        commit(p)
+        p.sh("git checkout -qb other main")
+        second = begin(p, "bbb", "src/f.py")
+        commit(p)
+        p.sh("git checkout -q feat && git merge -q other")
         time.sleep(1.1)         # statements hold whole seconds
         build(p, "aaa", first, {"src/f.py": "v = 'A'\n"})
         build(p, "bbb", second, {"src/f.py": "v = 'AB'\n"}, signed=False)
@@ -135,8 +140,12 @@ class SharedFile(Case):
 
     def test_signed_content_that_was_replaced_and_comes_back_is_a_change(self) -> None:
         p = self.project(lambda p: start(p, branch=""))
+        p.sh("git branch other")
         plan = begin(p, "aaa", "src/a.py")
+        commit(p)
+        p.sh("git checkout -q other")
         build(p, "bbb", begin(p, "bbb", "src/f.py"), {"src/f.py": "v = 'old'\n"})
+        p.sh("git checkout -q main && git merge -q other")
         p.write("src/f.py", "v = 'fixed'\n")
         commit(p, "fix")
         build(p, "aaa", plan, {"src/a.py": "a\n", "src/f.py": "v = 'old'\n"}, signed=False)
@@ -509,7 +518,7 @@ class Sprints(Case):
         commit(p)
         sign(p, "rewind", "--to", "sprint:2")
         self.assertEqual(p.sh("cat src/session.py"), "one = 'again'\n")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_a_rejection_does_not_claim_that_the_code_was_read(self) -> None:
         p = self.project(full)
@@ -525,11 +534,11 @@ class Chain(Case):
         for i in range(6):                  # one of these roots sorts before ours, almost surely
             p.sh(f"git checkout -q --orphan o{i} && git rm -rqf --cached . && git commit -q --allow-empty -m root{i} && "
                  f"git checkout -qf feat && git merge -q --allow-unrelated-histories -m m{i} o{i}")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("sprint-start", CID, "1")
         built(p)
         sign(p, "sprint", "1")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
     def test_a_made_up_starting_point_is_not_a_lost_one(self) -> None:
         p = self.project(full)

@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 
 from ..model.design_files import design_digests
-from ..model.ledger import agreed_entries, agreement, ledger_prefix
+from ..model.ledger import accepted_as, agreed_entries, agreement, entries, ledger_prefix
 from ..model.record import WHERE
 from ..requests import OUTCOME_STATUS
 from ..sizing import max_amendments
@@ -205,8 +205,17 @@ def _check_rest(c: Change, ok: Said, rep: Report) -> None:
         rep.err("change.json", f"nothing in it follows from {name}: it was edited by hand")
     for name in sorted(x for x in recorded - ours if x):
         rep.err("approvals", f"change.json names {name}, which is no valid statement")
+    said = {x.name: s for x, s in ok}
+    for what, kept in [("drop", c.state["dropped"]), *(("rewind", r) for r in c.state["rewinds"])]:
+        s = said.get(kept["statement"]) if kept else None
+        if s and ((kept["by"], kept["at"]) != (s.name, s.at) or kept.get("reason", s.reason) != s.reason):
+            rep.err("change.json", f"its {what} doesn't say what {kept['statement']} says: it was edited by hand")
+    noted = "\n".join(text for _, kind, _, text in entries(c) if kind == "accepted")
+    for f, content in c.state["accepted_code"].items():
+        if not re.search(rf"[\[,] ?{re.escape(accepted_as(f, content))}[\],]", noted):
+            rep.err("change.json", f"says that a person accepted {f} without a signature, and the ledger doesn't: it was edited by hand")
     for x, s in ok:
         if s.record and design_digests(c).get(WHERE) != s.record:
             rep.err("record", f"differs from what {x.name} covers: restore it from Git")
-    if c.state["mode"] == "unsigned" and any(x.signed for x, _ in ok) and not any(s.action == "mode" for _, s in ok):
+    if c.state["mode"] == "unsigned" and ok and ok[0][0].signed and not any(s.action == "mode" for _, s in ok):
         rep.err("change.json", "the mode was loosened to unsigned without a signed statement")

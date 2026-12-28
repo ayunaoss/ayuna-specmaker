@@ -54,8 +54,8 @@ reviewer applies.
   sprint can answer runs first, so later sprints are not reopened by surprises.
 - **A locked design and signed human decisions.** An approved design is
   hashed. By default a person signs each decision with their SSH key: the design with
-  its plan, and each sprint; on the lite track, once at the end. `verify
-  --require-signed` in CI rejects any decision an agent recorded on its own.
+  its plan, and each sprint; on the lite track, once at the end. `audit` in
+  CI rejects any decision an agent recorded on its own, and code that differs from what was signed.
 - **Nothing gets weaker unnoticed.** Every edit of a design is reviewed again, and the
   script lists what changed. A requirement that a reviewer finds weaker is restored, or
   you accept it by name.
@@ -89,12 +89,13 @@ each decision.
 
 ## Known issues
 
-Version 1.0 isn't released yet. The table lists what `verify` still misses in this state.
+Version 1.0 isn't released yet. What `audit` can't prove, in any version:
 
-| Issue | What to do |
+| Limit | What to do |
 |---|---|
-| `verify` checks the decisions, not the code: it passes while a sprint is unsigned, or when code changed after the last signature | Check `status` before you merge. The step to retro and `archive` do compare the code, and refuse |
-| `verify --base` reports approvals as deleted after a change is archived, or when your branch is behind main | Merge main first, then check that they moved to the archive folder |
+| A push straight to main bypasses CI | Protect the branch ([HOW-TO §20](docs/how-to.md#20-run-specmaker-checks-in-ci)) |
+| Results of reviews, tests and gates are self-reported | Run your tests and gates in CI too |
+| A squash keeps only the final content of several statements, and a statement that was never merged can be deleted | Merge each signed sprint on its own |
 
 ## Install
 

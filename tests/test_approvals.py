@@ -96,8 +96,8 @@ class Signing(unittest.TestCase):
         a = self.p.state()["approval"]
         self.assertEqual((a["status"], a["by"], a["source"]), ("approved", "Alex Doe", "approvals/001-design.json"))
         self.assertFalse((self.p.change() / "pending.json").exists())
-        run(self.p, "verify", "--require-signed")
-        self.assertIn("hardware-backed", run(self.p, "verify", "--require-hardware", ok=False))
+        run(self.p, "audit")
+        self.assertIn("hardware-backed", run(self.p, "audit", "--require-hardware", ok=False))
         run(self.p, "phase", CID, "sprint")
         head = self.p.record().read_text().split("## 1.")[0]
         self.assertIn("Alex Doe", head)
@@ -120,7 +120,7 @@ class Signing(unittest.TestCase):
         s = json.loads((self.p.change() / "approvals/001-design.json").read_text())
         self.assertEqual((s["verdict"], s["wrong"], s["reason"]), ("rejected", "plan", "Too many stories"))
         self.assertEqual(self.p.state()["phase"], "scrum")
-        run(self.p, "verify", "--require-signed")
+        run(self.p, "audit")
         self.assertIn("not approved", run(self.p, "phase", CID, "sprint", ok=False))
 
     def test_a_failed_signature_leaves_nothing(self) -> None:
@@ -141,7 +141,9 @@ class Signing(unittest.TestCase):
         by_hand(self.p)
         run(self.p, "approvers", "end", "--principal", "alex@example.com", "--date", "2026-01-01")
         self.assertIn("ended 2026-01-01", run(self.p, "approvers", "list"))
-        run(self.p, "verify", "--require-signed")
+        self.assertIn("a key of Alex Doe that ended on 2026-01-01, and it was not on main before", run(self.p, "audit", ok=False))
+        self.p.sh("git checkout -q main && GIT_COMMITTER_DATE=2025-12-31T10:00:00 git merge -q --no-ff -m merged feat && git checkout -q feat")
+        run(self.p, "audit")
         run(self.p, "set", CID, "appetite", "2")
         run(self.p, "ask", CID, "design")
         self.assertIn("ended on 2026-01-01", by_hand(self.p, ok=False))
@@ -173,10 +175,10 @@ class Signing(unittest.TestCase):
         run(self.p, "ask", CID, "design")
         commit(self.p)
         run(self.p, "sign", CID, "--approve", "--by", "Alex")
-        run(self.p, "verify")
-        self.assertIn("is not signed", run(self.p, "verify", "--require-signed", ok=False))
+        run(self.p, "audit", "--allow-unsigned")
+        self.assertIn("002-design.json: not verifiable: design approved by Alex is unsigned", run(self.p, "audit", ok=False))
         self.p.edit(lambda st: st.update(mode="signed"))
-        self.assertIn("002-design.json: it is not signed", run(self.p, "verify", ok=False))
+        self.assertIn("002-design.json: it is not signed", run(self.p, "audit", "--allow-unsigned", ok=False))
 
 
 def by_hand_no_commit(p: Project) -> str:
@@ -193,13 +195,13 @@ class Forgeries(unittest.TestCase):
         self.p.cleanup()
 
     def bad(self, *expect: str) -> None:
-        out = run(self.p, "verify", ok=False)
+        out = run(self.p, "audit", ok=False)
         for text in expect:
             self.assertIn(text, out)
         self.assertNotIn("Traceback", out)
 
     def test_the_sprint_statement_has_what_the_design_asks(self) -> None:
-        run(self.p, "verify", "--require-signed")
+        run(self.p, "audit")
         s = json.loads((self.p.change() / "approvals/002-sprint.json").read_text())
         self.assertEqual(s["sprint"]["code_read"], ["S1 (M)"])
         self.assertEqual(s["sprint"]["scenarios"], {"AUTH-01.1": "passed", "AUTH-01.2": "passed"})
@@ -255,7 +257,7 @@ class Forgeries(unittest.TestCase):
                 self.bad(f"{name} was deleted after")
                 f.write_bytes(good)
         run(self.p, "ledger", CID, "one")
-        run(self.p, "verify")
+        run(self.p, "audit")
         by = self.p.change() / "ledger.md"
         run(self.p, "set", CID, "appetite", "2")
         run(self.p, "ask", CID, "design")
@@ -272,11 +274,11 @@ class Forgeries(unittest.TestCase):
         self.bad("001-design.json: its signature doesn't verify", "002-sprint.json: its link to the previous statement is wrong")
         self.assertIn("APPROVAL PROBLEM", run(self.p, "status"))
         self.assertIn("doesn't verify", run(self.p, "phase", CID, "retro", ok=False))
-        self.assertIn("was modified since HEAD", run(self.p, "verify", "--base", "HEAD", ok=False))
+        self.assertIn("the pull request check looks at commits", run(self.p, "audit", "--base", "main", ok=False))
         first.write_text("{}")
         self.bad("001-design.json: format")
         first.write_text(good)
-        run(self.p, "verify")
+        run(self.p, "audit")
         (folder / "002-sprint.json.sig").unlink()
         self.bad("002-sprint.json: its signature doesn't verify")
         self.p.sh("git checkout -q -- .")
@@ -296,7 +298,7 @@ class Forgeries(unittest.TestCase):
         self.p.sh("git checkout -q -- .")
         run(self.p, "new", "other", "--track", "lite")
         shutil.copytree(folder, self.p.change("other") / "approvals")
-        self.assertIn("001-design.json: its change is wrong", run(self.p, "verify", "other", ok=False))
+        self.assertIn("001-design.json: its change is wrong", run(self.p, "audit", "other", ok=False))
         self.p.sh("rm -rf specmaker/changes/other && git checkout -q --orphan fresh && git commit -qm fresh")
         self.bad("its repository is wrong")
 
@@ -309,11 +311,11 @@ class Forgeries(unittest.TestCase):
         self.p.write(f"{C}/retro.md", "# R\n")
         commit(self.p)
         run(self.p, "archive", CID)
-        run(self.p, "verify", "--require-signed")
+        run(self.p, "audit")
         f = next((self.p.tmp / "specmaker/archive").glob(f"*-{CID}")) / "reviews/sprint-01-gates.json"
         f.write_text("{}")
-        self.bad("archived session-expiry", "sprint-01-gates.json was changed")
-        self.assertIn("no active or archived change", run(self.p, "verify", "nope", ok=False))
+        self.bad("session-expiry: approvals: reviews/sprint-01-gates.json was changed")
+        self.assertIn("no active or archived change", run(self.p, "audit", "nope", ok=False))
 
 
 class Unsigned(unittest.TestCase):
@@ -354,7 +356,7 @@ class Unsigned(unittest.TestCase):
         p.run("set", "other", "mode", "signed")
         self.assertEqual(p.state("other")["mode"], "signed")
         set_gate_mode(p, "signed")
-        p.run("verify")                                         # what was decided before stays valid
+        p.run("audit", "--allow-unsigned")                                         # what was decided before stays valid
         self.assertIn("in a terminal", p.run("sign", CID, ok=False).stderr)
 
     def test_a_statement_of_another_line_or_with_an_unknown_field(self) -> None:
@@ -363,7 +365,7 @@ class Unsigned(unittest.TestCase):
         for change, why in (({"line": "2.0"}, "belongs to version line 2.0"), ({"extra": 1}, "extra"), ({"seq": "1"}, "seq"),
                             ({"design": None}, "needs design")):
             f.write_text(json.dumps({**good, **change}))
-            self.assertIn(why, self.p.run("verify", ok=False).stdout)
+            self.assertIn(why, self.p.run("audit", "--allow-unsigned", ok=False).stdout)
 
 
 def unsigned_design(p: Project) -> None:
@@ -379,7 +381,7 @@ class Requests(unittest.TestCase):
         for t in ("a", "b"):
             p.run("cr", "add", CID, "--title", t, "--by", "PM")
         sign(p, "request", "CR-001", "--outcome", "reject", "--reason", "r")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         good = p.state()
         for change, why in (
                 (lambda st: st["requests"]["CR-001"].update(status="applied"), "CR-001 is 'applied', which doesn't follow"),
@@ -387,7 +389,7 @@ class Requests(unittest.TestCase):
                 (lambda st: st["requests"]["CR-001"]["decision"].update(outcome="amend"), "the decision on CR-001 differs"),
                 (lambda st: st["requests"].pop("CR-001"), "CR-001 is gone")):
             p.edit(lambda st, change=change: (st.clear(), st.update(json.loads(json.dumps(good))), change(st)))
-            self.assertIn(why, p.run("verify", ok=False).stdout)
+            self.assertIn(why, p.run("audit", "--allow-unsigned", ok=False).stdout)
 
 
 if __name__ == "__main__":

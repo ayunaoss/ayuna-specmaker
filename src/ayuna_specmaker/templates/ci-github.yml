@@ -1,0 +1,25 @@
+# .github/workflows/specmaker.yml - checks every pull request; make the job "audit" a required check
+name: specmaker
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]      # edited: also when the target branch changes
+  merge_group:            # only needed with a merge queue
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    environment: specmaker        # holds the list of approvers: only administrators edit an environment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0          # the audit compares with main's history
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Audit the pull request
+        env:
+          APPROVERS: ${{ vars.SPECMAKER_APPROVERS }}
+          BASE: ${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref) }}
+        run: |
+          printf '%s\n' "$APPROVERS" > "$RUNNER_TEMP/approvers"
+          uvx ayuna-specmaker@1.0.0 audit --base "$BASE" --allowed-signers "$RUNNER_TEMP/approvers"

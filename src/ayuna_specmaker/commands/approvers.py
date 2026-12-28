@@ -70,7 +70,7 @@ def add(a: argparse.Namespace) -> int:
         print("This file is writable by your user, so an agent running as you could add its own key. A person, "
               "not the agent, protects it:\n"
               f"    sudo install -d -m 755 /etc/specmaker && sudo install -m 644 {target} /etc/specmaker/allowed_signers\n"
-              "and keep the authoritative copy in CI (verify --require-signed).")
+              "and keep the authoritative copy in CI (`audit`).")
     return 0
 
 

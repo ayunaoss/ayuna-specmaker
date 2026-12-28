@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 from .signers import SIG_NAMESPACE
@@ -28,15 +29,21 @@ def make_signature(statement: Path, key: Path) -> bool:
 
 def verify_signature(statement: Path, who: str, signers: Path) -> tuple[bool, str]:
     """(whether it holds, what ssh-keygen says). It reads the bytes of the file, before anything parses them."""
-    if not statement.is_file() or not sig_file(statement).is_file():
+    sig = sig_file(statement)
+    if not statement.is_file() or not sig.is_file():
         return False, "statement or signature file missing"
+    return _ask_ssh_keygen(statement.read_bytes(), sig, sig.read_bytes(), who, signers, signers.read_bytes())
+
+
+@lru_cache(maxsize=4096)
+def _ask_ssh_keygen(data: bytes, sig: Path, _sig_now: bytes, who: str, signers: Path, _signers_now: bytes) -> tuple[bool, str]:
+    """One command looks at the same signature several times. The answer is kept for exactly this content."""
     try:
-        with statement.open("rb") as fh:
-            r = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", who, "-n", SIG_NAMESPACE,
-                                "-s", str(sig_file(statement))], stdin=fh, capture_output=True, text=True, timeout=30, check=False)
+        r = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(signers), "-I", who, "-n", SIG_NAMESPACE,
+                            "-s", str(sig)], input=data, capture_output=True, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError) as e:
         return False, f"ssh-keygen failed: {e}"
-    msg = (r.stdout + r.stderr).strip().splitlines()
+    msg = (r.stdout + r.stderr).decode("utf-8", "replace").strip().splitlines()
     return r.returncode == 0, (msg[0] if msg else f"exit {r.returncode}")
 
 

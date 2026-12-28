@@ -71,7 +71,7 @@ class Tests(Base):
         sign(self.p, "sprint", "1", *accept)
         self.assertEqual(self.said(2)["sprint"]["scenarios"], {"AUTH-01.1": "passed", "AUTH-01.2": "skipped"})
         self.assertIn("1 proven by a test, 1 not", self.p.run("trace", CID).stdout)
-        self.p.run("verify")
+        self.p.run("audit", "--allow-unsigned")
 
     def test_a_failing_test_is_never_accepted(self) -> None:
         self.p.write("src/session.py", "x = 1\n")
@@ -155,7 +155,7 @@ class Departures(Base):
         page = (p.tmp / "docs/design/areas/identity/session.md").read_text()
         self.assertIn("Sessions end after 40 minutes", page)
         p.run("spec", "--lint")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
 
 class Unsigned(Base):
@@ -206,7 +206,7 @@ class Unsigned(Base):
         p.write(f"{C}/retro.md", "# R\n")
         commit(p)
         p.run("archive", CID)                                                 # accepted once
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
 
 if __name__ == "__main__":

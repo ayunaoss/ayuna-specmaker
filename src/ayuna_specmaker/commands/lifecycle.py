@@ -7,7 +7,7 @@ import json
 import uuid
 
 from ..approvals.mode import project_mode
-from ..approvals.statement import chain
+from ..approvals.statement import chain, last_statement
 from ..asks.agreed import agree
 from ..checks.closing import check_unsigned, note_accepted
 from ..checks.reviews import PRESETS, project_preset
@@ -21,7 +21,7 @@ from ..model.oldrecords import drop_old
 from ..model.record import record_path, split_record
 from ..model.state import FORMAT, State
 from ..phases import gate, next_step
-from ..roadmap import living_roadmap, milestone_of, roadmap_progress
+from ..roadmap import epic_of
 from ..sizing import DEFAULT_APPETITE, whole_number
 from ..util import CHANGE_ID_RE, STATE_FILE, TEMPLATES, TRACKS, VERSION, die, now, read
 from ..workspace import Change, Workspace
@@ -90,9 +90,9 @@ def next_attempt(ws: Workspace, name: str) -> tuple[str, Attempt, str]:
 
 
 def save_with_head(c: Change) -> None:
-    """Save the state, and show it in the header of the record."""
-    ms = milestone_of(roadmap_progress(c.ws, living_roadmap(c.ws)[0]), c.feature)
-    c.state["epic"] = ms["name"] if ms else None
+    """Save the state, and show it in the header of the record. Once there is a statement, the epic is what it says."""
+    said = last_statement(c)
+    c.state["epic"] = said.epic if said else epic_of(c.ws, c.feature)
     c.save()
     refresh_head(c)
 

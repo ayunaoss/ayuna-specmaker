@@ -23,6 +23,7 @@ class Workspace:
         self.design = self.project / "docs" / "design"   # the master design and the records
         self.changes = root / "changes"
         self.archive = root / "archive"
+        self.folder = root.relative_to(self.project).as_posix()     # as Git names it
 
     @classmethod
     def locate(cls, arg: str | None, must_exist: bool = True) -> Workspace:
@@ -57,19 +58,25 @@ class Workspace:
         return sorted(p.name for p in self.changes.iterdir() if (p / STATE_FILE).is_file())
 
 
+def read_state(d: Path) -> tuple[dict, str]:
+    """(the state of a change, what is wrong with its file)."""
+    where = f"{d.name}/{STATE_FILE}"
+    try:
+        state = json.loads(read(d / STATE_FILE))
+    except ValueError as e:
+        return {}, f"{where} is not valid JSON ({e}); restore it from git"
+    if problem := check_state(state):
+        return {}, f"{where}: {problem}" + ("" if "0.x" in problem else "; it was edited by hand, restore it from git")
+    return complete(state), ""
+
+
 class Change:
     def __init__(self, ws: Workspace, d: Path) -> None:
         self.ws = ws
         self.dir = d
-        where = f"{d.name}/{STATE_FILE}"
-        try:
-            self.state = json.loads(read(d / STATE_FILE))
-        except ValueError as e:
-            die(f"{where} is not valid JSON ({e}); restore it from git")
-        if problem := check_state(self.state):
-            old = "0.x" in problem
-            die(f"{where}: {problem}" + ("" if old else "; it was edited by hand, restore it from git"))
-        self.state = complete(self.state)
+        self.state, problem = read_state(d)
+        if problem:
+            die(problem)
         self.id: str = self.state["id"]         # archived folders are named YYYY-MM-DD-<id>
 
     def save(self) -> None:
@@ -144,9 +151,13 @@ def git_z(ws: Workspace, *args: str) -> list[str] | None:
 
 
 def project_rules(ws: Workspace) -> str:
+    return without_comments(read(ws.root / "project.md"))
+
+
+def without_comments(text: str) -> str:
     """project.md without anything between '<!--' and '-->', also where a browser would show it: a rule that
     someone meant to comment out must never count."""
-    return re.sub(r"<!--.*?-->", "", read(ws.root / "project.md"), flags=re.DOTALL)
+    return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
 
 
 def project_setting(ws: Workspace, label: str) -> str | None:
@@ -167,6 +178,11 @@ def append_ledger(c: Change, kind: str, text: str, ref: str | None = None) -> st
     with f.open("a", encoding="utf-8") as fh:
         fh.write(f"- **L-{n:03d}** `{kind.upper()}` {today()} [{c.phase}]" + (f" (re: {ref})" if ref else "") + f": {text}\n")
     return f"L-{n:03d}"
+
+
+def decided(c: Change) -> bool:
+    """A person approved or agreed its design. That stays so while an amendment waits for its approval."""
+    return bool(c.state["approval"] or c.state["amendments"])
 
 
 def active_sprint(c: Change) -> str | None:

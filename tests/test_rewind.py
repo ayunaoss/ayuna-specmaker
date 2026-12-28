@@ -47,7 +47,7 @@ class Rewind(unittest.TestCase):
         self.p.run("ask", CID, "rewind", "--to", to, *more)
         out = self.p.run("sign", CID, "--approve", "--by", "Ravi").stdout
         self.assertEqual(self.p.sh("git status --porcelain"), "")
-        self.p.run("verify")
+        self.p.run("audit", "--allow-unsigned")
         return re.search(r"backup branch: (\S+)", out)[1]
 
     def refused(self, *args: str) -> str:
@@ -72,7 +72,7 @@ class Rewind(unittest.TestCase):
         p.run("sprint-start", CID, "2")                                        # and it is built again
         built(p, 2, backlog=TWO.replace("- [ ]", "- [x]"), code={"src/session.py": "again = 2\n"})
         sign(p, "sprint", "2")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.run("phase", CID, "retro")
 
     def test_the_whole_change(self) -> None:
@@ -138,7 +138,7 @@ class Rewind(unittest.TestCase):
         self.assertEqual(self.text("src/session.py"), "wip = 1\n")
         self.assertEqual(p.sh("git branch --list 'specmaker-backup/*'"), "")
         commit(p)
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
 
 
 class Baseline(unittest.TestCase):
@@ -151,7 +151,7 @@ class Baseline(unittest.TestCase):
              " && git reflog expire --expire=now --all && git gc -q --prune=now")
         self.assertIn("with `ask <id> baseline`", p.run("phase", CID, "retro", ok=False).stdout)
         sign(p, "baseline", "--reason", "the history was rewritten")
-        p.run("verify")
+        p.run("audit", "--allow-unsigned")
         p.write("src/log.py", "changed = 1\n")
         commit(p)
         out = p.run("phase", CID, "retro", ok=False).stdout

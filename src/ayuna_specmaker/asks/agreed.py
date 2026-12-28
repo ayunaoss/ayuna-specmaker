@@ -15,7 +15,7 @@ from ..model.versions import versions
 from ..requests import reopen_sprints
 from ..util import Report, now
 from ..workspace import Change, append_ledger
-from .common import read_accepts
+from .common import one_at_a_time, read_accepts
 from .design import check_design, code_before_design, design_part, put_in_force
 
 
@@ -35,6 +35,7 @@ def agree(c: Change, words: str, accept: list[list[str]] | None, repo: Repo) -> 
         rep.err("--agreed", "needs the user's own words")
     if c.state["approval"]:
         rep.err("--agreed", "the design is agreed already")
+    rep.extend(one_at_a_time(c, repo))
     rep.extend(check_lite(c))
     rep.extend(check_design(c, weaker, False))
     rep.extend(check_backlog(c)[0])

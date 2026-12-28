@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from ..util import read, write_text
 from ..workspace import Change, Workspace
@@ -24,13 +25,19 @@ def write_head(title: str, rows: Rows) -> str:
     return f"# {cell(title)}\n\n" + "\n".join([out[0], "|---|---|", *out[1:]]) + "\n\n"
 
 
-def read_head(text: str) -> tuple[str, Rows]:
-    """(title, header fields) of a record. Fields are empty when its header isn't one of the script."""
+@lru_cache(maxsize=1024)
+def _read_head(text: str) -> tuple[str, Rows]:
     head = split_record(text)[0]
     m = re.match(r"#\s+(\S.*?)\s*\n", head)
     rows = {k: v.replace("\\|", "|") for k, v in re.findall(r"(?m)^\| ([A-Z][\w ]*) \| (.*) \|$", head)}
     title = m.group(1).replace("\\|", "|") if m else ""
     return title, rows if rows and write_head(title, rows) == head and rows.get("Status") in STATUSES else {}
+
+
+def read_head(text: str) -> tuple[str, Rows]:
+    """(title, header fields) of a record. Fields are empty when its header isn't one of the script."""
+    title, rows = _read_head(text)
+    return title, dict(rows)
 
 
 def record_status(ws: Workspace, cid: str) -> str:

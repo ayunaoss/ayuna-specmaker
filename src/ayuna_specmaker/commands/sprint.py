@@ -28,7 +28,7 @@ from ..sizing import (
 )
 from ..specs import delta_scenarios
 from ..util import die, now, write_text
-from ..workspace import Change, Workspace, append_ledger
+from ..workspace import Change, Workspace, active_sprint, append_ledger
 from .attempt import finished_stories, note_stop, refuse_if_stopped
 
 
@@ -174,6 +174,9 @@ def _may_start(c: Change, n: int) -> Backlog:
     for k, s in sprints.items():
         if s["status"] == "active" and int(k) != n:
             die(f"sprint {k} is still active; it is signed first")
+    for cid in c.ws.change_ids():
+        if cid != c.id and sprints.get(str(n), {}).get("status") != "active" and (k := active_sprint(c.ws.change(cid))):
+            die(f"sprint {k} of '{cid}' is active in this checkout, and one checkout runs one sprint at a time: finish it, or use another worktree")
     open_reqs = {cid: r["status"] for cid, r in c.state["requests"].items() if r["status"] in OPEN}
     if parked := sorted(cid for cid, st in open_reqs.items() if st == "parked"):
         die(f"decide the parked request(s) {', '.join(parked)} first, all together: `cr list {c.id}`, then `ask {c.id} request ...`")

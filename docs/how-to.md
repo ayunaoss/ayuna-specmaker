@@ -425,7 +425,7 @@ a person, not the agent, protects it: sudo install -d -m 755 /etc/specmaker && s
 
 A signer list your user can write is a list an agent running as you could add
 its own key to. `/etc/specmaker/allowed_signers`, owned by root, is the
-protected location. CI should verify against its own copy (§20).
+protected location. CI should use its own copy (§20).
 When a key is lost or someone leaves, end the entry instead of deleting it. It signs
 nothing from that day on, and earlier decisions still verify:
 
@@ -769,8 +769,8 @@ write. What an agent cannot produce is a signature from a key it can't use.
 **Where enforcement happens.** On your machine the agent can edit files, so
 local checks catch mistakes and detect tampering, but a determined agent
 could also edit the signer list if your user can write it. Protect it
-(§3), and let **CI be the place that enforces**: `verify --require-signed`,
-run against a signer list that lives in CI configuration.
+(§3), and let **CI be the place that enforces**: `audit --base origin/main`,
+run against a signer list that lives in CI configuration (§20).
 
 **Changing modes.** If the `Human gates` line is missing or unreadable, the
 script uses `signed`. The stricter of `project.md` and the mode a change started
@@ -1482,6 +1482,10 @@ modifies changed underneath it. The agent then records that as a change
 request (`cr add`), you decide it as `amend`, and the agent runs `amend --cr`, updates section 8
 against the current text, and has it reviewed and approved again. Nothing is lost silently.
 
+**Working in parallel** needs branches, one for each change. Directly on main, a second design
+isn't approved while another change is approved and not archived, and no sprint starts while
+another change has an active one.
+
 ## 18. Grow into a system: the system map
 
 A repository often starts as one library and grows into many libraries,
@@ -1707,52 +1711,142 @@ the rules are in `skills/specmaker/references/roadmap.md`, and the
 
 ## 20. Run specmaker checks in CI
 
-Install the command in the job, at the release your team uses, so a pull request
-can't change the checks that judge it:
+Local checks catch mistakes. **CI is where the rules are enforced**, because an agent can't
+change the version, the command or the list of approvers there. The job runs one command:
 
-```yaml
-# .github/workflows/specmaker.yml
-name: specmaker
-on: [pull_request]
-jobs:
-  design:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: astral-sh/setup-uv@v6
-      - name: Install specmaker
-        run: uv tool install "git+https://github.com/ayunaoss/ayuna-specmaker@<release tag>"
-      - name: Lint active changes
-        run: |
-          for id in $(specmaker list --json | python3 -c 'import json,sys;[print(c["id"]) for c in json.load(sys.stdin)]'); do
-            specmaker check "$id"
-          done
-      - name: The design is in order, and its scenarios have tests
-        run: specmaker spec --lint && specmaker coverage --strict
-      - name: Every human decision is validly signed
-        env:
-          ALLOWED_SIGNERS: ${{ vars.SPECMAKER_ALLOWED_SIGNERS }}   # repository variable, edited by admins only
-        run: |
-          printf '%s\n' "$ALLOWED_SIGNERS" > "$RUNNER_TEMP/allowed_signers"
-          specmaker verify --require-signed \
-            --allowed-signers "$RUNNER_TEMP/allowed_signers" \
-            --base "origin/${{ github.base_ref }}"   # add --require-hardware to insist on sk keys
+```bash
+S audit --base origin/main --allowed-signers <list of approvers>
 ```
 
-`checkout` needs `fetch-depth: 0` so the base branch is available for
-`--base`, which fails the job if a pull request deletes or edits any existing
-approval file: statements are append-only. `verify` covers active **and**
-archived changes. The signature check is where enforcement can't be faked from
-a developer machine. The signer list comes from CI configuration that only admins can
-change, and `--require-signed` rejects any decision without a valid signature,
-whatever `project.md` or `change.json` say. Make the job a required status check
-on your protected branch.
+It fails the pull request when, for example:
 
-`check` fails on a design that is still a draft, for example a record in progress.
-Run the job on the main branch, or let work-in-progress designs live on their
-own branches until they pass. Start without `--strict` on `coverage` if you are
-adopting specmaker gradually.
+| Finding | What to do |
+|---|---|
+| Code differs from what was signed, or no new signature covers it | Run the sprint again in this pull request: `sprint-start <id> <n>`, gates, verifier, `ask` and `sign` |
+| A sprint is started and not signed | Finish and sign it |
+| A statement on main was changed or lost, or an approved change is gone | Restore the files; statements are never edited |
+| Signed code of two changes | One pull request for each |
+| Code beside a design that nobody approved yet | Approve the design first, or move the code out |
+| Code without a change that touches the files of an open approved change | Do it in that change, or after it |
+| The master differs from what `archive` writes | Undo the edit. After a merge of main: revert the archive commit, merge main and archive again |
+| Shared paths or gates in `components.md` were edited beside other work | A pull request of their own |
+| A new decision is unsigned or signed with a key that ended | Sign it with a valid key |
+
+A checkout may convert line endings (`core.autocrlf`, common on Windows). Signatures cover exact
+bytes, so `init` writes `specmaker/.gitattributes`, which switches that off for the workspace. Commit it.
+
+Code without any change, and edits of `project.md` and `roadmap.md`, are listed and don't fail.
+Read that list: loosening `project.md` shows there.
+
+**GitHub.** Save this as `.github/workflows/specmaker.yml`:
+
+```yaml
+# .github/workflows/specmaker.yml - checks every pull request; make the job "audit" a required check
+name: specmaker
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]      # edited: also when the target branch changes
+  merge_group:            # only needed with a merge queue
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    environment: specmaker        # holds the list of approvers: only administrators edit an environment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0          # the audit compares with main's history
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Audit the pull request
+        env:
+          APPROVERS: ${{ vars.SPECMAKER_APPROVERS }}
+          BASE: ${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref) }}
+        run: |
+          printf '%s\n' "$APPROVERS" > "$RUNNER_TEMP/approvers"
+          uvx ayuna-specmaker@1.0.0 audit --base "$BASE" --allowed-signers "$RUNNER_TEMP/approvers"
+```
+
+1. In the repository's settings, create the environment `specmaker` with the variable
+   `SPECMAKER_APPROVERS`, and paste the content of your `allowed_signers` file. Everyone with
+   write access can edit an ordinary repository variable of an organization, but only
+   administrators edit an environment. Where your plan has no environments, use a variable of the organization.
+2. Make the job `audit` a required check, next to the job that runs your tests and gates.
+3. A pull request could change the workflow file itself, so let `CODEOWNERS` name a person for
+   `.github/`, and require the review of code owners.
+
+**Other hosts** run the same command, with the whole history (`git fetch --unshallow` if the
+clone is shallow) and the target branch as `--base`. On GitLab, use a merge request
+pipeline and a project variable, which only maintainers edit. Don't mark it as protected: a
+pipeline of an unprotected branch wouldn't get it.
+
+**Options.** With a workspace in a subfolder, write `specmaker --root <folder>/specmaker audit ...`.
+`--require-hardware` insists on hardware keys. `--allow-unsigned` is for trials with
+`Human gates: unsigned`. To also check the documents and that every scenario has a test, add
+`specmaker spec --lint && specmaker coverage --strict`.
+
+**What the host must enforce.** specmaker can't stop a push straight to main, or a person who
+approves their own pull request:
+
+| Setting | GitHub | GitLab | Azure DevOps |
+|---|---|---|---|
+| No self-approval | Always so | *Prevent approval by merge request creator* (Premium, Ultimate) | Leave *Allow requestors to approve their own changes* off |
+| Approval renewed after changes | *Dismiss stale pull request approvals when new commits are pushed* | *Remove all approvals when commits are added to the source branch* (Premium, Ultimate) | *Reset all code reviewer votes* |
+| Audit and tests pass | *Require status checks to pass before merging* | *Pipelines must succeed* | Required build validation |
+| Branch up to date | *Require branches to be up to date before merging* | Merge method *Merge commit with semi-linear history* | Build expiration *Immediately when `<branch>` is updated* |
+| No administrator bypass | *Do not allow bypassing the above settings* (off by default) | Only a convention | Give nobody the two *Bypass policies ...* permissions |
+
+Squash, rebase and merge commits all work. Avoid a fast-forward merge of a branch that had main
+merged into it: Git then can't tell what was on main before, and the audit may blame the wrong merge.
+
+`doctor` prints this list when there are several approvers. **Without branch protection and CI,
+team mode is only a convention.** Agents that open pull requests under another account can still
+have them approved by "someone else", so the names of the approvers matter.
+
+### Audit a project
+
+Anyone with a clone of the whole history can check what was decided, without trusting the team:
+
+```bash
+S audit --allowed-signers their_approvers --out audit.md
+```
+
+```text
+# specmaker audit: PASS - 1 change(s), every decision holds
+
+specmaker 1.0.0, commit 843bee339c8b, approvers: their_approvers
+
+## Code on main today
+
+- code changed since it was signed: 0
+- code never signed that changed since 1.0 was adopted (9b4fadb81bc0): 0
+- older code, not covered: 2 files
+
+## session-expiry: Session expiry
+
+Approved, full code change, specmaker/changes/session-expiry/
+
+### Decisions of people
+
+- approvals/001-design.json: design approved by Alex Doe (alex@example.com) at 2026-12-28T21:03:57+05:30; ED25519 key; on main since 2026-12-28; the design and plan of session-expiry
+- approvals/002-sprint.json: sprint approved by Alex Doe (alex@example.com) at 2026-12-28T21:03:58+05:30; ED25519 key; on main since 2026-12-28; sprint 1 of session-expiry
+
+### Design decisions
+
+- D1: Keep last-seen in the session cookie store; decided by Ravi
+...
+```
+
+`audit <id>` reports one change. The report names who approved or rejected what, when, why and with
+which kind of key, and says what it can't prove. It also compares today's main with the
+signatures: code that changed since it was signed, and code that changed without ever being signed.
+Both are listed and don't fail, because small fixes without a change are allowed.
+
+A statement that main once had must stay there. So don't take back a merged change with
+`git revert`, which removes its statements and fails the audit: use `ask <id> rewind` or
+`ask <id> drop`. If a trial is thrown away as a whole, with `specmaker/` and `docs/design/`, the
+report of the next workspace only lists the statements that went with it.
 
 ## 21. Autopilot mode
 
@@ -1873,7 +1967,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `approvers add` | `S approvers add --principal alex@example.com --name "Alex Chen" --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file, with the name that the design shows |
 | `approvers end` | `S approvers end --principal alex@example.com [--date 2026-12-01] [--file PATH]` | A lost key, or a person who left: signs nothing from that day on; earlier decisions still verify |
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
-| `verify` | `S verify [<id>] --require-signed [--require-hardware] [--allowed-signers PATH] [--base REF]` | Verify the signed decision chain of active and archived changes (CI); `--base` also fails if any approval file was deleted or edited since REF; exit 1 on any problem |
+| `audit` | `S audit [<id>] [--base origin/main] [--allowed-signers PATH] [--allow-unsigned] [--require-hardware] [--json] [--out report.md]` | Checks every decision, signed content and today's main, and writes the report (§20). `--base` checks a pull request; exit 1 on any problem |
 | `phase` | `S phase add-sso accredit` · `S phase add-sso sprint --agreed "<the user's words>" [--accept weaker:<item> "<reason>"] [--accept early-code:all "<reason>"]` | One step forward, only if the entry gate passes. `--agreed` is the go-ahead on lite (§5) |
 | `ledger` | `S ledger add-sso --kind declined --ref r1-critic#G2 "reason"` | Kinds: `decision` (design or process choice); `contested`, `escalated`, `declined`, `condition` (outcome of a review finding, with `--ref <report>#G<n>`); `question`, `answer`, `deviation`, `note`; `escaped` (an unknown found after the approval that the register did not list; `status` counts them). No text prints the ledger |
 | `ask` | `S ask add-sso design` · `S ask add-sso sprint 2 --accept gap:SSO-01.2 "checked by hand"` | Repeats every check, then leaves the question in `pending.json` for a person. Each kind below takes `--reason "<why>"`; a second `ask` replaces the first |
