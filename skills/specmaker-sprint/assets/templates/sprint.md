@@ -39,7 +39,7 @@
 
 ## Sign-off
 
-<!-- Filled in after `specmaker.py signoff` records the human decision. -->
+<!-- Filled in after `specmaker signoff` records the human decision. -->
 - Signed off by:
 - Date:
 - Accepted gaps:

@@ -1,0 +1,38 @@
+[project]
+name = "ayuna-specmaker"
+version = "0.5.0"
+description = "Spec-driven development for coding agents: approved designs, checked code, signed decisions."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ayuna specmaker contributors" }]
+requires-python = ">=3.12"
+# exact, indirect ones included: an installed command ignores uv.lock (a test compares the two)
+dependencies = [
+    "markdown-it-py==4.4.0",
+    "mdurl==0.1.2",
+]
+
+[project.urls]
+Repository = "https://github.com/ayunaoss/ayuna-specmaker"
+
+[project.scripts]
+specmaker = "ayuna_specmaker.cli:main"
+# `uvx ayuna-specmaker` runs a command named after the package; `uvx specmaker` is someone else's project
+ayuna-specmaker = "ayuna_specmaker.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "pytest-xdist", "ruff"]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -n auto"
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+

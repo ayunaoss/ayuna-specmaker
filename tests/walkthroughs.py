@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 REPO = Path(__file__).resolve().parent.parent
-SCRIPT = REPO / "skills/specmaker/scripts/specmaker.py"
+SPECMAKER = str(Path(sys.executable).parent / "specmaker")
 R = SimpleNamespace(w=Path(), env={}, log=[])   # the run in progress
 
 
@@ -22,7 +22,7 @@ def sh(cmd):
 
 
 def S(*args, show=True, ok=True):
-    r = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=R.w, capture_output=True, text=True, env=R.env)
+    r = subprocess.run([SPECMAKER, *args], cwd=R.w, capture_output=True, text=True, env=R.env, check=False)
     if ok and r.returncode:
         raise RuntimeError(f"failed: S {' '.join(args)}\n{r.stdout}\n{r.stderr}")
     if not ok and not r.returncode:
@@ -1195,7 +1195,7 @@ def replay_unknowns(work: Path) -> str:
     if out != expected:
         raise RuntimeError(f"probe U2 output changed:\n{out}")
     R.log.append(f"$ PYTHONPATH=src python3 {c}probes/U2/probe.py\n{out}")
-    write(c + "probes/U2-sign-out-scope.md", f"""
+    write(c + "probes/U2-sign-out-scope.md", """
         # Probe U2: does signing out end all of a user's sessions?
 
         - Unknown: U2 in [lld.md](../lld.md)

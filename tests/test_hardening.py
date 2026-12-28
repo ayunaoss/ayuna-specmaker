@@ -1,6 +1,6 @@
 """Hardening: gate evidence, git edge cases, and state that was edited by hand.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -13,11 +13,25 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    SCRIPT, REPORT_PASS, HLD, lld, SPEC, ADR, BACKLOG, SPRINT, VERIFIED, Project, set_gate_mode, chat_gates, set_gates,
-    docs_only_to_retro, living_spec,
+from support import (
+    ADR,
+    BACKLOG,
+    HLD,
+    REPORT_PASS,
+    SPEC,
+    SPECMAKER,
+    SPRINT,
+    VERIFIED,
+    Project,
+    chat_gates,
+    docs_only_to_retro,
+    living_spec,
+    lld,
+    set_gate_mode,
+    set_gates,
 )
-from specmaker_core import approvals, backlog, files, gates, phases, workspace  # noqa: E402
+
+from ayuna_specmaker import approvals, backlog, files, gates, phases, workspace
 
 
 class GateHardening(unittest.TestCase):
@@ -61,8 +75,8 @@ class GateHardening(unittest.TestCase):
         master, slave = pty.openpty()
         os.write(master, b"Alex Chen\n")
         env = {**os.environ, "CLAUDECODE": "1"}
-        r = subprocess.run([sys.executable, str(SCRIPT), "cr", "decide", "x", "CR-001", "--outcome", "reject",
-                            "--reason", "r"], cwd=p.tmp, stdin=slave, capture_output=True, text=True, env=env, timeout=30)
+        r = subprocess.run([SPECMAKER, "cr", "decide", "x", "CR-001", "--outcome", "reject",
+                            "--reason", "r"], cwd=p.tmp, stdin=slave, capture_output=True, text=True, env=env, timeout=30, check=False)
         os.close(slave)
         os.close(master)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -84,7 +98,7 @@ class GitRobustness(unittest.TestCase):
         proj.mkdir(parents=True, exist_ok=True)
 
         def run(*args: str, ok: bool = True) -> subprocess.CompletedProcess:
-            r = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=proj, capture_output=True, text=True)
+            r = subprocess.run([SPECMAKER, *args], cwd=proj, capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode == 0, ok, f"{args}\n{r.stdout}\n{r.stderr}")
             return r
         self.run_s = run

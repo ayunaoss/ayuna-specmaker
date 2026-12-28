@@ -9,11 +9,11 @@ thanked in the [README](../README.md#acknowledgements).
 
 1. **Skills only.** No slash commands and no agent files are required. Each
    phase is an [Agent Skill](https://opencode.ai/docs/skills/) folder with
-   `SKILL.md`, `references/`, `assets/` and (in the core skill) `scripts/`. The
+   `SKILL.md`, `references/` and `assets/`. The
    same folders work in OpenCode, Claude Code and other harnesses that read
    `SKILL.md`.
 2. **Judgement in skills, rules in a script.** The model does conversation,
-   drafting and review. A standard-library Python script does everything that
+   drafting and review. A Python command does everything that
    must not depend on a model:
    - phase gates
    - artifact lint
@@ -115,7 +115,7 @@ support. A contract library (shared definitions such as `.proto` files) owns
 no capability; every component that depends on it uses its contracts. A change edits it through a system delta with the same ADDED,
 MODIFIED and REMOVED model as specs, so the map, the specs and the code move
 together. Front matter holds only map-wide settings in a strict YAML subset
-(the script stays standard-library only); components stay Markdown so their
+(no YAML library is needed); components stay Markdown so their
 deltas merge like requirements. `gates` runs the gates of the components a
 sprint touches, their dependents, the users of any contract it changed, and
 the tools and scripts supporting them, each in its own folder. It adds the
@@ -142,7 +142,7 @@ reviewed, and linted strictly so a typo cannot drop a change from the plan.
 | Shared files | The installer keeps all seven skills side by side. Each SKILL.md starts with a one-line locate command (`$SPECMAKER_HOME`, then project and global skill folders), because OpenCode 2.4 hands the agent the skill text without its folder path (verified while building: the agent had to search for the script) |
 | Subagents | `review-protocol.md` maps the dispatch tool per harness (OpenCode `task`/`subagent`, Claude Code `Agent`, Codex `spawn_agent`, Antigravity `invoke_subagent`) |
 | No subagents | Cold-read mode via a new session |
-| Script | Python 3.8+ standard library only; no network; git optional; OpenSSH 8.1+ required for signed human gates. Supported: Linux, macOS, WSL2. `scripts/specmaker.py` is a thin entry file over the `specmaker_core/` package inside the skill folder, so it runs with no install step; it writes no bytecode there. Modules import one way only (a layer order checked by the tests), and a size limit per module is a review trigger. There is no pip package: the rules read the skill's own templates, which live next to the script |
+| Script | A Python 3.12 package, `src/ayuna_specmaker/`, installed as a command with uv; no network; git optional; OpenSSH 8.1+ required for signed human gates. Supported: Linux, macOS, WSL2. Markdown blocks are read with `markdown-it-py`; `uv.lock` pins every library. Modules import one way only (a layer order checked by the tests), and a size limit per module is a review trigger |
 | Distribution | `skills/` is discovered by the `npx skills` CLI, which copies whole folders, keeps them as siblings and keeps the executable bit. The repository root is also a Claude Code plugin and a one-plugin marketplace (`.claude-plugin/plugin.json`, `marketplace.json`; `claude plugin validate .` passes), a Codex plugin (`.codex-plugin/plugin.json`, marketplace `.agents/plugins/marketplace.json`) and an Antigravity plugin (`.antigravity-plugin/plugin.json`, which takes precedence over a root `plugin.json`). Each harness has its own manifest folder because Antigravity's schema rejects unknown keys, so no shared root `plugin.json` exists. All three point at the same `skills/` folders. `install.sh` covers setups without Node (`--agent antigravity` for `~/.gemini/config/skills`) |
 | Install check | `doctor`: requirements, all seven skills side by side at one version, other installed copies an agent may load instead, workspace setup (approvers, instruction-file block, Quality Gates placeholder, Plan approval setting), and a lint of `system.md` and `roadmap.md` when they exist |
 | Reviewer isolation | `doctor --isolation start` prints a canary into the parent agent's context and a probe prompt without it; `check` reads the probe's answer: canary present means the subagent sees the parent conversation (`none`, use cold-read mode); instruction files named means `partial`; otherwise `full`. Only the canary's hash is kept, outside the repository |

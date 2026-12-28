@@ -15,9 +15,7 @@ surprises from reopening finished work:
 
 Every command output below comes from a real run on a copy of
 [`examples/acme-notes`](../examples/acme-notes), and the test suite replays
-that run. `S` stands for
-`python3 .agents/skills/specmaker/scripts/specmaker.py`. Human gates were in
-chat mode so the run could be unattended; in practice Alex signs each one.
+that run. `S` stands for the `specmaker` command. Human gates were in chat mode so the run could be unattended; in practice Alex signs each one.
 
 ## Why this matters
 

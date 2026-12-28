@@ -1,6 +1,6 @@
 """Human gates and signed approvals: SSH signatures, forgery attempts, plan approval.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -13,8 +13,16 @@ import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    SCRIPT, BACKLOG, SPRINT, VERIFIED, Project, set_gate_mode, set_gates, design, reviews,
+from support import (
+    BACKLOG,
+    SPECMAKER,
+    SPRINT,
+    VERIFIED,
+    Project,
+    design,
+    reviews,
+    set_gate_mode,
+    set_gates,
 )
 
 
@@ -46,8 +54,8 @@ class HumanGates(unittest.TestCase):
         import pty
         master, slave = pty.openpty()
         os.write(master, b"Alex Chen\n")
-        r = subprocess.run([sys.executable, str(SCRIPT), "accredit", "session-expiry", "--verdict", "approved"],
-                           cwd=self.p.tmp, stdin=slave, capture_output=True, text=True, timeout=30)
+        r = subprocess.run([SPECMAKER, "accredit", "session-expiry", "--verdict", "approved"],
+                           cwd=self.p.tmp, stdin=slave, capture_output=True, text=True, timeout=30, check=False)
         os.close(slave)
         os.close(master)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -58,8 +66,8 @@ class HumanGates(unittest.TestCase):
         import pty
         master, slave = pty.openpty()
         os.write(master, b"Someone Else\n")
-        r = subprocess.run([sys.executable, str(SCRIPT), "accredit", "session-expiry", "--verdict", "approved",
-                            "--by", "Alex Chen"], cwd=self.p.tmp, stdin=slave, capture_output=True, text=True, timeout=30)
+        r = subprocess.run([SPECMAKER, "accredit", "session-expiry", "--verdict", "approved",
+                            "--by", "Alex Chen"], cwd=self.p.tmp, stdin=slave, capture_output=True, text=True, timeout=30, check=False)
         os.close(slave)
         os.close(master)
         self.assertEqual(r.returncode, 3)
@@ -86,9 +94,9 @@ class SignedGates(unittest.TestCase):
         self.p.cleanup()
         shutil.rmtree(self.keys, ignore_errors=True)
 
-    def s(self, *args: str, ok: bool = True, env: dict = None) -> subprocess.CompletedProcess:
-        r = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.p.tmp, capture_output=True, text=True,
-                           env=env or self.env)
+    def s(self, *args: str, ok: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
+        r = subprocess.run([SPECMAKER, *args], cwd=self.p.tmp, capture_output=True, text=True,
+                           env=env or self.env, check=False)
         self.assertEqual(r.returncode == 0, ok, f"{args}\n{r.stdout}\n{r.stderr}")
         return r
 
@@ -339,11 +347,11 @@ class SignedAttacks(SignedGates):
     def test_statement_gaps_and_append_only_base(self) -> None:
         self.to_signed_off()
         self.p.sh("git add -A && git commit -qm signed")
-        stmt = sorted((self.p.change() / "approvals").glob("*.json"))[0]
+        stmt = min((self.p.change() / "approvals").glob("*.json"))
         stmt.write_text(stmt.read_text().replace("approved", "rejected", 1))
         self.fails("verify", "--base", "HEAD", expect="was modified since HEAD")
         self.p.sh("git checkout -q -- .")
-        last = sorted((self.p.change() / "approvals").glob("*.json"))[0]
+        last = min((self.p.change() / "approvals").glob("*.json"))
         last.unlink()
         Path(str(last) + ".sig").unlink()
         self.fails("verify", expect="without gaps")

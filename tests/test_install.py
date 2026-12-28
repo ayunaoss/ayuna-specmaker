@@ -1,6 +1,6 @@
 """Installing: the installer, skill files, plugin manifests, harness packaging and doctor.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -12,12 +12,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
+from support import (
     REPO,
+    SPECMAKER,
 )
+
+from ayuna_specmaker.util import VERSION
 
 
 class Installer(unittest.TestCase):
@@ -28,7 +32,7 @@ class Installer(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def sh(self, *args: str, ok: bool = True) -> subprocess.CompletedProcess:
-        r = subprocess.run(["bash", str(REPO / "install.sh"), *args], cwd=self.tmp, capture_output=True, text=True)
+        r = subprocess.run(["bash", str(REPO / "install.sh"), *args], cwd=self.tmp, capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
         return r
 
@@ -64,11 +68,6 @@ class Installer(unittest.TestCase):
         self.sh("--agent", "claude", "--uninstall")
         self.assertFalse(gone.is_symlink())
         self.assertTrue(elsewhere.is_symlink())
-        # installed script works from the installed location
-        r = subprocess.run([sys.executable, str(self.tmp / ".opencode/skills/specmaker/scripts/specmaker.py"), "init"],
-                           cwd=self.tmp, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue((self.tmp / "specmaker/project.md").is_file())
 
 
 class SkillFiles(unittest.TestCase):
@@ -108,6 +107,22 @@ class Packaging(unittest.TestCase):
             m = __import__("re").search(r'version: "([^"]+)"', head)
             versions.add(m.group(1))
         self.assertEqual(len(versions), 1, f"versions differ: {versions}")
+
+    def test_python_package(self) -> None:
+        import tomllib
+        project = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]
+        plugin = json.loads((REPO / ".claude-plugin/plugin.json").read_text())
+        self.assertEqual(VERSION, plugin["version"])
+        self.assertEqual(VERSION, project["version"])
+        # an installed command ignores uv.lock, so the package itself names the exact version of every library
+        lock = {p["name"]: p for p in tomllib.loads((REPO / "uv.lock").read_text())["package"]}
+        need, todo = set(), [d["name"] for d in lock["ayuna-specmaker"]["dependencies"]]
+        while todo:
+            name = todo.pop()
+            if name not in need:
+                need.add(name)
+                todo += [d["name"] for d in lock[name].get("dependencies", [])]
+        self.assertEqual(sorted(project["dependencies"]), sorted(f"{n}=={lock[n]['version']}" for n in need))
 
     def test_skills_cli_layout(self) -> None:
         # the skills CLI names installed folders after frontmatter `name`; they must equal the source folders
@@ -185,11 +200,11 @@ class HarnessPackaging(unittest.TestCase):
                            ".gemini/config/skills"):
                 shutil.rmtree(home, ignore_errors=True)
                 shutil.copytree(REPO / "skills", home / layout)
-                out = subprocess.run(["bash", "-c", snip], cwd=proj, capture_output=True, text=True, env=env).stdout
+                out = subprocess.run(["bash", "-c", snip], cwd=proj, capture_output=True, text=True, env=env, check=False).stdout
                 self.assertEqual(out.strip(), str(home / layout / "specmaker"), layout)
             shutil.rmtree(home)
             shutil.copytree(REPO / "skills", proj / ".agents/plugins/specmaker/skills")   # Antigravity workspace plugin
-            out = subprocess.run(["bash", "-c", snip], cwd=proj, capture_output=True, text=True, env=env).stdout
+            out = subprocess.run(["bash", "-c", snip], cwd=proj, capture_output=True, text=True, env=env, check=False).stdout
             self.assertEqual(out.strip(), ".agents/plugins/specmaker/skills/specmaker")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -200,7 +215,7 @@ class HarnessPackaging(unittest.TestCase):
             env = dict(os.environ, HOME=str(tmp))
             subprocess.run(["bash", str(REPO / "install.sh"), "--agent", "antigravity", "--global"], cwd=tmp,
                            check=True, capture_output=True, env=env)
-            self.assertTrue((tmp / ".gemini/config/skills/specmaker/scripts/specmaker.py").is_file())
+            self.assertTrue((tmp / ".gemini/config/skills/specmaker/SKILL.md").is_file())
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -218,20 +233,19 @@ class Doctor(unittest.TestCase):
                         XDG_CONFIG_HOME=str(self.tmp / "config"),
                         SPECMAKER_ALLOWED_SIGNERS=str(self.tmp / "config/allowed_signers"))
         subprocess.run(["bash", str(REPO / "install.sh")], cwd=self.proj, check=True, capture_output=True, env=self.env)
-        self.script = self.proj / ".agents/skills/specmaker/scripts/specmaker.py"
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def doctor(self, *args: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(self.script), "doctor", *args], cwd=self.proj,
-                              capture_output=True, text=True, env=self.env)
+        return subprocess.run([SPECMAKER, "doctor", *args], cwd=self.proj,
+                              capture_output=True, text=True, env=self.env, check=False)
 
     def test_installation_and_workspace(self) -> None:
         r = self.doctor()
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("no specmaker/project.md here", r.stdout)
-        subprocess.run([sys.executable, str(self.script), "init"], cwd=self.proj, check=True, capture_output=True,
+        subprocess.run([SPECMAKER, "init"], cwd=self.proj, check=True, capture_output=True,
                        env=self.env)
         r = self.doctor()
         self.assertEqual(r.returncode, 1)                                   # signed mode, no approver registered
@@ -248,12 +262,44 @@ class Doctor(unittest.TestCase):
                                                   .replace('version: "0.5.0"', 'version: "0.0.1"'))
         self.assertIn("an agent may load it instead", self.doctor().stdout)
         rows = json.loads(self.doctor("--json").stdout)
-        self.assertTrue(any(x["status"] == "FAIL" and x["area"] == "install" for x in rows))
+        self.assertTrue(any(x["status"] == "FAIL" and x["area"] == "skills" for x in rows))
+
+    def test_old_copies_and_missing_skills(self) -> None:
+        """An install from before the command existed is skipped, by doctor and by the skills' locate command."""
+        agents = self.proj / ".agents/skills"
+        first = self.proj / ".opencode/skills"                              # looked at before .agents/skills
+        shutil.copytree(REPO / "skills", first)
+        (first / "specmaker/scripts").mkdir()
+        out = self.doctor().stdout
+        self.assertIn(f"in {agents}", out)
+        self.assertIn(f"{first}/specmaker is an old install with its own script", out)
+        snip = re.search(r"```bash\n(R=\$\(git rev-parse[^\n]+)\n```", (agents / "specmaker/SKILL.md").read_text()).group(1)
+        env = {k: v for k, v in self.env.items() if k != "CLAUDE_SKILL_DIR"}
+        found = subprocess.run(["bash", "-c", snip], cwd=self.proj, capture_output=True, text=True, env=env, check=False).stdout
+        self.assertEqual(found.strip(), ".agents/skills/specmaker")
+        # of several plugin copies both take the newest usable one, also when an old one is named last
+        cache = Path(self.env["HOME"]) / ".claude/plugins/cache/ayuna/specmaker"
+        for version in ("0.4.9", "0.4.10"):
+            shutil.copytree(agents, cache / version / "skills")
+        shutil.copytree(first, Path(self.env["HOME"]) / ".gemini/config/plugins/ayuna/skills")
+        shutil.rmtree(agents)
+        env["SPECMAKER_HOME"] = "/nowhere/specmaker"
+        found = subprocess.run(["bash", "-c", snip], cwd=self.proj, capture_output=True, text=True, env=env, check=False).stdout
+        self.assertEqual(found.strip(), str(cache / "0.4.10/skills/specmaker"))
+        out = self.doctor().stdout
+        self.assertIn(f"in {cache}/0.4.10/skills", out)
+        self.assertNotIn("FAIL  skills", out)
+        with unittest.mock.patch.dict(self.env, SPECMAKER_HOME="/nowhere/specmaker"):
+            out = self.doctor().stdout
+        self.assertIn("SPECMAKER_HOME is /nowhere/specmaker, which holds no specmaker skill", out)
+        self.assertIn(f"in {cache}/0.4.10/skills", out)
+        shutil.rmtree(cache)
+        self.assertIn("none found in the folders agents read", self.doctor().stdout)
 
     def test_upgrade_from_0_2_keeps_the_workspace_clean(self) -> None:
         """A project set up by 0.2.0 needs no `init` re-run: its instruction block still counts as current, and
         a cold-read prompt that names the renamed reviewer-rules file is pointed out before it is run."""
-        subprocess.run([sys.executable, str(self.script), "init"], cwd=self.proj, check=True, capture_output=True,
+        subprocess.run([SPECMAKER, "init"], cwd=self.proj, check=True, capture_output=True,
                        env=self.env)
         agents = self.proj / "AGENTS.md"
         old = agents.read_text().replace(" reviewer with a list of\n", ' reviewer ("goldfish") with a list of\n')
@@ -268,7 +314,7 @@ class Doctor(unittest.TestCase):
             "Reviewer rules: /home/a/.agents/skills/specmaker/references/goldfish.md, section \"Reviewer rules\" only.\n")
         self.assertIn("1 pending reviewer prompt(s) name references/goldfish.md", self.doctor().stdout)
         # `init` still rewrites the block to the current wording, idempotently
-        subprocess.run([sys.executable, str(self.script), "init"], cwd=self.proj, check=True, capture_output=True,
+        subprocess.run([SPECMAKER, "init"], cwd=self.proj, check=True, capture_output=True,
                        env=self.env)
         self.assertNotIn("goldfish", agents.read_text())
 

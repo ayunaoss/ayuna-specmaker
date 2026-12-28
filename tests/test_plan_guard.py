@@ -1,6 +1,6 @@
 """The build stays inside the approved design and plan: file boundary, conformance, accepted departures.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -9,8 +9,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import REPORT_PASS, SPRINT, VERIFIED, Project, chat_gates, set_gates  # noqa: E402
-from specmaker_core import documents, files, phases, workspace  # noqa: E402
+from support import REPORT_PASS, SPRINT, VERIFIED, Project, chat_gates, set_gates
+
+from ayuna_specmaker import documents, files, phases, workspace
 
 C = "specmaker/changes/infra/"
 LLD = """\
@@ -150,10 +151,10 @@ class PlanGuard(unittest.TestCase):
 
     def test_tasks_stay_inside_the_boundary(self) -> None:
         self.design()
-        for files in ("deploy/app.yaml, deploy/extra.yaml", "deploy/", "build/compose.yml"):
-            self.p.write(C + "backlog.md", BACKLOG.format(files=files))
+        for listed in ("deploy/app.yaml, deploy/extra.yaml", "deploy/", "build/compose.yml"):
+            self.p.write(C + "backlog.md", BACKLOG.format(files=listed))
             out = self.p.run("check", "infra", "backlog", ok=False).stdout
-            self.assertIn(f"'{files.split(', ')[-1]}' is not in the approved File Boundary", out)
+            self.assertIn(f"'{listed.split(', ')[-1]}' is not in the approved File Boundary", out)
         self.p.write(C + "backlog.md", BACKLOG.format(files="deploy/app.yaml"))
         self.p.run("check", "infra", "backlog")
 

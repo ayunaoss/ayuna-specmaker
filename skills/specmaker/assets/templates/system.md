@@ -10,7 +10,7 @@ shared:
      Kinds: library | application | tool | script. Only libraries can be under "Depends on";
      "Supports" is for tools and scripts. "Contracts" lists the files a component exposes to
      others (any format: .proto, OpenAPI, a header, an exports file); "Uses: <component>/<contract>"
-     records use that is not a code dependency (HTTP, events, a CLI). Check with `specmaker.py system --lint`.
+     records use that is not a code dependency (HTTP, events, a CLI). Check with `specmaker system --lint`.
      shared: files that belong to no component (AGENTS.md is written by `init`). Add CLAUDE.md if
      you have one, your root manifests (package.json,
      pyproject.toml, go.work ...), CI config (.github/) and docs folders. A pattern matches one

@@ -81,10 +81,34 @@ reviewer applies.
 [docs/design.md](docs/design.md) explains the principles and the reason behind
 each decision.
 
+## Known issues in 0.5.0
+
+These are planned to be fixed in 1.0. Until then, don't rely on `verify` alone.
+
+| Issue | What to do |
+|---|---|
+| Code changed after the last sprint sign-off still passes `verify`, retro and archive | Compare the merged code with the signed commit before you archive |
+| `verify` passes while a sprint is unsigned | Check `status` before you merge |
+| A skipped test, or a test file that only mentions a scenario ID in a comment, counts as covered | Read the test run, not only the trace |
+| Merging a teammate's work can block sprint start or sign-off | Merge between sprints. If `sprint-start` then refuses, a person checks the merged code and runs `sprint-start <id> N --accept-prior "<reason>"` |
+| If a rebase removes the base commit, the file boundary check only warns. Before a sprint starts, code written too early then goes unnoticed without any warning | Don't rebase between the design approval and the last sign-off |
+| Two branches can use the same ADR number | Check the numbers when you merge |
+| Later edits to the ledger, plan (after sprint start), accreditation record, sprint file or sign-off time, and deleted design reviews, aren't noticed | Review changes under `specmaker/` in the pull request |
+| `verify --base` reports approvals as deleted after a change is archived, or when your branch is behind main | Merge main first, then check that they moved to the archive folder |
+
 ## Install
 
-You need Linux, macOS or WSL2, with Python 3.8+ and OpenSSH 8.1+ (used to sign
-human approvals). Git is recommended. Always install **all seven** skills: the phase skills rely on the
+You need Linux, macOS or WSL2, with [uv](https://docs.astral.sh/uv/) and OpenSSH
+8.1+ (used to sign human approvals). Git is recommended. There are two parts: the
+command that checks and records, and the skills your agent reads.
+
+**First the command.** uv also fetches Python 3.12 if you don't have it:
+
+```bash
+uv tool install git+https://github.com/ayunaoss/ayuna-specmaker
+```
+
+**Then the skills.** Always install **all seven** skills: the phase skills rely on the
 core `specmaker` skill.
 
 **Any agent, with the [skills CLI](https://skills.sh)** (OpenCode, Claude Code,
@@ -129,14 +153,16 @@ for `~/.gemini/config/skills/`, `--global` for
 your user folder, `--link` to symlink, and `--explicit-only` so the skills
 load only when you name them.
 
-Then check the installation with
-`python3 <skills folder>/specmaker/scripts/specmaker.py doctor`. Details and
-invocation per agent are in [HOW-TO §1–2](docs/how-to.md#1-install).
+Then check the installation with `specmaker doctor`. Details and invocation per agent are in [HOW-TO §1–2](docs/how-to.md#1-install).
 
 ## Update
 
-No need to uninstall. Update the way you installed, then start a new agent
-session:
+Coming from 0.5.0 or older, first [install the command](#install). Then, and for
+every later release, update both and start a new agent session:
+
+```bash
+uv tool upgrade ayuna-specmaker
+```
 
 ```bash
 npx skills update --source ayunaoss/ayuna-specmaker    # the skills CLI (any agent); add -g for a global install
@@ -170,6 +196,7 @@ Remove the skills the way you installed them:
 npx skills remove                              # choose the seven specmaker skills
 claude plugin uninstall specmaker@ayuna        # the Claude Code plugin
 ../ayuna-specmaker/install.sh --uninstall      # from a clone; same --agent, --global or --target as the install
+uv tool uninstall ayuna-specmaker              # the command
 ```
 
 Your project's `specmaker/` folder (specs, changes, approvals, archive) is never
@@ -225,11 +252,10 @@ To pick up later, in any new session:
 ## Repository layout
 
 ```text
+src/ayuna_specmaker/    the command: lint, lock, gates, trace, merge, signed approvals
 skills/
   specmaker/            core: triage, routing, conventions, spec format, review protocol
-    scripts/specmaker.py  entry file of the deterministic helper (python3 specmaker.py -h)
-    scripts/specmaker_core/  its modules: lint, lock, gates, trace, merge, signed approvals
-    references/  assets/templates/project.md
+    references/  assets/templates/system.md
   specmaker-ideate/     SKILL.md, references/lenses.md, assets/templates/hld.md
   specmaker-propose/    SKILL.md, references/adr-guide.md, assets/templates/{lld,spec,adr}.md
   specmaker-accredit/   SKILL.md, references/personas/*.md, assets/templates/accreditation.md, accreditation-lite.md
@@ -243,6 +269,7 @@ tests/                  script tests by feature (test_*.py, shared support.py), 
 .codex-plugin/          Codex plugin manifest (marketplace: .agents/plugins/marketplace.json)
 .antigravity-plugin/    Antigravity plugin manifest
 assets/specmaker.{svg,png} logo and plugin icon
+pyproject.toml, uv.lock  the Python package and its exact library versions
 install.sh
 LICENSE                 MIT
 ```
@@ -263,8 +290,15 @@ Commit `specmaker/` with your code.
 
 ## Development
 
+You need uv. With [direnv](https://direnv.net), `direnv allow` once sets up
+Python 3.12 and the environment; without it, `uv sync` does.
+
 ```bash
-python3 -m unittest discover -s tests -v
+uv run ruff check --fix
+```
+
+```bash
+uv run pytest
 ```
 
 The tests drive the script through complete lifecycles in temporary git

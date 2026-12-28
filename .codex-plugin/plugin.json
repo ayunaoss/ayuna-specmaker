@@ -14,7 +14,7 @@
   "interface": {
     "displayName": "Ayuna specmaker",
     "shortDescription": "Spec-driven development",
-    "longDescription": "Six skills take an idea to accredited specs, a backlog and verified code: ideate, propose, accredit, scrum, sprint and retro. A standard-library Python script enforces the gates, and human decisions can be SSH-signed.",
+    "longDescription": "Six skills take an idea to accredited specs, a backlog and verified code: ideate, propose, accredit, scrum, sprint and retro. The separately installed specmaker command (see the README) enforces the gates, and human decisions can be SSH-signed.",
     "developerName": "Ayuna specmaker contributors",
     "category": "Developer Tools",
     "capabilities": ["Interactive", "Read", "Write"],

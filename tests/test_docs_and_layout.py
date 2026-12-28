@@ -1,6 +1,6 @@
 """Docs and code layout: walkthrough replays, word budgets, module layers, tidiness.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import os
@@ -11,14 +11,18 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    REPO, SCRIPT,
+from support import (
+    PACKAGE,
+    REPO,
+    SPECMAKER,
 )
-from specmaker_core import roadmap, util  # noqa: E402
-from specmaker_core.system import contracts as system_contracts  # noqa: E402
-from specmaker_core.system import map as system_map  # noqa: E402
+
+from ayuna_specmaker import roadmap, util
+from ayuna_specmaker.system import contracts as system_contracts
+from ayuna_specmaker.system import map as system_map
 
 
 class Walkthroughs(unittest.TestCase):
@@ -29,7 +33,7 @@ class Walkthroughs(unittest.TestCase):
     DOC = REPO / "docs" / "walkthrough-system.md"
 
     def blocks(self, lang: str) -> list:
-        return re.findall(r"```" + lang + r"\n(.*?)```", self.DOC.read_text(), re.S)
+        return re.findall(r"```" + lang + r"\n(.*?)```", self.DOC.read_text(), re.DOTALL)
 
     def test_blocks_parse_cleanly(self) -> None:
         md = self.blocks("markdown")
@@ -71,7 +75,7 @@ class Walkthroughs(unittest.TestCase):
         norm = lambda t: re.sub(r"\b[0-9a-f]{10,40}\b", "HASH", re.sub(r"\d{4}-\d{2}-\d{2}", "DATE", t))
         lines = norm(transcript).splitlines()
         stale = []
-        blocks = re.findall(r"```text\n(.*?)```", doc.read_text(), re.S)
+        blocks = re.findall(r"```text\n(.*?)```", doc.read_text(), re.DOTALL)
         self.assertTrue(blocks)
         for block in blocks:
             want = [ln for ln in norm(block).splitlines() if ln.strip() and ln.strip() != "..."]
@@ -97,10 +101,10 @@ class Walkthroughs(unittest.TestCase):
         self.check_replay(REPO / "docs" / "walkthrough-unknowns.md", "replay_unknowns")
 
     def test_commands_exist(self) -> None:
-        sub = subprocess.run([sys.executable, str(SCRIPT), "-h"], capture_output=True, text=True).stdout
+        sub = subprocess.run([SPECMAKER, "-h"], capture_output=True, text=True, check=False).stdout
         known = set(re.search(r"\{([a-z,\-]+)\}", sub).group(1).split(","))
         for doc in (self.DOC, REPO / "docs" / "walkthrough-tracks.md", REPO / "docs" / "walkthrough-unknowns.md"):
-            used = set(re.findall(r"^\$ S ([a-z-]+)", doc.read_text(), re.M))
+            used = set(re.findall(r"^\$ S ([a-z-]+)", doc.read_text(), re.MULTILINE))
             used |= set(re.findall(r"`S ([a-z-]+) ", doc.read_text()))
             self.assertTrue(used, doc.name)
             self.assertEqual(sorted(used - known), [], doc.name)
@@ -111,20 +115,20 @@ class DocsInSync(unittest.TestCase):
 
     def test_every_command_and_option_is_documented(self) -> None:
         howto = (REPO / "docs/how-to.md").read_text()
-        ref = howto[re.search(r"^## \d+\. Command reference", howto, re.M).start():]
-        top = subprocess.run([sys.executable, str(SCRIPT), "-h"], capture_output=True, text=True).stdout
+        ref = howto[re.search(r"^## \d+\. Command reference", howto, re.MULTILINE).start():]
+        top = subprocess.run([SPECMAKER, "-h"], capture_output=True, text=True, check=False).stdout
         cmds = re.search(r"\{([a-z,\-]+)\}", top).group(1).split(",")
         missing = []
         for cmd in cmds:
             if f"`{cmd}" not in ref:
                 missing.append(f"command {cmd}")
             helps = [[cmd]]
-            sub = subprocess.run([sys.executable, str(SCRIPT), cmd, "-h"], capture_output=True, text=True).stdout
+            sub = subprocess.run([SPECMAKER, cmd, "-h"], capture_output=True, text=True, check=False).stdout
             m = re.search(r"\{([a-z,\-]+)\}", sub)
             if m and cmd in ("cr", "approvers"):
                 helps = [[cmd, x] for x in m.group(1).split(",")]
             for h in helps:
-                out = subprocess.run([sys.executable, str(SCRIPT), *h, "-h"], capture_output=True, text=True).stdout
+                out = subprocess.run([SPECMAKER, *h, "-h"], capture_output=True, text=True, check=False).stdout
                 for opt in set(re.findall(r"(--[a-z][a-z-]+)", out)) - {"--help"}:
                     if opt not in howto:
                         missing.append(f"option {' '.join(h)} {opt}")
@@ -220,8 +224,7 @@ class UninstallDocs(unittest.TestCase):
     """The Uninstall sections must describe what the installer and the script really do."""
 
     def test_documented_markers_and_options_are_real(self) -> None:
-        sys.path.insert(0, str(SCRIPT.parent))
-        from specmaker_core.doctor import AGENTS_END, AGENTS_START
+        from ayuna_specmaker.doctor import AGENTS_END, AGENTS_START
         howto = (REPO / "docs/how-to.md").read_text()
         readme = (REPO / "README.md").read_text()
         section = howto[howto.index("### 1f. Uninstall"):howto.index("## 2. Talk to specmaker")]
@@ -236,11 +239,11 @@ class UninstallDocs(unittest.TestCase):
         self.assertIn("### 1f. Uninstall", howto)
         self.assertIn("docs/how-to.md#1f-uninstall", readme)
         # the places the docs say stay on disk are the ones the code uses
-        approvals_src = (SCRIPT.parent / "specmaker_core" / "approvals.py").read_text()
+        approvals_src = (PACKAGE / "approvals.py").read_text()
         for path in ("/etc/specmaker/allowed_signers", "specmaker", "allowed_signers", "SPECMAKER_ALLOWED_SIGNERS"):
             self.assertIn(path, approvals_src)
         self.assertIn("~/.cache/specmaker", section)
-        self.assertIn('/ ".cache") / "specmaker"', (SCRIPT.parent / "specmaker_core" / "doctor.py").read_text())
+        self.assertIn('/ ".cache") / "specmaker"', (PACKAGE / "doctor.py").read_text())
 
 
 class Brevity(unittest.TestCase):
@@ -251,7 +254,7 @@ class Brevity(unittest.TestCase):
     remaining text is needed, raise the budget here, in the same change, with a comment saying why.
     Never delete a rule, a check or a needed explanation just to pass this test."""
 
-    BUDGET = {"specmaker": 850,          # core skill: a route map; recipes live in references/recipes.md
+    BUDGET: ClassVar = {"specmaker": 850,          # core skill: a route map; recipes live in references/recipes.md
               # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
               # +20 for the system-map rule that breaking-contract users are updated in the same change
               # +5: tasks stay inside the approved File Boundary
@@ -297,28 +300,31 @@ class Brevity(unittest.TestCase):
 
 
 class CodeLayout(unittest.TestCase):
-    """The script is a thin entry file over the specmaker_core package. Like the word budgets, the
+    """The rules live in one package, ayuna_specmaker. Like the word budgets, the
     size limits are a REVIEW TRIGGER: split a module along a real seam, or raise its limit here
     with a reason. The layer order keeps imports one-way, so there are no import cycles."""
 
-    CORE = SCRIPT.parent / "specmaker_core"
+    CORE = PACKAGE
     MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
-    ENTRY_LINES = 40
     # lower layers never import higher ones
-    LAYERS = ["util", "workspace", "files", "specs", "documents", "unknowns", "sizing", "system.map", "system.delta",
+    LAYERS: ClassVar = ["markdown", "util", "workspace", "files", "specs", "documents", "unknowns", "sizing", "system.map", "system.delta",
               "system.contracts", "system.check", "backlog", "trace", "roadmap", "merge", "gates", "approvals", "phases",
               "requests", "doctor", "commands.setup", "commands.lifecycle", "commands.sprint",
               "commands.changes", "commands.records", "cli"]
 
     def modules(self) -> dict:
         return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f
-                for f in sorted(self.CORE.rglob("*.py")) if f.name != "__init__.py"}
+                for f in sorted(self.CORE.rglob("*.py")) if not f.name.startswith("__")}
 
     def test_sizes(self) -> None:
-        self.assertLessEqual(len(SCRIPT.read_text().splitlines()), self.ENTRY_LINES, "keep specmaker.py an entry file")
         over = [f"{name}: {len(f.read_text().splitlines())} lines" for name, f in self.modules().items()
                 if len(f.read_text().splitlines()) > self.MODULE_LINES]
         self.assertEqual(over, [], "review: split the module along a real seam, or raise the limit with a reason")
+
+    def test_ruff_finds_nothing(self) -> None:
+        r = subprocess.run([sys.executable, "-m", "ruff", "check", "--output-format", "concise"], cwd=REPO,
+                           capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, "run `uv run ruff check --fix`\n" + r.stdout + r.stderr)
 
     def test_test_files_stay_small(self) -> None:
         """Tests are split by feature so an edit loads one small file, not a 3,000-line one. Same rule as
@@ -342,17 +348,17 @@ class CodeLayout(unittest.TestCase):
             pkg = name.split(".")[:-1]
             for node in ast.walk(ast.parse(f.read_text())):
                 targets = []
-                if isinstance(node, ast.Import):          # import specmaker_core.x
+                if isinstance(node, ast.Import):          # import ayuna_specmaker.x
                     targets = [a.name for a in node.names]
                 elif isinstance(node, ast.ImportFrom):
                     if node.level:                        # from .x import y / from . import x
-                        base = ["specmaker_core"] + pkg[:len(pkg) - (node.level - 1)]
-                    else:                                 # from specmaker_core.x import y
+                        base = ["ayuna_specmaker"] + pkg[:len(pkg) - (node.level - 1)]
+                    else:                                 # from ayuna_specmaker.x import y
                         base = []
                     mod = base + (node.module.split(".") if node.module else [])
                     targets = [".".join(mod)] + [".".join(mod + [a.name]) for a in node.names]
                 for t in targets:
-                    t = t[len("specmaker_core."):] if t.startswith("specmaker_core.") else None
+                    t = t[len("ayuna_specmaker."):] if t.startswith("ayuna_specmaker.") else None
                     if t in rank and rank[t] >= rank[name]:
                         upward.append(f"{name} imports {t}")
         self.assertEqual(upward, [])
@@ -384,7 +390,7 @@ class Tidiness(unittest.TestCase):
             snippets[d.name] = m.group(1)
         self.assertEqual(len(set(snippets.values())), 1, "locate command differs between skills")
         # the locate command and doctor's list of install folders name the same places
-        src = (SCRIPT.parent / "specmaker_core" / "doctor.py").read_text()
+        src = (PACKAGE / "doctor.py").read_text()
         body = src[src.index("def skill_roots"):src.index("return uniq")]
         doctor_dirs = set(re.findall(r'(?:project|home|cfg) / "([^"]+)"', body))
         snip = next(iter(snippets.values()))
@@ -402,7 +408,7 @@ class Tidiness(unittest.TestCase):
             env = {k: v for k, v in os.environ.items() if k not in ("SPECMAKER_HOME", "CLAUDE_SKILL_DIR")}
             for name, snip in snippets.items():
                 out = subprocess.run(["bash", "-c", snip], cwd=tmp / "src/deep", capture_output=True, text=True,
-                                     env=env).stdout.strip()
+                                     env=env, check=False).stdout.strip()
                 self.assertEqual(out, ".agents/skills/specmaker", name)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

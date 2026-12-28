@@ -9,7 +9,7 @@ it does not belong in the spec.
 
 ## Living specs (`specmaker/specs/<capability>/spec.md`)
 
-The source of truth for how the system behaves today. Only `specmaker.py
+The source of truth for how the system behaves today. Only `specmaker
 archive` writes these, by merging the delta specs of a finished change.
 
 ```markdown
@@ -75,7 +75,7 @@ There is no RENAMED section: a stable ID makes a rename an ordinary MODIFIED.
 
 ## Validation
 
-`specmaker.py check <id> specs` enforces the format above. It also checks:
+`specmaker check <id> specs` enforces the format above. It also checks:
 
 - ADDED IDs are new, and MODIFIED/REMOVED IDs exist in the right capability.
 - No requirement ID appears twice within the change.
@@ -86,5 +86,5 @@ removes has not changed in the living specs since accreditation. It then
 verifies the merge result independently, lints it as `spec --lint` would, and
 writes all files at once: if anything fails, nothing changes.
 
-`specmaker.py spec --lint` lints all living specs, including duplicate IDs
+`specmaker spec --lint` lints all living specs, including duplicate IDs
 across capabilities.

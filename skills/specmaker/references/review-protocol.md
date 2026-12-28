@@ -68,7 +68,7 @@ the charter nor the linked files.
 
 ### Isolation probe
 
-Before the first dispatch in a session, run `specmaker.py doctor --isolation
+Before the first dispatch in a session, run `specmaker doctor --isolation
 start` and send the probe prompt it prints, verbatim, to one fresh subagent.
 Then run `doctor --isolation check`. `none` (the probe saw the canary, so it
 sees this conversation): it is not a fresh-context reviewer; use the fallback below.

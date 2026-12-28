@@ -87,7 +87,7 @@ case "$(uname -s)" in
   Linux|Darwin) ;;
   *) echo "error: specmaker supports Linux, macOS and WSL2 only (detected $(uname -s))" >&2; exit 1 ;;
 esac
-command -v python3 >/dev/null 2>&1 || { echo "error: python3 (3.8+) is required" >&2; exit 1; }
+if [[ $explicit -eq 1 ]] && ! command -v python3 >/dev/null 2>&1; then echo "error: --explicit-only needs python3" >&2; exit 1; fi
 if ! command -v ssh-keygen >/dev/null 2>&1; then
   echo "error: OpenSSH is required (signed human approvals use ssh-keygen -Y). Install openssh-client." >&2; exit 1
 fi
@@ -134,15 +134,19 @@ PY
   echo "  marked explicit-only (disable-model-invocation, opencode/autoinvoke: false)"
 fi
 
-[[ $dry -eq 0 ]] && chmod +x "$target/specmaker/scripts/specmaker.py" 2>/dev/null || true
+command -v specmaker >/dev/null 2>&1 || cat <<'EOF'
+
+The skills also need the specmaker command, which is not on PATH yet. Install it with:
+  uv tool install git+https://github.com/ayunaoss/ayuna-specmaker
+EOF
 
 cat <<EOF
 
 Done. Next steps:
-  0. Check the installation: python3 $target/specmaker/scripts/specmaker.py doctor
+  0. Check the installation: specmaker doctor
   1. Register yourself as an approver (once per person; a hardware key is best):
-       python3 $target/specmaker/scripts/specmaker.py approvers add --principal <you@example.com> --key ~/.ssh/id_ed25519_sk.pub
+       specmaker approvers add --principal <you@example.com> --key ~/.ssh/id_ed25519_sk.pub
   2. Start your agent in the project (OpenCode: \`opencode\`) and say: @specmaker set this project up
   3. Read docs/how-to.md in the specmaker repository for recipes and examples.
-Helper script: python3 $target/specmaker/scripts/specmaker.py --help
+All commands: specmaker --help
 EOF

@@ -1,6 +1,6 @@
 """The lifecycle end to end: every phase, artifact lint, and the worked example.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -14,8 +14,19 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    REPO, SCRIPT, REPORT_PASS, SPEC, BACKLOG, SPRINT, VERIFIED, Project, chat_gates, set_gates, design, reviews,
+from support import (
+    BACKLOG,
+    REPO,
+    REPORT_PASS,
+    SPEC,
+    SPECMAKER,
+    SPRINT,
+    VERIFIED,
+    Project,
+    chat_gates,
+    design,
+    reviews,
+    set_gates,
 )
 
 
@@ -298,13 +309,13 @@ class Example(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def run_s(self, *args: str) -> subprocess.CompletedProcess:
-        r = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.dir, capture_output=True, text=True)
+        r = subprocess.run([SPECMAKER, *args], cwd=self.dir, capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, f"{args}: {r.stdout}\n{r.stderr}")
         return r
 
     def test_example_instruction_block_is_current(self) -> None:
-        rows = json.loads(subprocess.run([sys.executable, str(SCRIPT), "doctor", "--json"], cwd=self.dir,
-                                         capture_output=True, text=True).stdout)
+        rows = json.loads(subprocess.run([SPECMAKER, "doctor", "--json"], cwd=self.dir,
+                                         capture_output=True, text=True, check=False).stdout)
         self.assertIn("AGENTS.md has the current specmaker block",
                       [r["message"] for r in rows if r["area"] == "instructions"])
 
@@ -315,7 +326,7 @@ class Example(unittest.TestCase):
         trace = self.run_s("trace", "idle-session-timeout").stdout
         self.assertIn("4 with tests, 0 without", trace)
         tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=self.dir,
-                               env={**os.environ, "PYTHONPATH": "src"}, capture_output=True, text=True)
+                               env={**os.environ, "PYTHONPATH": "src"}, capture_output=True, text=True, check=False)
         self.assertEqual(tests.returncode, 0, tests.stderr)
         self.run_s("archive", "idle-session-timeout")
         spec = (self.dir / "specmaker/specs/identity/session/spec.md").read_text()

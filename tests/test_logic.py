@@ -1,19 +1,28 @@
 """Parsing, merge, removal and review-report logic, and regressions from the audits.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
 import sys
+import tempfile
 import textwrap
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    REPORT_PASS, Project, chat_gates, docs_only_to_retro, ADD_REQUIREMENT,
+from support import (
+    ADD_REQUIREMENT,
+    REPORT_PASS,
+    Project,
+    chat_gates,
+    docs_only_to_retro,
 )
-from specmaker_core import merge, phases, specs, workspace  # noqa: E402
+
+from ayuna_specmaker import merge, phases, specs, workspace
+from ayuna_specmaker.approvals import gate_cmdline
+from ayuna_specmaker.util import find_cycle
+from ayuna_specmaker.workspace import Workspace
 
 
 class AuditRegressions(unittest.TestCase):
@@ -85,6 +94,19 @@ class AuditRegressions(unittest.TestCase):
         self.assertIn("already exists", r.stdout)
         self.assertEqual(p.state("add-idle")["phase"], "retro")
         self.assertNotIn("AUTH-04", (p.tmp / "specmaker/specs/identity/session/spec.md").read_text())
+
+    def test_a_cycle_through_the_changed_component_is_found_first(self) -> None:
+        graph = {"x": ["y"], "y": ["x"], "a": ["z"], "z": ["b", "?"], "b": ["b2", "a"], "b2": []}
+        self.assertEqual(find_cycle(graph), ["x", "y", "x"])
+        self.assertEqual(find_cycle(graph, {"a", "new"}), ["a", "z", "b", "a"])
+        self.assertEqual(find_cycle({"a": ["a"]}, {"a"}), ["a", "a"])
+        self.assertIsNone(find_cycle({"a": ["b"], "b": []}, {"a"}))
+
+    def test_the_command_for_a_person_names_another_workspace(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            here = f"cd {Path(d).resolve()} && specmaker"
+            self.assertEqual(gate_cmdline(Workspace(Path(d).resolve() / "alt"), "sign"), f"{here} --root alt sign")
+            self.assertEqual(gate_cmdline(Workspace(Path(d).resolve() / "specmaker"), "sign"), f"{here} sign")
 
     def test_depends_on_cycle_is_named(self) -> None:
         p = self.p

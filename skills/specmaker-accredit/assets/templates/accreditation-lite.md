@@ -9,7 +9,7 @@
 
 ## Verdict
 
-<!-- Filled in after `specmaker.py accredit` records the human decision. -->
+<!-- Filled in after `specmaker accredit` records the human decision. -->
 - Verdict:
 - By:
 - Date:

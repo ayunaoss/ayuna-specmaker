@@ -30,7 +30,7 @@ is installed under `.agents/skills/`.
 >
 > **Alex:** Yes.
 
-The agent runs `specmaker.py new idle-session-timeout`, loads
+The agent runs `specmaker new idle-session-timeout`, loads
 `specmaker-ideate`, and starts asking questions, **one at a time**:
 
 > **Agent:** What does "time out" mean to security: after inactivity, after a fixed period, or
@@ -133,7 +133,7 @@ that only a human can answer:
 > **Alex:** approved, Alex Chen
 >
 > **Agent:** This project uses `terminal` human gates, so please record it yourself:
-> `python3 …/specmaker.py accredit idle-session-timeout --verdict approved`
+> `specmaker accredit idle-session-timeout --verdict approved`
 
 Alex runs that in their own terminal and types their name. Only then does the
 script record the verdict, as `via terminal`, and hash the five design files.
@@ -221,7 +221,7 @@ The example stops here, so you can run the last step yourself:
 
 ```bash
 cd examples/acme-notes
-python3 ../../skills/specmaker/scripts/specmaker.py archive idle-session-timeout --dry-run
+specmaker archive idle-session-timeout --dry-run
 # modify  [SESS-02] in identity/session
 # add     [SESS-03] -> identity/session
 # adr     adrs/0001-server-side-session-records.md -> adrs/0001-server-side-session-records.md

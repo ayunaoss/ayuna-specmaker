@@ -16,10 +16,10 @@ Try it from this repository:
 
 ```bash
 cd examples/acme-notes
-python3 ../../skills/specmaker/scripts/specmaker.py status
-python3 ../../skills/specmaker/scripts/specmaker.py check idle-session-timeout
-python3 ../../skills/specmaker/scripts/specmaker.py trace idle-session-timeout
-python3 ../../skills/specmaker/scripts/specmaker.py archive idle-session-timeout --dry-run
+specmaker status
+specmaker check idle-session-timeout
+specmaker trace idle-session-timeout
+specmaker archive idle-session-timeout --dry-run
 ```
 
 To see the archive step for real, copy the example somewhere first, so that
@@ -27,7 +27,7 @@ this folder stays as it is:
 
 ```bash
 cp -r examples/acme-notes /tmp/acme-notes && cd /tmp/acme-notes
-python3 <path-to-ayuna-specmaker>/skills/specmaker/scripts/specmaker.py archive idle-session-timeout
+specmaker archive idle-session-timeout
 cat specmaker/specs/identity/session/spec.md   # SESS-02 modified, SESS-03 added
 ls specmaker/adrs                              # ADRs promoted to the project log
 ```

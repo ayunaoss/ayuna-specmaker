@@ -8,7 +8,7 @@ description: >-
   mentions specmaker, wants to start, resume or triage a spec-driven change, asks
   "where are we" on a change, or wants to adopt specs for an existing codebase.
 license: MIT
-compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with python3 >= 3.8 and OpenSSH >= 8.1; git recommended.
+compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with the specmaker command (installed with uv) and OpenSSH >= 8.1; git recommended.
 metadata:
   author: ayuna
   version: "0.5.0"
@@ -23,12 +23,13 @@ process a change needs, and hands over to the right phase.
 **Locate specmaker** (your harness may not say where this skill lives):
 
 ```bash
-R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME" "${CLAUDE_SKILL_DIR}/../specmaker" "$R/.opencode/skills/specmaker" "$R/.agents/skills/specmaker" "$R/.claude/skills/specmaker" "$R/.agent/skills/specmaker" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/specmaker" "$HOME/.agents/skills/specmaker" "$HOME/.claude/skills/specmaker" "$HOME/.gemini/config/skills/specmaker" "$HOME/.gemini/antigravity/skills/specmaker" "$HOME/.gemini/antigravity-cli/skills/specmaker" "$HOME/.gemini/skills/specmaker" "$HOME/.codex/skills/specmaker" $(ls -d "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$HOME/.claude/plugins}"/cache/*/specmaker/*/skills/specmaker "$HOME"/.codex/plugins/cache/*/specmaker/*/skills/specmaker "$R"/.agents/plugins/*/skills/specmaker "$HOME"/.gemini/config/plugins/*/skills/specmaker 2>/dev/null | sort -V | tail -1); do [ -f "$d/scripts/specmaker_core/cli.py" ] && { d=$(cd "$d" && pwd); case "$d" in "$R"/*) echo "${d#"$R"/}";; *) echo "$d";; esac; break; }; done
+R=$(git rev-parse --show-toplevel 2>/dev/null || pwd); for d in "$SPECMAKER_HOME" "${CLAUDE_SKILL_DIR}/../specmaker" "$R/.opencode/skills/specmaker" "$R/.agents/skills/specmaker" "$R/.claude/skills/specmaker" "$R/.agent/skills/specmaker" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/skills/specmaker" "$HOME/.agents/skills/specmaker" "$HOME/.claude/skills/specmaker" "$HOME/.gemini/config/skills/specmaker" "$HOME/.gemini/antigravity/skills/specmaker" "$HOME/.gemini/antigravity-cli/skills/specmaker" "$HOME/.gemini/skills/specmaker" "$HOME/.codex/skills/specmaker" $(ls -d "${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$HOME/.claude/plugins}"/cache/*/specmaker/*/skills/specmaker "$HOME"/.codex/plugins/cache/*/specmaker/*/skills/specmaker "$R"/.agents/plugins/*/skills/specmaker "$HOME"/.gemini/config/plugins/*/skills/specmaker 2>/dev/null | sort -rV); do [ -f "$d/references/conventions.md" -a ! -e "$d/scripts" ] && { d=$(cd "$d" && pwd); case "$d" in "$R"/*) echo "${d#"$R"/}";; *) echo "$d";; esac; break; }; done
 ```
 
 Call the printed folder `SM`, and run specmaker commands from the project root.
 If nothing prints, ask the user to install all seven specmaker skills side by
-side, or to set `SPECMAKER_HOME`.
+side, or to set `SPECMAKER_HOME`. If the `specmaker` command is missing, ask them
+to run `uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`.
 
 **Read once per session:** `$SM/references/conventions.md` (rules for every
 phase). Read the others when they apply:
@@ -42,9 +43,9 @@ phase). Read the others when they apply:
 - `roadmap.md`: milestones (epics) that group changes
 - `sizing.md`: story sizes, sprint limits and the stop rule
 
-## The script
+## The command
 
-All state changes go through `python3 $SM/scripts/specmaker.py <command>`
+All state changes go through `specmaker <command>`
 (`-h` lists all commands). It never calls a model or the network. When it
 reports an error, fix the artifact; never work around the check.
 

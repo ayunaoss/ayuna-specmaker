@@ -13,8 +13,7 @@ structure:
 
 Every command output below comes from a real run on a copy of
 [`examples/acme-notes`](../examples/acme-notes), trimmed where marked `...`.
-`S` stands for `python3 .agents/skills/specmaker/scripts/specmaker.py`. To run
-unattended, the recording used `Human gates: chat`, and a stub stood in for
+`S` stands for the `specmaker` command. To run unattended, the recording used `Human gates: chat`, and a stub stood in for
 `buf`. In practice Alex signs each human gate, as in the first walkthrough.
 
 Each change below takes the **lite track**, so it skips the HLD. Some

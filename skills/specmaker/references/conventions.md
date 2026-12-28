@@ -8,7 +8,7 @@ skill wins for that phase.
 - Write every artifact to its file. In chat, give the path and a short summary;
   never paste whole documents.
 - Resume from files, not chat: run `status <id>` and read `ledger.md` first.
-- Change state only through `specmaker.py`; never edit `change.json`.
+- Change state only through `specmaker`; never edit `change.json`.
 - Never overwrite review reports (each round is a new file). The ledger is
   append-only.
 
@@ -60,7 +60,7 @@ skill wins for that phase.
 - **Who runs a gated command** (`status` shows the mode):
   - `signed` (default) and `terminal`: **the user**, in their own terminal.
     Give them the exact command, with your `SM` value, for example
-    `python3 $SM/scripts/specmaker.py accredit <id> --verdict <v> --by <their approver id>`.
+    `specmaker accredit <id> --verdict <v> --by <their approver id>`.
     In `signed` mode they sign with their SSH key; in `terminal` mode they type
     their name. Wait for "done", then check `status`.
   - `chat`: you, with `--by "<the name the user gave>"`.

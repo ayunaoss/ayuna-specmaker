@@ -1,6 +1,6 @@
 """The system map: kinds, deltas, ownership, per-component gates and contracts.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -11,14 +11,25 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    REPO, lld, ADR, BACKLOG, SPRINT, VERIFIED, Project, chat_gates, set_gates, design, reviews, living_spec, ADD_REQUIREMENT,
+from support import (
+    ADD_REQUIREMENT,
+    ADR,
+    BACKLOG,
+    REPO,
+    SPRINT,
+    VERIFIED,
+    Project,
+    chat_gates,
+    design,
+    living_spec,
+    reviews,
+    set_gates,
 )
-from specmaker_core import backlog, gates, merge, phases, workspace  # noqa: E402
-from specmaker_core.system import check as system_check  # noqa: E402
-from specmaker_core.system import delta as system_delta  # noqa: E402
-from specmaker_core.system import map as system_map  # noqa: E402
 
+from ayuna_specmaker import backlog, gates, merge, phases, workspace
+from ayuna_specmaker.system import check as system_check
+from ayuna_specmaker.system import delta as system_delta
+from ayuna_specmaker.system import map as system_map
 
 MAP_DELTA = """\
 ---
@@ -479,7 +490,7 @@ class SystemMap(unittest.TestCase):
 
     def contract_repo(self, lld_lines: str = "") -> object:
         """lib-a exposes api (used by its dependent app-b); app-b exposes http, used by tool-c."""
-        c = self.scoped("lib-a app-b tool-c")
+        self.scoped("lib-a app-b tool-c")
         p = self.p
         p.write("libs/lib-a/api/types.go", "x\n")
         p.write("apps/app-b/openapi.yaml", "x\n")

@@ -64,9 +64,9 @@ A missing or unreadable setting means the default, never "no limit".
 ## The stop rule
 
 ```bash
-python3 $SM/scripts/specmaker.py attempt <id> S3                       # when you begin story S3, or go on with it
-python3 $SM/scripts/specmaker.py attempt <id> S3 --failed "<what you tried, and what still fails>"
-python3 $SM/scripts/specmaker.py attempt <id> S3 --wait "<what you need, and from whom>"
+specmaker attempt <id> S3                       # when you begin story S3, or go on with it
+specmaker attempt <id> S3 --failed "<what you tried, and what still fails>"
+specmaker attempt <id> S3 --wait "<what you need, and from whom>"
 ```
 
 - A failed attempt is a fix that was meant to work and did not. The failing

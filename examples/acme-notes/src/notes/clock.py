@@ -1,10 +1,10 @@
 """Injectable clock (S3, ADR-0002). Production uses UTC wall time; tests pass a fake."""
 
-from datetime import datetime, timezone
-from typing import Callable
+from collections.abc import Callable
+from datetime import UTC, datetime
 
 Clock = Callable[[], datetime]
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)

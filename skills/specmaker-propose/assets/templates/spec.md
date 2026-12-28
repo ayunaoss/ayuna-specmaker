@@ -20,7 +20,7 @@ The system SHALL <!-- observable behaviour -->.
 
 ## MODIFIED Requirements
 
-<!-- Full replacement blocks for existing requirement IDs (copy the current block with `specmaker.py spec <ID>`, then edit). Delete this section if unused. -->
+<!-- Full replacement blocks for existing requirement IDs (copy the current block with `specmaker spec <ID>`, then edit). Delete this section if unused. -->
 
 ## REMOVED Requirements
 

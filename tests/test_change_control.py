@@ -1,6 +1,6 @@
 """Change control: change requests, amendments, tracks and the plan before a sprint.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -11,10 +11,20 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    SCRIPT, HLD, BACKLOG, SPRINT, VERIFIED, Project, chat_gates, set_gates, design, reviews,
+from support import (
+    BACKLOG,
+    HLD,
+    SPECMAKER,
+    SPRINT,
+    VERIFIED,
+    Project,
+    chat_gates,
+    design,
+    reviews,
+    set_gates,
 )
-from specmaker_core import backlog, workspace  # noqa: E402
+
+from ayuna_specmaker import backlog, workspace
 
 
 class ChangeRequests(unittest.TestCase):
@@ -83,7 +93,7 @@ class ChangeRequests(unittest.TestCase):
         self.assertTrue((p.tmp / "src/app.py").exists())                # before sprint 1 -> kept
         self.assertIn("specmaker-backup/session-expiry/", p.sh("git branch --list 'specmaker-backup/*'"))
         self.assertIn("rewind", p.sh("git log -1 --format=%s"))
-        self.assertEqual(p.sh(f"git rev-parse HEAD~1").strip(), head_before)   # history not rewritten
+        self.assertEqual(p.sh("git rev-parse HEAD~1").strip(), head_before)   # history not rewritten
         self.assertIn("- [ ] T1.1", (p.change() / "backlog.md").read_text())   # tasks unticked
         self.assertEqual(p.state()["sprints"]["1"]["status"], "rewound")
         self.assertTrue((p.change() / "ledger.md").read_text().count("REWIND"))
@@ -294,7 +304,7 @@ class PlanBeforeImplementation(unittest.TestCase):
         bl.write_text(bl.read_text().replace("## Sprint Plan", "#### S2 - As a user, I want x, so that y\n- **Covers**: AUTH-01.1\n"
                       "- **Points**: 1\n- [ ] T2.1 do - files: src/session.py\n\n## Sprint Plan")
                       .replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | more | S2 | 1 |"))
-        r = subprocess.run([sys.executable, str(SCRIPT), "sprint-start", cid, "2"], cwd=p.tmp, capture_output=True, text=True)
+        r = subprocess.run([SPECMAKER, "sprint-start", cid, "2"], cwd=p.tmp, capture_output=True, text=True, check=False)
         self.assertIn("changed since the plan was approved", r.stderr)
 
     def test_plan_approval_setting_and_lite_default(self) -> None:
@@ -302,10 +312,6 @@ class PlanBeforeImplementation(unittest.TestCase):
         pm = p.tmp / "specmaker/project.md"
         self.assertIn("- Plan approval: full", pm.read_text())          # template default
         p.run("new", "small", "--track", "lite")
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("specmaker_mod", SCRIPT)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
         ws = workspace.Workspace(p.tmp / "specmaker")
         for value, full_needs, lite_needs in [("full", True, False), ("all", True, True), ("off", False, False),
                                               ("nonsense", True, False)]:
@@ -321,12 +327,12 @@ class PlanBeforeImplementation(unittest.TestCase):
         p.run("phase", cid, "sprint")
         p.write("src/session.py", "early = True\n")
         p.sh("git add -A && git commit -qm early-work")
-        r = subprocess.run([sys.executable, str(SCRIPT), "sprint-start", cid, "1"], cwd=p.tmp, capture_output=True, text=True)
+        r = subprocess.run([SPECMAKER, "sprint-start", cid, "1"], cwd=p.tmp, capture_output=True, text=True, check=False)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("src/session.py", r.stderr)
         self.assertIn("design approval", r.stderr)
         p.write("src/other.py", "uncommitted = True\n")                 # uncommitted work counts too
-        r = subprocess.run([sys.executable, str(SCRIPT), "sprint-start", cid, "1"], cwd=p.tmp, capture_output=True, text=True)
+        r = subprocess.run([SPECMAKER, "sprint-start", cid, "1"], cwd=p.tmp, capture_output=True, text=True, check=False)
         self.assertIn("src/other.py", r.stderr)
         p.run("sprint-start", cid, "1", "--accept-prior", "spike code kept on purpose", "--by", "Ravi")
         st = p.state()

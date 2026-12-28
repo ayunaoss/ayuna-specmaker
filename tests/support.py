@@ -1,6 +1,6 @@
 """Shared test support: paths, sample documents and the Project helper that drives the script.
 
-Not a test module. Importing it puts the specmaker_core package on sys.path."""
+Not a test module. SPECMAKER is the command of the environment the tests run in."""
 
 import json
 import re
@@ -11,9 +11,9 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SCRIPT = REPO / "skills" / "specmaker" / "scripts" / "specmaker.py"
+SPECMAKER = str(Path(sys.executable).parent / "specmaker")
+PACKAGE = REPO / "src" / "ayuna_specmaker"
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(SCRIPT.parent))   # the package the unit tests call into
 
 
 REPORT_PASS = "# Review\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n"
@@ -185,7 +185,7 @@ class Project:
         return subprocess.run(cmd, shell=True, cwd=self.tmp, check=True, capture_output=True, text=True).stdout
 
     def run(self, *args: str, ok: bool = True) -> subprocess.CompletedProcess:
-        r = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=self.tmp, capture_output=True, text=True)
+        r = subprocess.run([SPECMAKER, *args], cwd=self.tmp, capture_output=True, text=True, check=False)
         if ok and r.returncode != 0:
             raise AssertionError(f"specmaker {' '.join(args)} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
         if not ok and r.returncode == 0:

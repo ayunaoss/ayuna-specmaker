@@ -16,11 +16,11 @@ whose unknowns are probed before the lock and spiked first (§4.3, §4.5), and t
 [system walkthrough](walkthrough-system.md) continues as Acme Notes grows into
 several parts with a roadmap (§18, §19).
 
-In the commands below, `S` stands for the helper script. The agent finds it on
-its own. To run it yourself, set:
+In the commands below, `S` stands for the `specmaker` command. To paste them as
+they are, set:
 
 ```bash
-S="python3 .agents/skills/specmaker/scripts/specmaker.py"   # default project install
+S=specmaker
 ```
 
 - [1. Install](#1-install)
@@ -51,19 +51,30 @@ S="python3 .agents/skills/specmaker/scripts/specmaker.py"   # default project in
 
 ## 1. Install
 
-Specmaker is seven skill folders. Copy them into a folder your agent scans for
-skills.
+Specmaker has two parts: a command that checks and records, and seven skill
+folders that your agent reads.
 
 **Requirements:**
 
 - Linux, macOS or WSL2
-- Python 3.8+ for the helper script
+- [uv](https://docs.astral.sh/uv/), which installs the command and fetches
+  Python 3.12 if you don't have it
 - **OpenSSH 8.1+** (`ssh-keygen -Y`), which signs and verifies human approvals.
   macOS ships it; on Linux and WSL2 install `openssh-client`. The installer
   refuses to continue without it.
 - Git, strongly recommended (sprint evidence and rewind use it)
 
-Install **all seven**: every phase skill needs the core
+**Install the command first**, once per computer, whichever way you add the skills:
+
+```bash
+uv tool install git+https://github.com/ayunaoss/ayuna-specmaker
+```
+
+If your shell then can't find `specmaker`, run `uv tool update-shell` and
+open a new terminal. Use the full name when you install: `specmaker` on PyPI is
+an unrelated project.
+
+**Then the skills.** Install **all seven**: every phase skill needs the core
 `specmaker` skill beside it. The repository is
 [github.com/ayunaoss/ayuna-specmaker](https://github.com/ayunaoss/ayuna-specmaker).
 
@@ -177,14 +188,15 @@ Useful options:
 Check the result, whichever way you installed:
 
 ```bash
-python3 .agents/skills/specmaker/scripts/specmaker.py doctor
+specmaker doctor
 ```
 
 ```text
-PASS  python        3.12.3
+PASS  python        3.12.16
 PASS  openssh       9.6
 PASS  git           found
-PASS  install       script 0.5.0 at /home/alex/shop/.agents/skills/specmaker
+PASS  command       specmaker 0.5.0
+PASS  skills        in /home/alex/shop/.agents/skills
 WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.5.0: update or remove it
 WARN  workspace     no specmaker/project.md here: run `init` in the project root
 ...
@@ -198,7 +210,7 @@ one version, and other installed copies an agent might load instead. After
 any FAIL.
 
 The skills must stay **side by side** in the same folder. The phase skills reach
-the shared script and references through the `specmaker` folder next to them.
+the shared references through the `specmaker` folder next to them.
 
 Some harnesses, OpenCode 2.x included, hand a skill's text to the agent without
 saying where its folder is. Each specmaker skill therefore starts with a short
@@ -246,14 +258,17 @@ is then empty, it is removed too, along with the default `.agents/` around it.
   state in `~/.cache/specmaker/`. Keep the signer list if you may reinstall,
   because it is what verifies signed history. The cache can be deleted freely.
 
+- **The command:** remove it with `uv tool uninstall ayuna-specmaker`.
+
 **Reinstalling** is the same as installing (1a to 1e). Existing changes carry
 on where they were, including ones recorded or signed by an older version.
 Run `doctor`, then `status`, to confirm.
 
 ### 1g. Update
 
-You don't need to uninstall to move to a new release. Update the way you
-installed:
+You don't need to uninstall to move to a new release. Coming from 0.5.0 or older,
+install the command first (section 1); later, `uv tool upgrade ayuna-specmaker`
+updates it. Then update the skills the way you installed them. `doctor` reports it if the two are at different versions.
 
 | Installed with | Harnesses | Update |
 |---|---|---|
@@ -267,8 +282,8 @@ Then, for every harness:
 
 1. Start a new agent session, so that it loads the new skill text. In a running
    Claude Code session, `/reload-plugins` does the same for the plugin.
-2. Ask the agent to run `doctor`. Its `install` line shows the version in use,
-   and it warns about an older copy in another folder that an agent might load
+2. Ask the agent to run `doctor`. Its `command` and `skills` lines show what
+   is in use, and it warns about an older copy in another folder that an agent might load
    instead.
 3. If the skills are committed in your repository, commit the updated folders
    (and `skills-lock.json`), so that the whole team moves together.
@@ -548,7 +563,7 @@ Agent: Do you approve this design? Reply approved, conditional (with conditions)
        rejected, and the approver identity to sign with.
 You:   approved, alex@example.com
 Agent: Human gates are "signed", so please sign it yourself. In your terminal, run:
-           python3 .agents/skills/specmaker/scripts/specmaker.py accredit idle-session-timeout --verdict approved --by alex@example.com
+           specmaker accredit idle-session-timeout --verdict approved --by alex@example.com
        and tell me when it's done.
 ```
 
@@ -796,7 +811,7 @@ agent asks you:
 Agent: Do you sign off sprint 1? Reply yes with your approver identity, or tell me what is missing.
 You:   yes, alex@example.com
 Agent: Please run in your terminal:
-           python3 .agents/skills/specmaker/scripts/specmaker.py signoff idle-session-timeout 1 --by alex@example.com
+           specmaker signoff idle-session-timeout 1 --by alex@example.com
 ```
 
 **Read the code of every M and L story before you sign**, or have someone you
@@ -1599,9 +1614,8 @@ the rules are in `skills/specmaker/references/roadmap.md`, and the
 
 ## 20. Run specmaker checks in CI
 
-The script needs only Python. Copy the `skills/specmaker/scripts/` folder (the
-`specmaker.py` entry file and its `specmaker_core/` package) into the
-repository, or use the installed skill, and add a job:
+Install the command in the job, at the release your team uses, so a pull request
+can't change the checks that judge it:
 
 ```yaml
 # .github/workflows/specmaker.yml
@@ -1613,23 +1627,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
+      - uses: astral-sh/setup-uv@v6
+      - name: Install specmaker
+        run: uv tool install "git+https://github.com/ayunaoss/ayuna-specmaker@<release tag>"
       - name: Lint active changes
         run: |
-          S="python3 .agents/skills/specmaker/scripts/specmaker.py"
-          for id in $($S list --json | python3 -c 'import json,sys;[print(c["id"]) for c in json.load(sys.stdin)]'); do
-            $S check "$id"
-            $S status "$id" | grep -q "LOCK BROKEN" && { echo "::error::$id design changed after accreditation"; exit 1; } || true
+          for id in $(specmaker list --json | python3 -c 'import json,sys;[print(c["id"]) for c in json.load(sys.stdin)]'); do
+            specmaker check "$id"
+            specmaker status "$id" | grep -q "LOCK BROKEN" && { echo "::error::$id design changed after accreditation"; exit 1; } || true
           done
-      - name: Living scenarios have tests
-        run: python3 .agents/skills/specmaker/scripts/specmaker.py coverage --strict
+      - name: Living specs can be read, and their scenarios have tests
+        run: specmaker spec --lint && specmaker coverage --strict
       - name: Every human decision is validly signed
         env:
           ALLOWED_SIGNERS: ${{ vars.SPECMAKER_ALLOWED_SIGNERS }}   # repository variable, edited by admins only
         run: |
           printf '%s\n' "$ALLOWED_SIGNERS" > "$RUNNER_TEMP/allowed_signers"
-          python3 .agents/skills/specmaker/scripts/specmaker.py verify --require-signed \
+          specmaker verify --require-signed \
             --allowed-signers "$RUNNER_TEMP/allowed_signers" \
             --base "origin/${{ github.base_ref }}"   # add --require-hardware to insist on sk keys
 ```
@@ -1674,7 +1688,7 @@ with `opencode run -s <session-id> "<your answer>"`.
 
 | Message | Meaning and fix |
 |---|---|
-| `cannot load specmaker_core next to specmaker.py` | Only the entry file was copied. Install or copy the whole `specmaker` skill folder (`scripts/` holds the entry file and its `specmaker_core/` package) |
+| `specmaker: command not found` | Install the command (§1). If it is installed, run `uv tool update-shell` and start your terminal and agent again |
 | `no workspace found` | Run `S init` in the project root, or pass `--root path/to/specmaker` |
 | `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to the change's `system.md`; if it belongs to no part (docs, CI), list it under `shared` in `specmaker/system.md` |
 | `(not part of this change: fix it in specmaker/system.md ...)` | A warning: the living map has a problem with a component this change does not touch, so the change is not blocked. Fix the map (a reviewed edit, or a change that MODIFIES or REMOVES that component); `doctor` and `system --lint` report it as an error until then |
@@ -1733,7 +1747,7 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `heading ... would be hidden from checks` / `code block is never closed` | Use only `#### Scenario:` headings inside a requirement; close every fence |
 | `living [X-01] changed since accreditation` | Another change was archived first; re-base the delta, `amend`, re-accredit |
 | Skills don't trigger | Check they are side by side in a scanned folder (§1); name them explicitly (`@specmaker`) |
-| Agent says it cannot find `scripts/specmaker.py` | Install to a standard location (§1), or set `SPECMAKER_HOME` to the installed `specmaker` skill folder before starting the agent |
+| Agent says it cannot find the specmaker folder | Install to a standard location (§1), or set `SPECMAKER_HOME` to the installed `specmaker` skill folder before starting the agent |
 
 ## 23. Command reference
 

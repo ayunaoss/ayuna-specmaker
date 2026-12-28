@@ -1,6 +1,6 @@
 """The roadmap: milestones that group changes.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -10,10 +10,12 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import (  # noqa: E402
-    Project, chat_gates, docs_only_to_retro, living_spec,
+from support import (
+    Project,
+    chat_gates,
+    docs_only_to_retro,
+    living_spec,
 )
-
 
 ROADMAP = """\
 # Roadmap

@@ -18,7 +18,7 @@ yourself), a request that would change scope, behaviour, the design or the
 plan of a running change is first **recorded**:
 
 ```bash
-python3 $SM/scripts/specmaker.py cr add <id> --title "<short title>" --by "<who asked>" --reason "<their words>" [--blocker]
+specmaker cr add <id> --title "<short title>" --by "<who asked>" --reason "<their words>" [--blocker]
 ```
 
 `--by` is **who asked**, in the user's words ("Product", "Security (Dana)").
@@ -90,7 +90,7 @@ requester would accept.
 Then ask the user for the decision. That is a **human gate**, like accreditation:
 
 ```bash
-python3 $SM/scripts/specmaker.py cr decide <id> CR-003 [CR-004 ...] --outcome reject|defer|backlog|amend --reason "<why>"
+specmaker cr decide <id> CR-003 [CR-004 ...] --outcome reject|defer|backlog|amend --reason "<why>"
 ```
 
 In `signed` or `terminal` mode, give the user that command to run, as with

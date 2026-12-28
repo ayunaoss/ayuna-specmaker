@@ -1,6 +1,6 @@
 """The unknowns register, probes, spike ordering, escaped unknowns, and approving the plan with the verdict.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import BACKLOG, Project, chat_gates, design, lld, reviews  # noqa: E402
+from support import BACKLOG, Project, chat_gates, design, lld, reviews
 
 C = "specmaker/changes/session-expiry/"
 HEADER = "| ID | Unknown | Affects | Class | Answer, assumption or tripwire |\n|---|---|---|---|---|\n"

@@ -1,6 +1,6 @@
 """Story sizes, sprint capacity, the appetite and the stop rule; and that older changes keep their own rules.
 
-Run: python3 -m unittest discover -s tests -v   (or: python3 -m unittest tests.<module>)
+Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import csv
@@ -12,8 +12,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import BACKLOG, SPRINT, VERIFIED, Project, chat_gates, design, reviews, set_gates  # noqa: E402
-from specmaker_core import sizing  # noqa: E402
+from support import BACKLOG, SPRINT, VERIFIED, Project, chat_gates, design, reviews, set_gates
+
+from ayuna_specmaker import sizing
 
 CID = "session-expiry"
 FLAT = BACKLOG.replace("## E1 - Idle sessions end\n\n### F1 - Expiry middleware\n\n", "").replace("- **Points**: 3", "- **Size**: M")
@@ -267,7 +268,7 @@ class StopRule(Base):
         p.run("sprint-start", CID, "1", "--accept-prior", "first run", "--by", "Ravi")
         out = p.run("check", CID, "sprint:1").stdout
         line = next(ln for ln in out.splitlines() if "a person reads this code before sign-off, S1 (M)" in ln)
-        diff = subprocess.run(line.split(": ", 1)[1], shell=True, cwd=p.tmp, capture_output=True, text=True).stdout
+        diff = subprocess.run(line.split(": ", 1)[1], shell=True, cwd=p.tmp, capture_output=True, text=True, check=False).stdout
         self.assertIn("-old = 1", diff)
         self.assertIn("+x = 1", diff)
 
@@ -280,7 +281,7 @@ class StopRule(Base):
         good = self.p.state()
         for odd in ({}, {"history": ["x"]}, {"history": {"a": 1}}, {"sizes": ["x"]}, {"sizes": {"S1": []}}):
             with self.subTest(odd=odd):
-                self.edit(lambda st: (st.clear(), st.update(json.loads(json.dumps(good))), st["sprints"]["1"].update(odd)))
+                self.edit(lambda st, odd=odd: (st.clear(), st.update(json.loads(json.dumps(good))), st["sprints"]["1"].update(odd)))
                 out = self.p.run("check", CID, "sprint:1").stdout
                 self.assertIn("-- Makefile 'app/[...slug]/my page.ts' src/helper.py src/session.py tests/test_session.py\n", out)
         self.edit(lambda st: st.update(accepted_prior=["x"]))
@@ -291,7 +292,7 @@ class StopRule(Base):
         for odd in ({"waited": None}, {"waited": "x"}, {"waited": []}, {"waiting": "x"}, {"waiting": {}}, {"waiting": None}):
             for args in (("status", CID), ("attempt", CID, "S1", "--wait", "y"), ("attempt", CID, "S1")):
                 with self.subTest(odd=odd, args=args):
-                    self.edit(lambda st: st["sprints"]["1"].update(work={"S1": {"started": sizing.now(), **odd}}))
+                    self.edit(lambda st, odd=odd: st["sprints"]["1"].update(work={"S1": {"started": sizing.now(), **odd}}))
                     self.p.run(*args)
 
     def test_the_same_gate_failing_three_times(self) -> None:

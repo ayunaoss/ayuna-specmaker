@@ -1,14 +1,14 @@
-"""Tests name the scenario IDs they prove, so `specmaker.py trace` can find them."""
+"""Tests name the scenario IDs they prove, so `specmaker trace` can find them."""
 
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from notes.session import SessionExpired, SessionStore
 
 
 class FakeClock:
     def __init__(self) -> None:
-        self.now = datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
 
     def __call__(self) -> datetime:
         return self.now

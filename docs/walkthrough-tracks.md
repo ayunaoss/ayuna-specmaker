@@ -22,9 +22,8 @@ This walkthrough follows one Monday at Acme Notes, the project from
 archived. Three requests arrive, and each takes a different track. Every
 command output comes from a real run on a copy of
 [`examples/acme-notes`](../examples/acme-notes), trimmed where marked `...`,
-and the test suite replays that run. `S` stands for
-`python3 .agents/skills/specmaker/scripts/specmaker.py`. To run unattended, the
-recording used `Human gates: chat`; in practice Alex signs each human gate.
+and the test suite replays that run. `S` stands for the
+`specmaker` command. To run unattended, the recording used `Human gates: chat`; in practice Alex signs each human gate.
 
 ## What each track runs
 
@@ -71,7 +70,7 @@ review presets come from its Review Policy.
 
 ```text
 $ S status
-no active changes. Start one with `specmaker.py new <id>`.
+no active changes. Start one with `specmaker new <id>`.
 ```
 
 The agent adds the test command to `README.md` and commits it. No change
@@ -115,7 +114,7 @@ $ S check idle-reason-code design
   ERROR   lld.md: missing section containing 'interfaces'
   ERROR   lld.md: missing section containing 'test strategy'
   ERROR   lld.md: missing section containing 'file boundary'
-  ERROR   specs/: no delta specs. Add specs/<capability>/spec.md, or run `specmaker.py set <id> skip_specs true` for a change with no behaviour change
+  ERROR   specs/: no delta specs. Add specs/<capability>/spec.md, or run `specmaker set <id> skip_specs true` for a change with no behaviour change
 ```
 
 The agent completes the LLD. Interfaces records that the mobile app ships the
