@@ -8,21 +8,22 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
+    BACKLOG,
     CHANGES,
     FULL,
     LITE,
     NAMED_LINES,
     NO_TOPICS,
     PACKAGE,
-    REPORT_PASS,
     Project,
-    chat_gates,
     design,
-    docs_only_to_retro,
+    docs_to_retro,
     on_page,
     record,
     requirement,
     reviews,
+    sign,
+    start,
     write_area,
 )
 
@@ -45,8 +46,7 @@ class RecordCase(unittest.TestCase):
     def setUp(self) -> None:
         self.p = p = Project()
         self.addCleanup(p.cleanup)
-        p.run("init")
-        chat_gates(p)
+        start(p, branch="")
         p.run("new", "session-expiry", "--track", self.track)
         if self.track == "full":
             design(p)
@@ -174,12 +174,16 @@ class FullRecord(RecordCase):
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         body = f.read_text().split("## 1.")[1]
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
+        p.run("phase", "session-expiry", "scrum")
+        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
+        sign(p, "design")
         self.assertEqual((rows()["Status"], rows()["Epic"], rows()["Approved by"][:6]), ("Approved", "m1-login", "Ravi, "))
         self.assertEqual(f.read_text().split("## 1.")[1], body)
-        self.assertEqual(p.state()["accreditation"]["lock"].keys(), {"record"})
-        self.assertNotIn("LOCK BROKEN", p.run("status", "session-expiry").stdout)      # the header isn't part of it
-        p.run("amend", "session-expiry", "--reason", "15 minutes, not 30")
+        self.assertEqual(p.state()["approval"]["lock"].keys(), {"record"})
+        self.assertNotIn("THE DESIGN CHANGED", p.run("status", "session-expiry").stdout)      # the header isn't part of it
+        p.run("cr", "add", "session-expiry", "--title", "t", "--by", "PM")
+        sign(p, "request", "CR-001", "--outcome", "amend", "--reason", "r")
+        p.run("amend", "session-expiry", "--reason", "15 minutes, not 30", "--cr", "CR-001")
         self.assertEqual((rows()["Status"], rows()["Reason"]), ("Draft, amended", "15 minutes, not 30"))
         self.assertNotIn("Approved by", rows())
 
@@ -188,8 +192,7 @@ class Order(RecordCase):
     def setUp(self) -> None:
         self.p = p = Project()
         self.addCleanup(p.cleanup)
-        p.run("init")
-        chat_gates(p)
+        start(p, branch="")
         p.run("new", "session-expiry")
 
     def test_sections_6_to_8_wait_until_ideate_is_finished_once(self) -> None:
@@ -200,8 +203,12 @@ class Order(RecordCase):
         design(p)
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        p.run("amend", "session-expiry", "--reason", "new goal", "--to", "ideate")       # its text stays
+        p.run("phase", "session-expiry", "scrum")
+        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
+        sign(p, "design")
+        p.run("cr", "add", "session-expiry", "--title", "t", "--by", "PM")
+        sign(p, "request", "CR-001", "--outcome", "amend", "--reason", "r")
+        p.run("amend", "session-expiry", "--reason", "new goal", "--cr", "CR-001", "--to", "ideate")       # its text stays
         p.run("check", "session-expiry", "record")
 
     def test_a_change_from_lite_keeps_its_text(self) -> None:
@@ -237,7 +244,7 @@ class LiteRecord(RecordCase):
             self.refused({**good, 6: "none, because x\n\n" + given}, "under 'Technology and deployment'")
 
     def test_a_docs_change_needs_no_approach_and_no_build(self) -> None:
-        self.p.run("set", "session-expiry", "docs_only", "true")
+        self.p.run("set", "session-expiry", "kind", "docs")
         body = {n: LITE[n] for n in (1, 2, 3, 4, 6)}
         record(self.p, base={**body, 8: NO_TOPICS + on_page("a", requirement("A-01"), new=True)})
         self.p.run("check", "session-expiry", "design")
@@ -289,8 +296,7 @@ class MasterLint(unittest.TestCase):
     def test_links_ids_and_records(self) -> None:
         p = Project()
         self.addCleanup(p.cleanup)
-        p.run("init")
-        chat_gates(p)
+        start(p, branch="")
         def lint() -> str:
             return p.run("spec", "--lint", ok=None).stdout
         page = write_area(p, "a", "A")
@@ -313,16 +319,14 @@ class MasterLint(unittest.TestCase):
     def test_a_removed_id_is_never_used_again(self) -> None:
         p = Project()
         self.addCleanup(p.cleanup)
-        p.run("init")
-        chat_gates(p)
+        start(p, branch="")
         write_area(p, "a", "A")
         gone = "### Requirement: [A-01] Works\nChange: removed\n\nReason: unused\n\nMigration: none\n"
-        docs_only_to_retro(p, "trim", NO_TOPICS + on_page("a", requirement("A-02"), gone))
+        docs_to_retro(p, "trim", NO_TOPICS + on_page("a", requirement("A-02"), gone))
         p.run("archive", "trim")
         p.run("new", "back", "--track", "lite")
         record(p, "back", {8: NO_TOPICS + on_page("a", requirement("A-01"))})
         self.assertIn("[A-01] was removed by trim, and its ID is never used again", p.run("check", "back", "record", ok=False).stdout)
-        p.write("specmaker/changes/back/reviews/accredit-r1-readiness.md", REPORT_PASS)
         self.assertEqual(json.loads(p.run("spec", "--json").stdout)["a"][0]["id"], "A-02")
 
 

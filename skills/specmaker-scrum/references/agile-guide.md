@@ -31,7 +31,7 @@ Try these in order:
 5. **By rule:** the simple business rule first, then the complex ones.
 6. **Spike, then build:** when the uncertainty is technical and only a
    sprint can answer it. Most such questions are better answered by a probe
-   before accreditation; a spike that remains goes in sprint 1.
+   before the review; a spike that remains goes in sprint 1.
 
 Never split into horizontal layers ("the database story", "the API story"),
 except for enablers. A layer has no observable behaviour, so it cannot cover a
@@ -55,8 +55,8 @@ scenario.
 - Put risky or uncertain stories early, so problems surface while there is
   time to adjust.
 - Capacity is a ceiling, not a target. Plan below it when a story is uncertain.
-- Keep sprints short. The more an agent builds between two sign-offs, the
-  harder each sign-off is.
+- Keep sprints short. The more an agent builds between two signatures, the
+  harder each one is.
 
 ## Priority (MoSCoW)
 

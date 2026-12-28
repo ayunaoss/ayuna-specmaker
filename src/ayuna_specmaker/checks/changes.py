@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from ..markdown import links, strip_comments
 from ..model.blocks import AREA_RE, COMPONENTS, README, Block, capability, groups_of, write_page
 from ..model.header import FINISHED, record_status
-from ..model.master import Pages, apply_changes, differences, find, load_master
+from ..model.master import Known, Pages, apply_changes, differences, find, load_master
 from ..model.record import WHERE, Record, load_record, parse_record, read_fields, record_ids, record_path
 from ..specs import check_removals, lint_requirement, load_living, other_change_ids, parse_requirement
 from ..util import Report, has_content, read
@@ -56,7 +57,7 @@ def check_changes(change: Change, record: Record | None = None) -> Report:
     if rep.ok:
         for p in updated_master(change.ws, record, change.id)[2]:
             rep.err(WHERE, f"section 8 would leave the master wrong: {p}")
-    if change.state.get("docs_only"):
+    if change.kind == "docs":
         rep.errors += [f"{e} - a docs-only change builds nothing, so it can't retire IDs that tests or code name: use a "
                        f"lite change whose sprint updates them" for e in check_removals(change).errors]
     return rep
@@ -118,15 +119,16 @@ def _check_purpose(change: Change, record: Record, rep: Report) -> None:
             rep.err(WHERE, f"'Purpose' of {page} still holds a placeholder")
 
 
-def updated_master(ws: Workspace, record: Record, cid: str) -> tuple[dict[str, str | None], list[str], list[str]]:
+def updated_master(ws: Workspace, record: Record, cid: str, known: Iterable[Known] = ()) -> tuple[dict[str, str | None], list[str], list[str]]:
     """(the new text of each page that this change touches, None when the page goes away; a log line per block; what
     would be wrong with the master)."""
     before = load_master(ws).pages
-    after, log, problems = apply_changes(ws, before, record.changes, cid)
-    texts: dict[str, str | None] = {p: write_page(p, page) for p, page in after.items() if page != before.get(p)}
-    texts |= dict.fromkeys(before.keys() - after.keys())
+    after, _, problems = apply_changes(ws, before, record.changes, cid)
+    noted, log, _ = apply_changes(ws, before, record.changes, cid, known)      # with the accepted departures
+    texts: dict[str, str | None] = {p: write_page(p, page) for p, page in noted.items() if page != before.get(p)}
+    texts |= dict.fromkeys(before.keys() - noted.keys())
     if record.changes and not problems:
-        problems += differences(before, after, record.changes, {p: t for p, t in texts.items() if t is not None})
+        problems += differences(before, after, record.changes, {p: write_page(p, page) for p, page in after.items() if page != before.get(p)})
         was = {_no_line(e) for e in check_master(ws).errors}      # that is not this change's to answer for
         problems += [e for e in check_master(ws, texts).errors if _no_line(e) not in was]
     return texts, log, problems

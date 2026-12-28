@@ -1,0 +1,178 @@
+"""`ask <id> sprint N`: is the work done, proven and as designed? (design 5, 6.1, 7, 8)"""
+
+from __future__ import annotations
+
+import re
+
+from ..approvals.statement import Statement, approved, content, point_of, start_of
+from ..backlog import Backlog, check_backlog, sprint_load, stories_to_read
+from ..checks.lite import check_lite
+from ..checks.reviews import agreed_weaker
+from ..checks.sprint import check_sprint, departures, deviated_files, sprint_deviations, verifier_findings
+from ..evidence.code import fingerprint, kept, sprint_code
+from ..files import path_named, task_paths
+from ..gates import gates_file, read_gates, scenario_gaps
+from ..git.compare import Code, next_start
+from ..git.states import Repo
+from ..model.ledger import agreements
+from ..requests import delta_req_hashes
+from ..sizing import sprint_capacity, stopped_work
+from ..specs import check_removals
+from ..trace import trace_matrix
+from ..util import Report, read, write_text
+from ..workspace import Change
+from .common import Ask, Prepared
+from .design import approve_design, design_evidence, design_part, show_design
+
+
+def prepare_sprint(c: Change, ask: Ask, repo: Repo) -> Prepared:
+    n = ask.sprint or 0
+    s = c.state["sprints"].get(str(n))
+    if c.phase != "sprint" or not s or s["status"] != "active":
+        rep = Report()
+        rep.err("sprint", f"sprint {n} is not active")
+        return Prepared(what=f"sprint {n} of {c.id}", report=rep)
+    b = check_backlog(c)[1] or Backlog()
+    code = sprint_code(c, repo, s)
+    rep = check_sprint(c, n, repo, code)
+    covers = sorted({sc for sid in s["stories"] if sid in b.stories for sc in b.stories[sid].covers})
+    _check_scope(c, n, s, b, covers, rep)
+    findings = _check_accepted(c, n, ask, b, s, code, covers, rep)
+    deviations = sprint_deviations(c, n)
+    open_departures = departures(c, n)
+    trace = _write_trace(c, n, covers) if rep.ok else ""
+    lite = c.track == "lite"
+    before = [x.sprint for _, x in approved(c) if x.sprint]
+    reads = stories_to_read(c, b, n, deviated_files(c, n))
+    hashes = delta_req_hashes(c)
+    part = {"n": n, "run": s["run"], "began": s["began"], "stories": s["stories"], "deviations": deviations,
+            "code_read": [label for label, _ in reads],
+            "requirements": {r: hashes[r] for r in sorted({sc.rsplit(".", 1)[0] for sc in covers}
+                                                          | {x for sid in s["stories"] if sid in b.stories for x in b.stories[sid].removes})
+                             if r in hashes},
+            "scenarios": scenario_results(c, n, covers), "departures": open_departures, "early": s["early"]}
+    parts: dict = {"sprint": part, "code": kept(repo, code), "start": point_of(next_start(repo, start_of(s["began"])))}
+    show = [f"stories: {', '.join(s['stories'])}", f"changed files: {len(code)}", *(f"deviation from the plan: {x}" for x in deviations),
+            *(f"accepted without a passing test: {x} - {why}" for x, why in ask.names("gap").items()),
+            *(f"accepted finding: {findings.get(x, x)} - {why}" for x, why in ask.names("finding").items()),
+            *(f"accepted, although no file of the story changed: {x} - {why}" for x, why in ask.names("unchanged").items()),
+            *(f"differs from the design: {d['page']} {d['key']}: {d['text']}" for d in open_departures),
+            *(f"code that was there before this sprint: {f}{'' if x else ' (deleted)'}" for f, x in s["early"].items()),
+            *_ignore_lines(repo, s, code)]
+    files, weaker = _evidence(c, n), dict[str, str]()
+    if lite:
+        rep.extend(check_lite(c))
+        a = c.state["approval"]
+        design = design_part(c, a["early"], ["design", "plan", "appetite"] if not before else ["sprint"])
+        design["reviewed"] = list(dict.fromkeys([*(x.version for x in agreements(c)), *design["reviewed"]]))
+        parts["design"] = design
+        weaker = agreed_weaker(c)
+        signed = any(s.design and "design" in s.design.changed and not s.design.wording_only and
+                     s.design.amendments == len(c.state["amendments"]) for _, s in approved(c))
+        show = [f"agreed in chat on {a['at'][:10]}, and nobody signed it yet" if a["status"] == "agreed" else
+                "the design was approved before" if signed else "the design was agreed in chat, and only changes to it were signed since",
+                *show_design(c, {**design, "changed": ["design", "plan", "appetite"]}, weaker), *show]
+        files += design_evidence(c)
+    return Prepared(
+        what=f"sprint {n} of {c.id}" + (", and with it the design" if lite else ""), report=rep, show=show, parts=parts, accepted=weaker,
+        files=sorted({*files, *([trace] if trace else [])}), to_read=reads, wrong=("code", "design"),
+        carry_out=lambda st, name: _sign_sprint(c, st, name),
+        rejected=lambda st, _name: [f"sprint {n} stays active: " + (
+            "correct the code, run `gates` and the verifier again, then ask again" if st.wrong == "code" else
+            f"`amend {c.id} --reason \"...\"` corrects the design; this decision allows it once")])
+
+
+def scenario_results(c: Change, n: int, covers: list[str]) -> dict[str, str]:
+    said = (read_gates(c, n) or {}).get("scenarios", {})
+    return {sc: said.get(sc, "missing") for sc in covers}
+
+
+def _check_scope(c: Change, n: int, s: dict, b: Backlog, covers: list[str], rep: Report) -> None:
+    if b.plan.get(n, []) != s["stories"]:
+        rep.err("backlog.md", f"sprint {n} started with {', '.join(s['stories'])}, and the plan now says "
+                f"{', '.join(b.plan.get(n, [])) or 'nothing'}: `sprint-start {c.id} {n}` again")
+    # never accepted as a gap: leftover tests of removed behaviour are wrong, not missing
+    mine = {x for sid in s["stories"] if sid in b.stories for x in b.stories[sid].removes} | {sc.rsplit(".", 1)[0] for sc in covers}
+    rep.extend(check_removals(c, only_reqs=mine))
+    text = read(c.p("backlog.md")) if c.p("backlog.md").is_file() else ""
+    cap = sprint_capacity(c, text)[0]
+    if sprint_load(b, n) > cap:
+        rep.err("backlog.md", f"sprint {n} holds {sprint_load(b, n)} points, and its capacity is {cap}: "
+                f"move the stories added since it started to a later sprint")
+    for target, why in stopped_work(s):
+        rep.err(target, f"stopped ({why}) and not resumed: the user decides first (`attempt {c.id} {target} --resume \"...\"`)")
+
+
+def _check_accepted(c: Change, n: int, ask: Ask, b: Backlog, s: dict, code: Code, covers: list[str], rep: Report) -> dict[str, str]:
+    """What a person must accept by name: scenarios without a passing test, open Majors, stories without a change.
+    Returns the open Majors by ID."""
+    gaps, failed = scenario_gaps(c, n, covers)
+    for sc in failed:
+        rep.err("tests", f"{sc} has a failing test; that can't be accepted")
+    vf = c.verification_file(n)
+    majors = {t.split()[0]: t for t in verifier_findings(read(vf), "major")} if vf.is_file() else {}
+    untouched = {}
+    for sid in set(s["stories"]) - _signed_before(s):
+        paths = task_paths(b.stories[sid]) if sid in b.stories else []
+        if not any(path_named(f, paths) for f in code):
+            untouched[sid] = "none of its files changed"
+    for kind, there, say in (("gap", {k: f"its test is {v}" if v == "missing" else "its test was skipped" for k, v in gaps.items()}, "tests"),
+                             ("finding", majors, c.rel(vf)), ("unchanged", untouched, "backlog.md")):
+        given = ask.names(kind)
+        for name, why in there.items():
+            if name not in given:
+                rep.err(say, f"{name}: {why}. Correct it, or the user accepts it: --accept {kind}:{name} \"<reason>\"")
+        for name in given.keys() - there.keys():
+            rep.err("--accept", f"{kind}:{name} is nothing that is open")
+    if ask.names("weaker"):
+        rep.err("--accept", "a weaker requirement is accepted when the design is agreed or approved")
+    return majors
+
+
+def _signed_before(sprint: dict) -> set[str]:
+    """Stories that were built and signed in an earlier run: they needn't change again. A run that was only
+    interrupted, or was taken back, proves nothing."""
+    out: set[str] = set()
+    for run in sprint["history"]:
+        out = set() if run["status"] == "rewound" else out | set(run["stories"]) if run["status"] in ("signed-off", "reopened") else out
+    return out
+
+
+def _ignore_lines(repo: Repo, s: dict, code: Code) -> list[str]:
+    """New lines in the ignore files of scanners: each one hides something from a check."""
+    began = start_of(s["began"])
+    out, before = [], {**repo.files(began.commit), **began.ahead}
+    for f, x in code.items():
+        if x and re.search(r"(^|/)(\.[\w.-]*ignore|[\w.-]*\.ignore|\.?trivyignore[\w.]*|\.?gitleaks[\w.]*|\.snyk)$", f):
+            was = before.get(f)
+            old = set(repo.run("cat-file", "blob", was.id).splitlines()) if was else set()
+            out += [f"new line in {f}: {ln.strip()}" for ln in repo.run("cat-file", "blob", x.id).splitlines()
+                    if ln.strip() and ln not in old and not ln.startswith("#")]
+    return out
+
+
+def _evidence(c: Change, n: int) -> list[str]:
+    """The sprint file, the gate record and every verifier report of all its runs."""
+    out = [c.sprint_file(n), gates_file(c, n)]
+    out += sorted(c.p("reviews").glob(f"sprint-{n:02d}-*verification*.md"))
+    return [c.rel(f) for f in out if f.is_file()]
+
+
+def _write_trace(c: Change, n: int, covers: list[str]) -> str:
+    f = c.p(f"reviews/{c.run_name(n)}-trace.md")
+    write_text(f, trace_matrix(c, only=covers, sprint=n)[0])
+    return c.rel(f)
+
+
+def _sign_sprint(c: Change, s: Statement, name: str) -> list[str]:
+    assert s.sprint and s.start and s.code is not None
+    out = approve_design(c, s, name)[:1] if s.design else []
+    sprint = c.state["sprints"][str(s.sprint.n)]
+    sprint.update(status="signed-off", by=s.name, at=s.at, statement=name, carried=[])
+    c.state["point"] = s.start.model_dump()
+    code = s.model_dump()["code"]
+    return [*out, f"sprint {s.sprint.n} is signed: {len(code)} file(s), code {fingerprint_of(code)}"]
+
+
+def fingerprint_of(code: dict) -> str:
+    return fingerprint({f: content(x) for f, x in code.items()})

@@ -1,9 +1,9 @@
 # Unknowns, probes and spikes
 
-An unknown settled before accreditation costs an edit. One found after it
-costs a change request, an amendment, a new review, a new verdict, and
+An unknown settled before the design is approved costs an edit. One found after it
+costs a change request, an amendment, a new review, a new approval, and
 reopened sprints. So specmaker makes the design say what it does not know,
-and settles as much of it as it can before the design is locked.
+and settles as much of it as it can before that.
 
 ## The register
 
@@ -25,7 +25,7 @@ Section 4 of the record (Unknowns and risks) holds one table:
 | Class | When | Settled by | Last column |
 |---|---|---|---|
 | resolve | Someone or something already knows: code, docs, a person | Reading or asking, now | The answer and its source (ledger L-NNN, file, person) |
-| probe | An experiment can answer it in about an hour | A time-boxed probe, before accreditation | The answer; the note is `probes/U<n>-<slug>.md` |
+| probe | An experiment can answer it in about an hour | A time-boxed probe, before the review | The answer; the note is `probes/U<n>-<slug>.md` |
 | spike | Only a running sprint can answer it: real infrastructure, real load, a vendor | A spike story in sprint 1 | The working assumption, and the fallback if it is wrong |
 | assume | Being wrong is cheap, or cannot be tested in this change | Nothing now; a tripwire watches it | The assumption and its tripwire: what shows it is wrong, and who watches |
 
@@ -47,7 +47,7 @@ work, and have we seen it be true?" Typical sources:
 
 ## Probes
 
-A probe answers one unknown, now, before the design is locked. It needs no
+A probe answers one unknown, now, before the design is approved. It needs no
 approval: tell the user each answer and what it changes.
 
 1. Copy the propose skill's `assets/templates/probe.md` to
@@ -68,7 +68,7 @@ of surprises.
 
 ## Spikes
 
-What remains for a sprint is kept small and early:
+What remains for a sprint is kept small and early. A spike needs the full track:
 
 - The design is written on the working assumption, and the fallback is
   stated, so the reviewers and the approver see what is being bet on.
@@ -76,17 +76,16 @@ What remains for a sprint is kept small and early:
   `**Resolves**: U2`) in sprint 1. Every story that builds a requirement the
   unknown affects lists the spike under `**Depends**` and runs in a later
   sprint. `check <id> backlog` enforces this.
-- After it runs, the row keeps class `spike`; its outcome goes in the answer
-  column (through `amend` when the design is locked). Stories in sprints
-  already signed off are not re-ordered.
+- After it runs, the row keeps class `spike`, and the design stays as it was signed. Stories in sprints
+  already signed are not re-ordered.
 - In the sprint, the spike writes its answer in the sprint file and the
   ledger. Confirmed: later sprints go ahead. Disproved: the fallback is a
   design change, raised at once with `cr add --blocker`. No dependent story
-  has been built yet, so nothing signed off reopens.
+  has been built yet, so nothing signed reopens.
 
 ## Escaped unknowns
 
-An unknown the register never listed, found after accreditation, is an
+An unknown the register never listed, found after the approval, is an
 escaped unknown. Record it as soon as it is found, next to the deviation or
 change request it causes:
 

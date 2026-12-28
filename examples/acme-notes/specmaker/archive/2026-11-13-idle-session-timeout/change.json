@@ -1,0 +1,252 @@
+{
+  "format": 1,
+  "id": "idle-session-timeout",
+  "title": "Idle session timeout",
+  "track": "full",
+  "kind": "code",
+  "preset": null,
+  "mode": "unsigned",
+  "phase": "archived",
+  "created": "2026-11-03T09:12:00+05:30",
+  "change_uid": "eccf471ea9f54237acb67a8bb7c2e4ab",
+  "specmaker": "0.5.0",
+  "epic": null,
+  "attempt_of": null,
+  "depends_on": [],
+  "skip_specs": false,
+  "appetite": 3,
+  "ideate_first": false,
+  "ideate_done": true,
+  "start": {
+    "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+    "on_main": false
+  },
+  "point": {
+    "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+    "on_main": false,
+    "sprint_on_main": null,
+    "ahead": {
+      "src/notes/clock.py": {
+        "mode": "100644",
+        "id": "af26eb3978cab041e6ddfdfc7e1a7926b0d6cd6d",
+        "sha256": null
+      },
+      "src/notes/session.py": {
+        "mode": "100644",
+        "id": "6b307fcfecb95a181690a1f02d2cea59697ef2ad",
+        "sha256": null
+      },
+      "tests/test_session.py": {
+        "mode": "100644",
+        "id": "580100122626f4a54340989b650688ff85e65538",
+        "sha256": null
+      }
+    }
+  },
+  "first_commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+  "approval": {
+    "status": "approved",
+    "by": "Alex Chen",
+    "at": "2026-11-06T18:20:00+05:30",
+    "source": "approvals/001-design.json",
+    "lock": {
+      "record": "fdc2d5272df57ba404db0abcc2eff2bc096bdc7ac78a2c355ab88d3ad32976af"
+    },
+    "base": {
+      "areas/identity/session.md#SESS-02": "7e3a068821e0cb4585158f1fe764ed7ab8fb8b852112f9671418552f07f29cac",
+      "areas/identity/session.md#session": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10",
+      "areas/identity/session.md#sessionstore": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
+    },
+    "requirements": {
+      "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
+      "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
+    },
+    "plan": "132d8ce92049a1d63bdc2daf15156c8d5130985711d4ff45ede8a67d80091d41",
+    "appetite": 3,
+    "early": {}
+  },
+  "sprints": {
+    "1": {
+      "status": "signed-off",
+      "run": 1,
+      "started": "2026-11-10T09:30:00+05:30",
+      "stories": [
+        "S3",
+        "S1"
+      ],
+      "sizes": {
+        "S3": "XS",
+        "S1": "M",
+        "S2": "S"
+      },
+      "base_sha": "7b9f33f6fe6b349106b178501e633008add4cebd",
+      "began": {
+        "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+        "on_main": false,
+        "sprint_on_main": false,
+        "ahead": {}
+      },
+      "work": {
+        "gates": {
+          "started": null,
+          "failed": [],
+          "stopped": null,
+          "resumed": null,
+          "waited": null,
+          "waiting": null,
+          "in_a_row": {
+            "unit tests": 0,
+            "byte-compile": 0
+          }
+        }
+      },
+      "early": {},
+      "carried": [],
+      "by": "Alex Chen",
+      "at": "2026-11-10T17:45:00+05:30",
+      "statement": "approvals/002-sprint.json",
+      "reopened_at": null,
+      "reopen_scenarios": [],
+      "rewound_at": null,
+      "backup": null,
+      "history": []
+    },
+    "2": {
+      "status": "signed-off",
+      "run": 1,
+      "started": "2026-11-12T09:30:00+05:30",
+      "stories": [
+        "S2"
+      ],
+      "sizes": {
+        "S3": "XS",
+        "S1": "M",
+        "S2": "S"
+      },
+      "base_sha": "28aa32a14c516328f96d95496a776689e956f0fe",
+      "began": {
+        "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+        "on_main": false,
+        "sprint_on_main": false,
+        "ahead": {
+          "src/notes/clock.py": {
+            "mode": "100644",
+            "id": "af26eb3978cab041e6ddfdfc7e1a7926b0d6cd6d",
+            "sha256": null
+          },
+          "src/notes/session.py": {
+            "mode": "100644",
+            "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
+            "sha256": null
+          },
+          "tests/test_session.py": {
+            "mode": "100644",
+            "id": "d6bf000bbd821cbf46e0fa8959afb0a875f4b2ba",
+            "sha256": null
+          }
+        }
+      },
+      "work": {
+        "gates": {
+          "started": null,
+          "failed": [],
+          "stopped": null,
+          "resumed": null,
+          "waited": null,
+          "waiting": null,
+          "in_a_row": {
+            "unit tests": 0,
+            "byte-compile": 0
+          }
+        }
+      },
+      "early": {},
+      "carried": [],
+      "by": "Alex Chen",
+      "at": "2026-11-12T16:45:00+05:30",
+      "statement": "approvals/003-sprint.json",
+      "reopened_at": null,
+      "reopen_scenarios": [],
+      "rewound_at": null,
+      "backup": null,
+      "history": []
+    }
+  },
+  "requests": {},
+  "amendments": [],
+  "rewinds": [],
+  "accepted_code": {},
+  "dropped": null,
+  "history": [
+    {
+      "at": "2026-11-03T09:12:00+05:30",
+      "event": "created",
+      "detail": "track=full"
+    },
+    {
+      "at": "2026-11-03T16:40:00+05:30",
+      "event": "phase",
+      "detail": "ideate -> propose"
+    },
+    {
+      "at": "2026-11-05T17:05:00+05:30",
+      "event": "phase",
+      "detail": "propose -> accredit"
+    },
+    {
+      "at": "2026-11-06T15:30:00+05:30",
+      "event": "phase",
+      "detail": "accredit -> scrum"
+    },
+    {
+      "at": "2026-11-06T18:20:00+05:30",
+      "event": "sign-design",
+      "detail": "approved by Alex Chen (approvals/001-design.json)"
+    },
+    {
+      "at": "2026-11-06T18:20:00+05:30",
+      "event": "phase",
+      "detail": "scrum -> sprint"
+    },
+    {
+      "at": "2026-11-10T09:30:00+05:30",
+      "event": "sprint-start",
+      "detail": "1"
+    },
+    {
+      "at": "2026-11-10T17:10:00+05:30",
+      "event": "gates",
+      "detail": "sprint 1: PASS"
+    },
+    {
+      "at": "2026-11-10T17:45:00+05:30",
+      "event": "sign-sprint",
+      "detail": "approved by Alex Chen (approvals/002-sprint.json)"
+    },
+    {
+      "at": "2026-11-12T09:30:00+05:30",
+      "event": "sprint-start",
+      "detail": "2"
+    },
+    {
+      "at": "2026-11-12T16:10:00+05:30",
+      "event": "gates",
+      "detail": "sprint 2: PASS"
+    },
+    {
+      "at": "2026-11-12T16:45:00+05:30",
+      "event": "sign-sprint",
+      "detail": "approved by Alex Chen (approvals/003-sprint.json)"
+    },
+    {
+      "at": "2026-11-12T16:45:00+05:30",
+      "event": "phase",
+      "detail": "sprint -> retro"
+    },
+    {
+      "at": "2026-11-13T10:00:00+05:30",
+      "event": "archive",
+      "detail": "7 design block(s)"
+    }
+  ]
+}

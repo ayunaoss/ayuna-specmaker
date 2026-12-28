@@ -15,13 +15,12 @@ memory. A restart signs everyone out, and that is accepted.
 - Frameworks: none (standard library only)
 - Data: in-process memory
 - Hosting/deployment: single container behind the shared reverse proxy
-- CI/CD: unittest on every push
+- CI/CD: pytest on every push
 
 ## Conventions
 
 - Source in `src/notes/`, tests in `tests/`, one test module per source module.
-- Test names end with the scenario ID they prove: `test_..._SESS_02_2`, plus a
-  `covers: SESS-02.2` docstring.
+- Test names end with the scenario ID they prove: `test_...__SESS_02_2`.
 - Errors that reach the API carry a snake_case `reason` code.
 
 ## Rules by Phase
@@ -37,7 +36,7 @@ memory. A restart signs everyone out, and that is accepted.
 
 ## Quality Gates
 
-- unit tests: `PYTHONPATH=src python3 -m unittest discover -s tests`
+- unit tests: `PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
 - byte-compile: `python3 -m compileall -q src`
 
 ## Definition of Ready (story)
@@ -54,15 +53,14 @@ memory. A restart signs everyone out, and that is accepted.
 
 ## Review Policy
 
-- Default preset: standard
-- Lite track preset: quick
+- Default preset: quick
 - Max re-review rounds: 2
 - Reviewer model: a different model family from the drafting model, when available
 
 ## Autonomy
 
 - Mode: guided
-- Human gates: terminal
+- Human gates: unsigned
 
 ## Change Control
 

@@ -5,6 +5,7 @@ Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,22 +16,24 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
+    ADD_REQUIREMENT,
     BACKLOG,
     NO_TOPICS,
     REPO,
-    REPORT_PASS,
     SPECMAKER,
-    SPRINT,
-    VERIFIED,
     Project,
     area_page,
-    chat_gates,
+    built,
+    commit,
     design,
+    docs_to_retro,
     on_page,
     record,
     requirement,
     reviews,
-    set_gates,
+    sign,
+    start,
+    verify_sprint,
     write_area,
 )
 
@@ -38,15 +41,17 @@ from support import (
 class EndToEnd(unittest.TestCase):
     def setUp(self) -> None:
         self.p = Project()
+        start(self.p)
 
     def tearDown(self) -> None:
         self.p.cleanup()
 
+    def refused(self, *args: str) -> str:
+        r = self.p.run(*args, ok=False)
+        return r.stdout + r.stderr
+
     def test_full_lifecycle(self) -> None:
         p = self.p
-        p.run("init")
-        chat_gates(p)
-        set_gates(p)
         p.run("new", "session-expiry", "--title", "Session expiry")
         self.assertEqual(p.state()["phase"], "ideate")
 
@@ -57,76 +62,58 @@ class EndToEnd(unittest.TestCase):
         p.run("check", "session-expiry", "design")
         p.run("phase", "session-expiry", "accredit")
 
-        # verdict needs reviews + record
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi", ok=False)
+        # the plan needs reviews, and the decision needs reviews of what is decided
+        self.assertIn("no review was prepared", self.refused("phase", "session-expiry", "scrum"))
         reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        self.assertIn("lock", p.state()["accreditation"])
-
-        # lock detects edits
+        p.run("phase", "session-expiry", "scrum")
+        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
+        p.run("check", "session-expiry", "backlog")
         rec = p.record()
         original = rec.read_text()
         rec.write_text(original + "\nsneaky edit\n")
-        p.run("phase", "session-expiry", "scrum", ok=False)
+        self.assertIn("edited after its last review", self.refused("ask", "session-expiry", "design"))
         rec.write_text(original)
-        p.run("phase", "session-expiry", "scrum")
-
-        # backlog
-        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
-        p.run("check", "session-expiry", "backlog")
-        p.run("approve-plan", "session-expiry", "--by", "Ravi")
+        sign(p, "design")
+        self.assertIn("lock", p.state()["approval"])
+        rec.write_text(original + "\nsneaky edit\n")
+        self.refused("phase", "session-expiry", "sprint")
+        p.sh("git checkout -q -- docs")
         p.run("phase", "session-expiry", "sprint")
+        commit(p)
 
         # sprint
-        p.write("src/app.py", "print('hi')\n")
-        p.sh("git add -A && git commit -qm base")
         p.run("sprint-start", "session-expiry", "1")
         self.assertTrue(p.state()["sprints"]["1"]["base_sha"])
-        p.write("specmaker/changes/session-expiry/sprints/sprint-01.md", SPRINT)
-        p.write("src/session.py", "def idle_ok(m):\n    return m < 30\n")
-        p.write("tests/test_session.py",
-                "# covers: AUTH-01.1\ndef test_expired():\n    pass\n")
-        bl = p.change() / "backlog.md"
-        bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1").replace("- [ ] T1.2", "- [x] T1.2"))
-        p.sh("git add -A && git commit -qm build")
-        p.run("gates", "session-expiry", "1")
-        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", VERIFIED)
-
-        # AUTH-01.2 has no test -> sign-off refused
-        r = p.run("signoff", "session-expiry", "1", "--by", "Ravi", ok=False)
-        self.assertIn("AUTH-01.2", r.stdout)
-
-        # add the test, but gates are now stale (HEAD moved)
-        p.write("tests/test_session.py",
-                "# covers: AUTH-01.1\ndef test_expired():\n    pass\n# covers: AUTH-01.2\ndef test_active():\n    pass\n")
-        p.sh("git add -A && git commit -qm tests")
-        r = p.run("signoff", "session-expiry", "1", "--by", "Ravi", ok=False)
-        self.assertIn("re-run gates", r.stdout)
-        p.run("gates", "session-expiry", "1")
-
-        # out-of-boundary file -> refused until declared
+        built(p, code={"src/session.py": "x = 1\n", "tests/test_session.py": "# AUTH-01.1\n"})
+        self.assertIn("AUTH-01.2: its test is missing", self.refused("ask", "session-expiry", "sprint", "1"))
+        # add the test, but gates and verifier saw other code
+        p.write("tests/test_session.py", "# AUTH-01.1 AUTH-01.2\n")
+        commit(p, "tests")
+        out = self.refused("ask", "session-expiry", "sprint", "1")
+        self.assertIn("the code changed since the gates ran", out)
+        self.assertIn("run a new verifier round", out)
+        # a file outside the boundary is refused until it is declared
         p.write("src/unplanned.py", "x = 1\n")
-        p.sh("git add -A && git commit -qm unplanned")
-        p.run("gates", "session-expiry", "1")
-        r = p.run("signoff", "session-expiry", "1", "--by", "Ravi", ok=False)
-        self.assertIn("src/unplanned.py", r.stdout)
+        commit(p, "unplanned")
+        verify_sprint(p)
+        self.assertIn("src/unplanned.py", self.refused("ask", "session-expiry", "sprint", "1"))
         sp = p.change() / "sprints" / "sprint-01.md"
-        sp.write_text(sp.read_text().replace(
-            "## Deviations\n", "## Deviations\n- [x] src/unplanned.py - shared helper needed (L-001)\n"))
-        p.run("signoff", "session-expiry", "1", "--by", "Ravi")
+        sp.write_text(sp.read_text().replace("## Deviations\n", "## Deviations\n- [x] src/unplanned.py - shared helper needed (L-001)\n"))
+        sign(p, "sprint", "1")
         self.assertEqual(p.state()["sprints"]["1"]["status"], "signed-off")
 
         # trace + export
         t = p.run("trace", "session-expiry").stdout
         self.assertIn("tests/test_session.py", t)
-        csv = p.run("export", "session-expiry").stdout
-        self.assertIn("S1,Story", csv)
+        self.assertIn("2 proven by a test, 0 not", t)
+        self.assertIn("S1,Story", p.run("export", "session-expiry").stdout)
 
         # retro + archive
         p.run("archive", "session-expiry", ok=False)  # wrong phase
         p.run("phase", "session-expiry", "retro")
         p.run("archive", "session-expiry", ok=False)  # no retro.md
         p.write("specmaker/changes/session-expiry/retro.md", "# Retro\n")
+        commit(p)
         p.run("archive", "session-expiry", "--dry-run")
         p.run("archive", "session-expiry")
         living = (p.tmp / "docs/design/areas/identity/session.md").read_text()
@@ -137,18 +124,17 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("| Status | Built |", p.record().read_text())
         self.assertFalse(p.change().exists())
         self.assertEqual(len([d for d in (p.tmp / "specmaker/archive").iterdir() if d.is_dir()]), 1)
-        cov = p.run("coverage").stdout
-        self.assertIn("2 with tests", cov)
+        self.assertIn("2 with tests", p.run("coverage").stdout)
+        p.run("verify")
 
     def test_modify_remove_and_base_drift(self) -> None:
         p = self.p
-        p.run("init")
-        chat_gates(p)
         page = write_area(p, "identity/session", text=area_page("identity/session", "AUTH") + "\n#### Scenario: [AUTH-01.2] Again\n"
                           "- **WHEN** called again\n- **THEN** it works\n\n" + requirement("AUTH-02", "Legacy remember-me", ""))
+        commit(p)
         # two changes touching AUTH-01
         for cid in ("tighten-expiry", "other-change"):
-            p.run("new", cid, "--track", "lite")
+            p.run("new", cid, "--track", "lite", "--kind", "docs")
         renamed = requirement("AUTH-01", "Works (renamed)", "modified")
         removed = ("### Requirement: [AUTH-02] Legacy remember-me\nChange: removed\n\n**Reason**: security policy.\n"
                    "**Migration**: users sign in again.\n")
@@ -168,17 +154,13 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("needs the line 'Migration: ...'", p.run("check", "other-change", "record", ok=False).stdout)
         record(p, "other-change", {8: other})
 
-        def to_retro(cid: str) -> None:
-            p.run("set", cid, "docs_only", "true")
+        for cid in ("tighten-expiry", "other-change"):
             p.run("phase", cid, "accredit")
-            p.write(f"specmaker/changes/{cid}/reviews/accredit-r1-readiness.md", REPORT_PASS)
-            p.write(f"specmaker/changes/{cid}/accreditation.md", "# A\n")
-            p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
+            reviews(p, cid)
+            sign(p, "design", cid=cid)
             p.run("phase", cid, "retro")
             p.write(f"specmaker/changes/{cid}/retro.md", "# R\n")
-
-        to_retro("tighten-expiry")
-        to_retro("other-change")
+            commit(p)
         p.run("set", "other-change", "depends_on", "tighten-expiry")
         p.run("archive", "other-change", ok=False)  # dependency still open
         p.run("archive", "tighten-expiry")
@@ -186,40 +168,34 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("(renamed)", spec)
         self.assertNotIn("AUTH-02", spec)
         self.assertNotIn("AUTH-01.2", spec)  # MODIFIED replaced the whole block
-        # other-change was accredited against the old AUTH-01 -> base drift
+        # other-change was approved against the old AUTH-01 -> base drift
         r = p.run("archive", "other-change", ok=False)
         self.assertIn("base drift", r.stdout)
 
-    def test_amend_and_ledger(self) -> None:
+    def test_a_docs_change_with_code_is_refused(self) -> None:
         p = self.p
-        p.run("init")
-        chat_gates(p)
+        docs_to_retro(p, "words", ADD_REQUIREMENT.replace("## Page: areas/identity/session.md\n", "## Page: areas/identity/session.md\n\n"
+                      "## Overview\n\n### Purpose\nChange: added\n\nKeeps sessions valid only while users are active, on every node.\n"))
+        p.write("src/x.py", "x = 1\n")
+        self.assertIn("isn't committed: src/x.py", self.refused("archive", "words"))
+        commit(p)
+        self.assertIn("a docs change builds nothing, but src/x.py changed", self.refused("archive", "words"))
+
+    def test_ledger(self) -> None:
+        p = self.p
         p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "conditional", "--by", "Ravi", ok=False)  # no condition
-        p.run("accredit", "session-expiry", "--verdict", "conditional", "--by", "Ravi", "--condition", "add audit log")
         p.run("ledger", "session-expiry", "--kind", "declined", "--ref", "accredit-r1-critic#G2", "Redis is out of scope")
         p.run("ledger", "session-expiry", "second", "entry")
         ledger = (p.change() / "ledger.md").read_text()
-        self.assertIn("L-001", ledger)
-        self.assertIn("L-002", ledger)
-        self.assertIn("DECLINED", ledger)
-        p.run("amend", "session-expiry", "--reason", "scope change")
-        st = p.state()
-        self.assertEqual(st["phase"], "propose")
-        self.assertIsNone(st["accreditation"])
-        self.assertEqual(len(st["superseded_accreditations"]), 1)
-        status = json.loads(p.run("status", "session-expiry", "--json").stdout)
-        self.assertIn("propose", status["next"].lower())
+        for text in ("L-001", "L-002", "DECLINED"):
+            self.assertIn(text, ledger)
+        self.assertIn("propose", json.loads(p.run("status", "session-expiry", "--json").stdout)["next"].lower())
 
 
 class Lint(unittest.TestCase):
     def setUp(self) -> None:
         self.p = Project(git=False)
         self.p.run("init")
-        chat_gates(self.p)
         self.p.run("new", "x", "--track", "lite")
 
     def tearDown(self) -> None:
@@ -289,23 +265,28 @@ class Example(unittest.TestCase):
         self.assertIn("AGENTS.md has the current specmaker block",
                       [r["message"] for r in rows if r["area"] == "instructions"])
 
-    def test_example_is_valid_and_archives(self) -> None:
-        out = self.run_s("check", "idle-session-timeout").stdout
-        self.assertNotIn("FAIL", out)
-        self.assertNotIn("LOCK BROKEN", self.run_s("status").stdout)
-        trace = self.run_s("trace", "idle-session-timeout").stdout
-        self.assertIn("4 with tests, 0 without", trace)
-        tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=self.dir,
-                               env={**os.environ, "PYTHONPATH": "src"}, capture_output=True, text=True, check=False)
-        self.assertEqual(tests.returncode, 0, tests.stderr)
-        self.run_s("archive", "idle-session-timeout")
-        spec = (self.dir / "docs/design/areas/identity/session.md").read_text()
-        self.assertIn("[SESS-03] Absolute session lifetime", spec)
-        self.assertIn("idle for 30 minutes", spec)
-        self.assertIn("[SESS-02.2] Sign-out invalidates the token", spec)
-        self.assertIn("(idle-session-timeout/D1)", (self.dir / "docs/design/README.md").read_text())
-        self.assertIn("master design: PASS", self.run_s("spec", "--lint").stdout)
+    def test_example_works_as_its_readme_says(self) -> None:
+        self.assertIn("2 archived", self.run_s("list").stdout)
+        self.assertIn("idle for 30 minutes", self.run_s("spec", "SESS-02").stdout)
         self.assertIn("5 with tests", self.run_s("coverage").stdout)
+        self.assertIn("master design: PASS", self.run_s("spec", "--lint").stdout)
+        tests = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:xdist"], cwd=self.dir,
+                               env={**os.environ, "PYTHONPATH": "src"}, capture_output=True, text=True, check=False)
+        self.assertEqual(tests.returncode, 0, tests.stdout)
+
+    def test_example_is_what_the_commands_write_today(self) -> None:
+        """Runs both changes of the example again. Commit IDs and fingerprints differ, everything else must not."""
+        r = subprocess.run([sys.executable, str(REPO / "tests/make_example.py"), str(self.tmp / "again")],
+                           capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+        def files(folder: Path) -> dict[str, str]:
+            plain = lambda t: re.sub(r"\b[0-9a-f]{16,64}\b", "ID", re.sub(r" in \d+\.\d+s", "", t))
+            names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "."], cwd=REPO / "examples/acme-notes",
+                                   capture_output=True, text=True, check=True).stdout.split() if folder == self.dir else \
+                [f.relative_to(folder).as_posix() for f in folder.rglob("*") if f.is_file()]
+            return {n: plain((folder / n).read_text()) for n in names if (folder / n).is_file()}
+        self.assertEqual(files(self.dir), files(self.tmp / "again"), "run `uv run python tests/make_example.py` and read the diff")
 
 
 if __name__ == "__main__":

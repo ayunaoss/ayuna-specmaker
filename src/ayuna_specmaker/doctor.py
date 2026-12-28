@@ -11,17 +11,27 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .approvals import MIN_OPENSSH, openssh_version, parse_signers, project_gate_mode, signers_file, writable_by_me
+from .approvals.mode import project_mode
+from .approvals.signers import (
+    MIN_OPENSSH,
+    has_no_passphrase,
+    openssh_version,
+    parse_signers,
+    signers_file,
+    signing_key,
+    writable_by_me,
+)
 from .checks.master import check_master, unknown_records
+from .gates import quality_gates
 from .markdown import OPEN_BLOCK, unclosed
 from .model.blocks import COMPONENTS
 from .model.master import load_master
 from .model.oldrecords import check_old, never_built
 from .roadmap import ROADMAP_FILE, check_roadmap, living_roadmap, roadmap_progress
 from .system.check import check_living_system
-from .system.map import living_system
+from .system.map import SystemMap, living_system
 from .util import DEFAULT_ROOT, VERSION, read
-from .workspace import Workspace, git, project_setting
+from .workspace import Workspace, git
 
 AGENTS_START = "<!-- specmaker:start -->"
 AGENTS_END = "<!-- specmaker:end -->"
@@ -139,7 +149,9 @@ def doctor_checks(ws: Workspace) -> list[tuple[str, str, str]]:
     else:
         add(("FAIL", "openssh", (f"{'.'.join(map(str, v)) if v else 'not found'}: need {MIN_OPENSSH[0]}.{MIN_OPENSSH[1]}+ "
              f"(openssh-client on Linux/WSL2)")))
-    add(("PASS", "git", "found") if shutil.which("git") else ("WARN", "git", "not found: trace, gates and checkpoints need git"))
+    add(("FAIL", "git", "not found: specmaker needs it to tell what changed") if not shutil.which("git") else
+        ("PASS", "git", "found") if git(ws, "rev-parse", "--show-toplevel") else
+        ("FAIL", "git", "this folder is in no Git repository, and specmaker needs one to tell what changed: `git init`"))
     add(("PASS", "command", f"specmaker {VERSION}"))
     # the skills an agent loads: the first folder found, with all core skills side by side, at the command's version
     env = os.environ.get("SPECMAKER_HOME")
@@ -179,21 +191,23 @@ def doctor_checks(ws: Workspace) -> list[tuple[str, str, str]]:
     add(("PASS", "workspace", f"{ws.root.relative_to(ws.project)}/"))
     if never := unclosed(read(ws.root / "project.md")):
         add(("FAIL", "project", f"project.md line {never}: {OPEN_BLOCK}; `gates` stops until it is repaired"))
-    mode = project_gate_mode(ws)
+    mode = project_mode(ws)
     if mode == "signed":
         sf = signers_file()
         principals = parse_signers(sf) if sf and sf.is_file() else []
         if not principals:
-            add(("FAIL", "gates", "human gates are 'signed' but no approver is registered: `approvers add` (how-to §3)"))
+            add(("FAIL", "approvals", "decisions are signed, but no approver is registered: `approvers add` (how-to §3)"))
         else:
+            if nameless := [x.id for x in principals if not x.name]:
+                add(("WARN", "approvals", f"no display name: {', '.join(nameless)}; they can't sign before `approvers add --name` gives one"))
+            key = signing_key()
+            if key and "_sk" not in key.name and has_no_passphrase(key):
+                add(("WARN", "approvals", f"{key} has no passphrase: whatever runs as you can sign with it, an agent too"))
             w = writable_by_me(sf)  # type: ignore[arg-type]
-            add(("WARN" if w else "PASS", "gates", f"signed; {len(principals)} approver(s) in {sf}"
+            add(("WARN" if w else "PASS", "approvals", f"signed; {len(principals)} approver(s) in {sf}"
                  + (" (user-writable: an agent running as you could add a key; `approvers check`)" if w else "")))
     else:
-        add(("WARN", "gates", f"human gates are '{mode}': weaker than 'signed' (references/conventions.md §4)"))
-    plan = (project_setting(ws, "Plan approval") or "full").lower().split()
-    if plan and plan[0] not in ("full", "all", "always", "required", "yes", "on", "off", "no", "false", "never"):
-        add(("WARN", "plan", f"Plan approval '{plan[0]}' is not recognised; treated as 'full'"))
+        add(("WARN", "approvals", "decisions are unsigned: for trials only, because nothing proves who took them (references/conventions.md §4)"))
     drep = check_master(ws)
     drep.extend(check_old(ws))
     drep.extend(unknown_records(ws))
@@ -222,6 +236,11 @@ def doctor_checks(ws: Workspace) -> list[tuple[str, str, str]]:
     pm = read(ws.root / "project.md")
     if "replace with your test command" in pm:
         add(("WARN", "quality gates", "project.md still has the placeholder test command"))
+    gates = [] if unclosed(pm) else [g.results for g in quality_gates(ws)]
+    gates += [g[2] for comp in (living_system(ws)[0] or SystemMap()).comps.values() for g in comp.gates] if COMPONENTS in load_master(ws).pages else []
+    if not any(gates):
+        add(("WARN", "quality gates", ("no gate names a results file (- test: `command` -> `results.xml`), so no scenario is proven "
+             "and each one needs a person's --accept")))
     root = ws.root.relative_to(ws.project).as_posix()
     blocks = [b.format(root=root) for b in [AGENTS_BLOCK] + EARLIER_BLOCKS]
     for name in ("AGENTS.md", "CLAUDE.md"):

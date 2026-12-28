@@ -1,10 +1,12 @@
 """Replays the walkthroughs in docs/ on a copy of examples/acme-notes and returns their transcripts.
 
 Every command output a walkthrough shows comes from one of these runs, and the test suite checks that the
-doc still matches it. Human gates are in chat mode so the runs are unattended, and a stub `buf` on PATH
-stands in for the real tool. Not a test module itself: tests/test_docs_and_layout.py calls the replay_* functions.
+doc still matches it. Decisions are unsigned so the runs need nobody, and a stub `buf` on PATH stands in for
+the real tool. Not a test module itself: tests/test_docs_and_layout.py calls the replay_* functions.
 """
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,8 +14,9 @@ import textwrap
 from pathlib import Path
 from types import SimpleNamespace
 
+import forked
+
 REPO = Path(__file__).resolve().parent.parent
-SPECMAKER = str(Path(sys.executable).parent / "specmaker")
 R = SimpleNamespace(w=Path(), env={}, log=[])   # the run in progress
 
 
@@ -22,7 +25,7 @@ def sh(cmd):
 
 
 def S(*args, show=True, ok=True):
-    r = subprocess.run([SPECMAKER, *args], cwd=R.w, capture_output=True, text=True, env=R.env, check=False)
+    r = forked.run(list(args), R.w, R.env)
     if ok and r.returncode:
         raise RuntimeError(f"failed: S {' '.join(args)}\n{r.stdout}\n{r.stderr}")
     if not ok and not r.returncode:
@@ -47,19 +50,44 @@ def mark(title):
     R.log.append(f"#### {title}\n")
 
 
-def verified(n):
-    return (f"# Verification: sprint {n}\n\n## Design conformance\n\n| Design says | Source | Built at | Result |\n"
-            "|---|---|---|---|\n| as designed | doc:record#8 | code | match |\n\n## Findings\n\nNone above a Nit.\n\nVerdict: PASS\n")
+def run_name(cid, n):
+    """sprint-02, and sprint-02-run2 when the sprint starts again after an interruption."""
+    run = json.loads((R.w / f"specmaker/changes/{cid}/change.json").read_text())["sprints"][str(n)]["run"]
+    return f"sprint-{n:02d}" + (f"-run{run}" if run > 1 else "")
 
 
-REVIEW = "# Readiness\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n"
+def verify(cid, n, show=False):
+    """The gates, and the verifier's report about the code they saw."""
+    code = re.search(r"^Code: (\w+)", S("gates", cid, str(n), show=show), re.MULTILINE)[1]
+    write(f"specmaker/changes/{cid}/reviews/{run_name(cid, n)}-verification.md",
+          f"# Verification: sprint {n}\n- Code: {code}\n\n## Design conformance\n\n| Design says | Source | Built at | Result |\n"
+          "|---|---|---|---|\n| as designed | doc:record#8 | code | match |\n\n## Findings\n\nNone above a Nit.\n\nVerdict: PASS\n")
+
+
+def review(cid, show=False):
+    """One review round: every reviewer that the script names marks every item on its list and finds nothing."""
+    out = S("check", cid, "design", "--prepare-review", show=show)
+    folder = f"specmaker/changes/{cid}/reviews/"
+    version = json.loads((R.w / folder / f"design-r{re.search(r'^round (\d+)', out, re.MULTILINE)[1]}.json").read_text())
+    rows = "".join(f"| {x} | stronger | compared |\n" for x in version["changed"])
+    for name in re.findall(r"-> reviews/(\S+)", out):
+        write(folder + name, f"# Review\n- Version: {version['fingerprint']}\n- Verdict: PASS\n\n## Changes\n\n| Item | Mark | Reason |\n"
+              f"|---|---|---|\n{rows}\n## Findings\n\nNone above a Nit.\n")
+
+
+def decide(cid, *ask, show=False, read=False):
+    """The agent asks, Alex answers in chat, and the decision is committed on its own."""
+    S("ask", cid, *ask, show=show)
+    commit(f"{cid}: ready to decide")
+    S("sign", cid, "--approve", "--by", "Alex", *(["--code-read"] if read else []), show=show)
+    commit(f"{cid}: {ask[0]} approved")
 
 
 def record(cid, sections):
     """Fills the record that `new` created: {number: text}. The header stays as the script wrote it."""
     f = R.w / f"docs/design/decisions/{cid}.md"
     head = f.read_text().split("## 1.")[0]
-    f.write_text(head + "\n".join(f"## {n}. {TITLES[n]}\n\n{textwrap.dedent(text).strip()}\n" for n, text in sections.items()))
+    f.write_text(head + "\n".join(f"## {n}. {TITLES[n]}\n\n{textwrap.dedent(text).strip()}\n" for n, text in sorted(sections.items())))
 
 
 TITLES = {1: "Why", 2: "Impact", 3: "Challenge", 4: "Unknowns and risks", 5: "Approach", 6: "Decisions", 7: "Build",
@@ -73,9 +101,9 @@ NO_DECISION = """
     """
 
 
-def lite(cid, tldr, goal, approach, tests, files, changes, impact="None: nothing that exists changes.",
+def fill(cid, tldr, goal, approach, tests, files, changes, impact="None: nothing that exists changes.",
          decisions=NO_DECISION, contracts="", skip_specs=False):
-    """A lite change with its record filled in."""
+    """The record of a small change, filled in."""
     if not (R.w / f"specmaker/changes/{cid}").is_dir():
         S("new", cid, "--track", "lite", show=False)
     if skip_specs:
@@ -89,74 +117,123 @@ def lite(cid, tldr, goal, approach, tests, files, changes, impact="None: nothing
         8: changes})
 
 
+PAGING = {
+    1: """
+    > **TL;DR** Search returns results a page at a time. The response message changes shape, which breaks every caller.
+
+    ### Problem
+    Large accounts get thousands of hits in one response.
+
+    ### Users
+    People with many notes.
+
+    ### Goals
+    - G1: large accounts get an answer of a bounded size.
+
+    ### Non-goals
+    - NG1: ranking the hits.
+
+    ### Success measures
+    No response with more than 50 hits.
+
+    ### Constraints and assumptions
+    Both parts are released together.
+    """,
+    2: "Every caller of the search API; there is one, search-service.",
+    3: "Paging serves G1; nothing that exists limits an answer.\n\nContradictions: none",
+    4: "### Unknowns\n\nNone: the API has one caller, and its code was read.\n\n### Risks\n\nNone beyond the breaking change (D1).",
+    5: "### Solution\n\n`SearchResponse` returns `hits` with a `next_page` token.\n\n### Alternatives\n\nA fixed limit without pages: "
+       "the rest of the hits could never be seen.\n\n### Settled for propose\n\nPages of 50 hits.",
+    6: NO_DECISION,
+    7: """
+    ### Test strategy
+    `buf breaking` compares with main and is expected to report the change that D1 decides.
+
+    ### Migration and rollout
+    None: no data changes, and both parts ship together.
+
+    ### Phases
+    One phase.
+
+    ### File boundary
+    | Path | C/M/D | Phase | Note |
+    |---|---|---|---|
+    | `proto/acme/search/v1/search.proto` | M | P1 | |
+    | `apps/search/search.py` | M | P1 | |
+    """}
+
+PAGING_DECISION = """
+    ### D1: Page the search response
+
+    - Why: large accounts return thousands of hits in one response, and there is only one caller, which changes in
+      this change.
+    - Decided by: Alex
+    - Consequences: search-service is updated in the same change.
+    - Supersedes: none
+    - Costly to reverse: yes
+
+    #### Option 1: page the response
+    One API, but it breaks every caller.
+
+    #### Option 2: add a second RPC and keep the old one
+    Nothing breaks, but there are two APIs to keep forever.
+
+    New dependencies or services: none
+
+    Touches login, secrets, personal data or payments: no
+    """
+
+
+def ideate_first(cid, sections):
+    """Sections 1 to 5 in ideate, then the whole record. Leaves the change in propose."""
+    record(cid, {n: text for n, text in sections.items() if n <= 5} | {6: "", 7: "", 8: ""})
+    S("phase", cid, "propose", show=False)
+    record(cid, sections)
+
+
 def block(page, title):
     """The text of a block of the master, without the line of the script."""
     return page.split(f"### {title}\n", 1)[1].split("Last changed by", 1)[0].strip() + "\n"
 
 
-def accredit(cid, then="scrum"):
-    c = f"specmaker/changes/{cid}/"
+def reviewed(cid):
     S("phase", cid, "accredit", show=False)
-    write(c + "reviews/accredit-r1-readiness.md", REVIEW)
-    write(c + "accreditation.md", f"# Accreditation: {cid}\n\nApproved by Alex after the readiness review.\n")
-    S("accredit", cid, "--verdict", "approved", "--by", "Alex", show=False)
-    S("phase", cid, then, show=False)
+    review(cid)
+    S("phase", cid, "scrum", show=False)
 
 
 def plan(cid, backlog):
     write(f"specmaker/changes/{cid}/backlog.md", backlog)
 
 
-def sprint(cid, code, show_gates=False):
+def sprint(cid, code, show_gates=False, agreed=True):
     c = f"specmaker/changes/{cid}/"
-    S("approve-plan", cid, "--by", "Alex", show=False)
-    S("phase", cid, "sprint", show=False)
+    if agreed:
+        S("phase", cid, "sprint", "--agreed", "Yes, build it", show=False)
     commit(f"{cid}: design and plan")
     S("sprint-start", cid, "1", show=False)
     for rel, text in code.items():
         write(rel, text)
     bl = R.w / c / "backlog.md"
     bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
-    write(c + "sprints/sprint-01.md", f"""
-        # Sprint 1: {cid}
-
-        > **TL;DR** Done.
-
-        ## Sprint Goal
-        Deliver {cid}.
-
-        ## Committed Stories
-        | Story | Points | Covers | Status |
-        |---|---|---|---|
-        | S1 | 2 | - | done |
-
-        ## Progress
-        - S1 done.
-
-        ## Deviations
-
-        ## Verification
-        - Gates: PASS
-
-        ## Sign-off
-        """)
-    write(c + "reviews/sprint-01-verification.md", verified(1))
+    sprint_file(cid, 1, f"Deliver {cid}.", "| S1 | 2 | - | done |", "- S1 done.")
     commit(f"{cid}: sprint 1")
-    S("gates", cid, "1", show=show_gates)
+    verify(cid, 1, show=show_gates)
 
 
 def finish(cid, show_archive=False):
-    S("signoff", cid, "1", "--by", "Alex", show=False)
+    decide(cid, "sprint", "1", read=True)
     S("phase", cid, "retro", show=False)
     write(f"specmaker/changes/{cid}/retro.md", f"# Retro: {cid}\n\n- Nothing to carry forward.\n")
+    commit(f"{cid}: retro")
     S("archive", cid, show=show_archive)
     commit(f"archive {cid}")
 
 
 def start(work: Path, areas: str = "") -> None:
-    """Acme Notes after walkthrough 1: a fresh git copy of the example with its change archived."""
+    """Acme Notes after walkthrough 1: a fresh git copy of the example."""
     R.w, R.log = work, []
-    R.env = dict(os.environ, PATH=f"{work}/.bin:" + os.environ["PATH"])
+    R.env = dict(os.environ, PATH=f"{work}/.bin{os.pathsep}{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}")
     if R.w.exists():
         shutil.rmtree(R.w)
     shutil.copytree(REPO / "examples/acme-notes", R.w)
@@ -164,12 +241,9 @@ def start(work: Path, areas: str = "") -> None:
     write(".bin/buf", "#!/bin/sh\nexit 0\n")
     os.chmod(R.w / ".bin/buf", 0o755)
     write(".gitignore", (R.w / ".gitignore").read_text() + ".bin/\n")
-    commit("acme notes")
-    S("archive", "idle-session-timeout", show=False)
     pm = R.w / "specmaker/project.md"
-    pm.write_text(pm.read_text().replace("- Human gates: terminal", "- Human gates: chat")
-                  .replace("- SESS: identity/session\n", "- SESS: identity/session\n" + areas))
-    commit("archive idle-session-timeout")
+    pm.write_text(pm.read_text().replace("- SESS: identity/session\n", "- SESS: identity/session\n" + areas))
+    commit("acme notes")
 
 
 def replay_system(work: Path) -> str:
@@ -198,8 +272,7 @@ def replay_system(work: Path) -> str:
         """)
     S("roadmap")
     commit("roadmap")
-    S("new", "describe-parts", "--track", "lite", show=False)
-    S("set", "describe-parts", "docs_only", "true", show=False)
+    S("new", "describe-parts", "--track", "lite", "--kind", "docs", show=False)
     S("set", "describe-parts", "skip_specs", "true", show=False)
     record("describe-parts", {
         1: "> **TL;DR** Name the parts of the repository.\n\n### Problem\n\nMore parts are coming.\n\n### Goals\n\n"
@@ -231,8 +304,12 @@ def replay_system(work: Path) -> str:
         - Depends on: none
         """})
     S("check", "describe-parts", "design")
-    accredit("describe-parts", then="retro")
+    S("phase", "describe-parts", "accredit", show=False)
+    review("describe-parts")
+    decide("describe-parts", "design")
+    S("phase", "describe-parts", "retro", show=False)
     write("specmaker/changes/describe-parts/retro.md", "# Retro: describe-parts\n\n- Nothing to carry forward.\n")
+    commit("describe-parts: retro")
     S("archive", "describe-parts")
     commit("archive describe-parts")
     S("system", "--lint")
@@ -241,7 +318,7 @@ def replay_system(work: Path) -> str:
     # ---------------------------------------------------------------- 2. m1: extract-notes-core
     mark("extract-notes-core design")
     S("new", "extract-notes-core", "--track", "lite")
-    lite("extract-notes-core", "Move note storage into a library that the API imports. Search and the admin tool will too.",
+    fill("extract-notes-core", "Move note storage into a library that the API imports. Search and the admin tool will too.",
          "every part reads and writes notes the same way.",
          "`notes_core.NoteStore` keeps notes per owner, and `notes-api` imports it.",
          "Unit tests in `libs/notes-core/tests`, run by the library's own gate.",
@@ -272,7 +349,7 @@ def replay_system(work: Path) -> str:
         - Contracts:
           - api: `libs/notes-core/notes_core/__init__.py`
         - Gates:
-          - test: `python3 -m unittest discover -s tests`
+          - test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
 
         ### Component: notes-api
         Change: modified
@@ -319,7 +396,7 @@ def replay_system(work: Path) -> str:
     S("roadmap")
 
     mark("extract-notes-core sprint")
-    accredit("extract-notes-core")
+    reviewed("extract-notes-core")
     plan("extract-notes-core", """
         # Backlog: extract-notes-core
 
@@ -365,8 +442,7 @@ def replay_system(work: Path) -> str:
 
 
             class NoteStoreTest(unittest.TestCase):
-                def test_other_users_notes_stay_hidden(self) -> None:
-                    # covers: NOTE-01.1
+                def test_other_users_notes_stay_hidden__NOTE_01_1(self) -> None:
                     store = NoteStore()
                     store.add("alex", "buy milk")
                     self.assertEqual(store.list("dana"), [])
@@ -385,7 +461,7 @@ def replay_system(work: Path) -> str:
     # ---------------------------------------------------------------- 3. m2: search-contracts (a contract library)
     mark("search-contracts")
     S("new", "search-contracts", "--track", "lite", show=False)
-    lite("search-contracts", "The search API is defined once, in `proto/`, and code for each language is generated from it.",
+    fill("search-contracts", "The search API is defined once, in `proto/`, and code for each language is generated from it.",
          "callers in any language share one definition.",
          "`proto/` holds the `.proto` files and `buf.yaml`. It has no behaviour of its own: it is a contract library.",
          "`buf lint` and `buf breaking` run as the component's gates.",
@@ -410,7 +486,7 @@ def replay_system(work: Path) -> str:
           - breaking: `buf breaking --against '../.git#branch=main,subdir=proto'`
         """, skip_specs=True)
     S("system", "--change", "search-contracts")
-    accredit("search-contracts")
+    reviewed("search-contracts")
     plan("search-contracts", """
         # Backlog: search-contracts
 
@@ -443,7 +519,7 @@ def replay_system(work: Path) -> str:
 
     # ---------------------------------------------------------------- 4. m2: search-service
     mark("search-service")
-    lite("search-service", "A small service that answers the search API from notes-core.", "users find their notes by text.",
+    fill("search-service", "A small service that answers the search API from notes-core.", "users find their notes by text.",
          "`apps/search` imports notes-core for storage and the code generated from `proto/` for its API.",
          "Unit tests in `apps/search/tests`.",
          {"apps/search/search.py": "C", "apps/search/openapi.yaml": "C", "apps/search/tests/test_search.py": "C"}, """
@@ -461,7 +537,7 @@ def replay_system(work: Path) -> str:
         - Contracts:
           - http: `apps/search/openapi.yaml`
         - Gates:
-          - test: `python3 -m unittest discover -s tests`
+          - test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
 
         ## Page: areas/notes/search.md
 
@@ -493,7 +569,7 @@ def replay_system(work: Path) -> str:
         notes comes out.
         """)
     S("check", "search-service", "design")
-    accredit("search-service")
+    reviewed("search-service")
     plan("search-service", """
         # Backlog: search-service
 
@@ -533,8 +609,7 @@ def replay_system(work: Path) -> str:
 
 
             class SearchTest(unittest.TestCase):
-                def test_matching_note_is_found(self) -> None:
-                    # covers: SRCH-01.1
+                def test_matching_note_is_found__SRCH_01_1(self) -> None:
                     self.assertEqual(search(["buy milk", "call Dana"], "milk"), ["buy milk"])
             '''})
     finish("search-service")
@@ -546,9 +621,14 @@ def replay_system(work: Path) -> str:
     roadmap.write_text(roadmap.read_text().replace("- Changes: search-contracts, search-service, reindex-tool",
                                                    "- Changes: search-contracts, search-service, search-paging, reindex-tool"))
     commit("roadmap: add search-paging to m2")
-    S("new", "search-paging", "--track", "lite")
-    paged = """
+    S("new", "search-paging", "--track", "full", "--appetite", "1")
+    S("set", "search-paging", "skip_specs", "true", show=False)
+    paging = PAGING | {8: """
         - Structure: N/A: no part moves
+        - Data: N/A: notes are stored as before
+        - Flows and errors: N/A: an unknown page token gives an empty page
+        - Cross-cutting: N/A: nothing new
+        - Technology and deployment: N/A: both parts ship together, as always
 
         ## Page: areas/notes/search.md
 
@@ -559,13 +639,8 @@ def replay_system(work: Path) -> str:
 
         `SearchService.Search` in `proto/acme/search/v1/search.proto`: the owner, the text and a page token go in.
         At most 50 `hits` come out, with `next_page` when there are more.
-        """
-    paging = {"tldr": "Search returns results a page at a time. The response message changes shape, which breaks every caller.",
-              "goal": "large accounts get an answer of a bounded size.", "approach": "`SearchResponse` returns `hits` with a "
-              "`next_page` token.", "tests": "`buf breaking` is expected to fail against main; D1 says why.",
-              "files": {"proto/acme/search/v1/search.proto": "M", "apps/search/search.py": "M"},
-              "impact": "Every caller of the search API; there is one, search-service."}
-    lite("search-paging", **paging, changes=paged, skip_specs=True)
+        """}
+    ideate_first("search-paging", paging)
     backlog_paging = """
         # Backlog: search-paging
 
@@ -585,27 +660,10 @@ def replay_system(work: Path) -> str:
         """
     plan("search-paging", backlog_paging.replace("{extra_tldr}", "").replace("{extra_task}", ""))
     S("check", "search-paging", "backlog", ok=False)
-    lite("search-paging", **paging, changes=paged, contracts="- search-proto/search: breaking")
+    declared = textwrap.dedent(paging[7]) + "\n### Contracts\n\n- search-proto/search: breaking"
+    record("search-paging", paging | {7: declared})
     S("check", "search-paging", "design", ok=False)
-    lite("search-paging", **paging, contracts="- search-proto/search: breaking (D1)", decisions="""
-        ### D1: Page the search response
-
-        - Why: large accounts return thousands of hits in one response, and there is only one caller, which changes in
-          this change.
-        - Decided by: Alex
-        - Consequences: search-service is updated in the same change.
-        - Costly to reverse: yes
-
-        #### Option 1: page the response
-        One API, but it breaks every caller.
-
-        #### Option 2: add a second RPC and keep the old one
-        Nothing breaks, but there are two APIs to keep forever.
-
-        New dependencies or services: none
-
-        Touches login, secrets, personal data or payments: no
-        """, changes=textwrap.dedent(paged) + textwrap.dedent("""
+    record("search-paging", paging | {6: PAGING_DECISION, 7: declared + " (D1)", 8: textwrap.dedent(paging[8]) + textwrap.dedent("""
         ## Page: README.md
 
         ## Key decisions
@@ -614,14 +672,16 @@ def replay_system(work: Path) -> str:
         Change: added
 
         One API that returns at most 50 hits at a time, because large accounts have thousands (search-paging/D1).
-        """))
+        """)})
     S("check", "search-paging", "design")
     S("check", "search-paging", "backlog", ok=False)
     plan("search-paging", backlog_paging.replace("{extra_tldr}", " and its one caller")
          .replace("{extra_task}", "- [ ] T1.2 Read paged results in search-service - files: apps/search/search.py\n"))
     S("check", "search-paging", "backlog")
     S("impact", "search-paging")
-    accredit("search-paging")
+    reviewed("search-paging")
+    decide("search-paging", "design", show=True)
+    S("phase", "search-paging", "sprint", show=False)
     sprint("search-paging", {
         "proto/acme/search/v1/search.proto": '''
             syntax = "proto3";
@@ -639,13 +699,13 @@ def replay_system(work: Path) -> str:
             def search(notes: list, text: str, size: int = 50) -> list:
                 words = text.lower().split()
                 return [n for n in notes if all(w in n.lower() for w in words)][:size]
-            '''}, show_gates=True)
+            '''}, show_gates=True, agreed=False)
     finish("search-paging")
 
     # ---------------------------------------------------------------- 6. m2: reindex-tool, completing the milestone
     mark("reindex-tool")
     S("new", "reindex-tool", "--track", "lite", show=False)
-    lite("reindex-tool", "An operator tool that rebuilds the search index after a restore.", "operators can rebuild the index.",
+    fill("reindex-tool", "An operator tool that rebuilds the search index after a restore.", "operators can rebuild the index.",
          "`tools/reindex` calls the search service's HTTP API.", "A unit test for the batching logic.",
          {"tools/reindex/reindex.py": "C", "tools/reindex/tests/test_reindex.py": "C"}, """
         - Interfaces: N/A: it uses search-service/http as it is
@@ -662,9 +722,9 @@ def replay_system(work: Path) -> str:
         - Supports: search-service
         - Uses: search-service/http
         - Gates:
-          - test: `python3 -m unittest discover -s tests`
+          - test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
         """, skip_specs=True)
-    accredit("reindex-tool")
+    reviewed("reindex-tool")
     plan("reindex-tool", """
         # Backlog: reindex-tool
 
@@ -720,7 +780,7 @@ def replay_tracks(work: Path) -> str:
     S("status")
     readme = R.w / "README.md"
     readme.write_text(readme.read_text() + "\nRun the example's tests:\n\n```bash\n"
-                      "PYTHONPATH=src python3 -m unittest discover -s tests\n```\n")
+                      "PYTHONPATH=src python3 -m pytest tests\n```\n")
     commit("docs: say how to run the example's tests")
 
     # ---------------------------------------------------------------- 2. lite: rename an error reason
@@ -739,9 +799,9 @@ def replay_tracks(work: Path) -> str:
               "files": {"src/notes/session.py": "M", "tests/test_session.py": "M"},
               "impact": "The mobile app is the only client that reads the reason, and ships the new value in the same release."}
     requirement = f"## Page: areas/identity/session.md\n\n## Requirements\n\n{renamed}\n"
-    lite("idle-reason-code", **reason, changes="- Structure: N/A: no part moves\n\n" + requirement)
+    fill("idle-reason-code", **reason, changes="- Structure: N/A: no part moves\n\n" + requirement)
     S("check", "idle-reason-code", "design", ok=False)
-    lite("idle-reason-code", **reason, changes="- Structure: N/A: no part moves\n\n" + requirement + textwrap.dedent("""
+    fill("idle-reason-code", **reason, changes="- Structure: N/A: no part moves\n\n" + requirement + textwrap.dedent("""
         ## Interfaces
 
         ### SessionStore
@@ -755,10 +815,8 @@ def replay_tracks(work: Path) -> str:
 
         """) + block(page, "Validating a token").replace("`session_expired`", "`session_idle_timeout`"))
     S("check", "idle-reason-code", "design")
-    S("phase", "idle-reason-code", "accredit")
-    write(c + "reviews/accredit-r1-readiness.md", REVIEW)
-    write(c + "accreditation.md", "# Accreditation: idle-reason-code\n\nApproved by Alex after the readiness review.\n")
-    S("accredit", "idle-reason-code", "--verdict", "approved", "--by", "Alex")
+    S("phase", "idle-reason-code", "accredit", show=False)
+    review("idle-reason-code", show=True)
     S("phase", "idle-reason-code", "scrum", show=False)
     backlog = """
         # Backlog: idle-reason-code
@@ -783,7 +841,7 @@ def replay_tracks(work: Path) -> str:
     S("check", "idle-reason-code", "backlog", ok=False)
     write(c + "backlog.md", backlog.replace("{covers}", "SESS-02.1, SESS-02.2, SESS-02.3"))
     S("check", "idle-reason-code", "backlog")
-    S("phase", "idle-reason-code", "sprint")
+    S("phase", "idle-reason-code", "sprint", "--agreed", "Yes, both look right. Build it.")
     commit("idle-reason-code: design and plan")
 
     # ---------------------------------------------------------------- 3. a skip while a change is in flight
@@ -792,8 +850,7 @@ def replay_tracks(work: Path) -> str:
     clock.write_text(clock.read_text() + "\n# The clock is injected so tests can move time (idle-session-timeout/D2).\n")
     commit("clock: say why the clock is injected")
     S("sprint-start", "idle-reason-code", "1", ok=False)
-    S("sprint-start", "idle-reason-code", "1", "--accept-prior", "comment-only fix in clock.py, no behaviour change",
-      "--by", "Alex")
+    S("sprint-start", "idle-reason-code", "1", "--accept", "early-code:all", "a comment in clock.py, no change of behaviour")
 
     # ---------------------------------------------------------------- the lite sprint and archive
     session = R.w / "src/notes/session.py"
@@ -803,35 +860,14 @@ def replay_tracks(work: Path) -> str:
     tests.write_text(tests.read_text().replace('"session_expired"', '"session_idle_timeout"'))
     bl = R.w / c / "backlog.md"
     bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
-    write(c + "sprints/sprint-01.md", """
-        # Sprint 1: idle-reason-code
-
-        > **TL;DR** Done.
-
-        ## Sprint Goal
-        Idle sessions report their own reason.
-
-        ## Committed Stories
-        | Story | Points | Covers | Status |
-        |---|---|---|---|
-        | S1 | 1 | SESS-02.1, SESS-02.2, SESS-02.3 | done |
-
-        ## Progress
-        - S1 done.
-
-        ## Deviations
-
-        ## Verification
-        - Gates: PASS
-
-        ## Sign-off
-        """)
-    write(c + "reviews/sprint-01-verification.md", verified(1))
+    sprint_file("idle-reason-code", 1, "Idle sessions report their own reason.",
+                "| S1 | 1 | SESS-02.1, SESS-02.2, SESS-02.3 | done |", "- S1 done.")
     commit("idle-reason-code: sprint 1")
-    S("gates", "idle-reason-code", "1")
-    S("signoff", "idle-reason-code", "1", "--by", "Alex")
+    verify("idle-reason-code", 1, show=True)
+    decide("idle-reason-code", "sprint", "1", show=True)
     S("phase", "idle-reason-code", "retro", show=False)
     write(c + "retro.md", "# Retro: idle-reason-code\n\n- A one-line code change was still a change of the design.\n")
+    commit("idle-reason-code: retro")
     S("archive", "idle-reason-code")
     commit("archive idle-reason-code")
 
@@ -1144,17 +1180,14 @@ class SharingTests(unittest.TestCase):
         self.links = ShareLinks()
 
     def test_valid_link_opens_note__SHARE_01_1(self) -> None:
-        """covers: SHARE-01.1"""
         self.assertEqual(self.links.open(self.links.create("n1")), "n1")
 
     def test_unknown_link_refused__SHARE_01_2(self) -> None:
-        """covers: SHARE-01.2"""
         with self.assertRaises(ShareNotFound) as e:
             self.links.open("nope")
         self.assertEqual(e.exception.reason, "share_not_found")
 
     def test_revoked_link_refused__SHARE_02_1(self) -> None:
-        """covers: SHARE-02.1"""
         token = self.links.create("n1")
         self.links.revoke(token)
         with self.assertRaises(ShareNotFound) as e:
@@ -1181,7 +1214,7 @@ for name, token in (("first", first), ("second", second)):
 
 
 def sprint_file(cid, n, goal, rows, progress, deviations=""):
-    write(f"specmaker/changes/{cid}/sprints/sprint-{n:02d}.md", f"""
+    write(f"specmaker/changes/{cid}/sprints/{run_name(cid, n)}.md", f"""
         # Sprint {n}: {cid}
 
         > **TL;DR** {goal}
@@ -1202,8 +1235,6 @@ def sprint_file(cid, n, goal, rows, progress, deviations=""):
 
         ## Verification
         - Gates: PASS
-
-        ## Sign-off
         """)
 
 
@@ -1253,19 +1284,10 @@ def replay_unknowns(work: Path) -> str:
     S("check", cid, "design")
     S("phase", cid, "accredit", show=False)
 
-    # ---------------------------------------------------------------- 3. accredit: one decision for design and plan
-    mark("accredit")
-    pm = R.w / "specmaker/project.md"
-    text = pm.read_text()
-    if "- Max amendments per change: 3\n" not in text:
-        raise RuntimeError("the example's project.md changed: update this edit")
-    pm.write_text(text.replace("- Max amendments per change: 3\n",
-                               "- Max amendments per change: 3\n- Plan approval timing: with-verdict\n"))
-    for lens in ("consistency", "readiness"):
-        write(c + f"reviews/accredit-r1-{lens}.md", REVIEW)
-    write(c + "accreditation.md", "# Accreditation: share-notes\n\nStandard preset; no Blockers. "
-          "Open unknowns: U3 (spike, fallback: query parameter), U4 (assume, tripwire: support).\n")
-    S("status", cid)
+    # ---------------------------------------------------------------- 3. review, plan, and one decision for both
+    mark("review and plan")
+    review(cid, show=True)
+    S("phase", cid, "scrum")
     rows1 = "| 1 | Links open and revoke | S1, S2, S3 | 7 |"
     write(c + "backlog.md", SHARE_BACKLOG.replace("{sprints}", "1").replace("{depends}", "").replace("{plan}", rows1))
     S("check", cid, "backlog", ok=False)
@@ -1273,11 +1295,10 @@ def replay_unknowns(work: Path) -> str:
     write(c + "backlog.md", SHARE_BACKLOG.replace("{sprints}", "2").replace("{depends}", "- **Depends**: S1\n    ")
           .replace("{plan}", rows2))
     S("check", cid, "backlog")
-    S("accredit", cid, "--verdict", "approved", "--by", "Alex")
-    S("phase", cid, "scrum", show=False)
+    decide(cid, "design", show=True)
     S("status", cid)
     S("phase", cid, "sprint")
-    commit("share-notes: design and plan")
+    commit("share-notes: phase sprint")
 
     # ---------------------------------------------------------------- 4. sprint 1: the spike
     mark("spike")
@@ -1295,10 +1316,9 @@ def replay_unknowns(work: Path) -> str:
       "assumption holds and the plan stands.")
     sprint_file(cid, 1, "We know links work on phones.", "| S1 | 2 | - | done |",
                 "- S1: U3 answered, see docs/share-links.md.")
-    write(c + "reviews/sprint-01-verification.md", verified(1))
     commit("share-notes: sprint 1")
-    S("gates", cid, "1", show=False)
-    S("signoff", cid, "1", "--by", "Alex")
+    verify(cid, 1)
+    decide(cid, "sprint", "1", show=True)
 
     # ---------------------------------------------------------------- 5. sprint 2: an unknown nobody listed
     mark("escaped")
@@ -1308,8 +1328,7 @@ def replay_unknowns(work: Path) -> str:
     S("cr", "add", cid, "--title", "Share tokens must survive a lower-casing router", "--by", "Kim",
       "--reason", "The web router lower-cases paths; the design fixes token_urlsafe.", "--blocker")
     S("impact", cid, show=False)
-    S("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "Wrong token alphabet in the design; no code yet.",
-      "--by", "Alex")
+    decide(cid, "request", "CR-001", "--outcome", "amend", "--reason", "Wrong token alphabet in the design; no code yet.", show=True)
     S("amend", cid, "--cr", "CR-001", "--to", "propose", "--reason", "token alphabet (escaped unknown, CR-001)")
     settled = SHARE_DESIGN[4].replace(
         "\n\n    ### Risks", "\n    | U5 | Does every client keep the token's letter case? | SHARE-01 | resolve | No: the web router "
@@ -1321,10 +1340,9 @@ def replay_unknowns(work: Path) -> str:
     record(cid, SHARE_IDEATE | SHARE_DESIGN | {4: settled, 8: hexed})
     S("check", cid, "design")
     S("phase", cid, "accredit", show=False)
-    for lens in ("consistency", "readiness"):
-        write(c + f"reviews/accredit-r2-{lens}.md", REVIEW)
-    S("accredit", cid, "--verdict", "approved", "--by", "Alex")
+    review(cid, show=True)
     S("phase", cid, "scrum", show=False)
+    decide(cid, "design", show=True)
     S("phase", cid, "sprint", show=False)
     commit("share-notes: CR-001 applied")
     S("sprint-start", cid, "2")
@@ -1333,10 +1351,9 @@ def replay_unknowns(work: Path) -> str:
     bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
     sprint_file(cid, 2, "Links open and revoke.", "| S2 | 3 | SHARE-01.1, SHARE-01.2 | done |\n        "
                 "| S3 | 2 | SHARE-02.1 | done |", "- S2, S3 done, after CR-001 fixed the token alphabet.")
-    write(c + "reviews/sprint-02-verification.md", verified(2))
     commit("share-notes: sprint 2")
-    S("gates", cid, "2")
-    S("signoff", cid, "2", "--by", "Alex")
+    verify(cid, 2, show=True)
+    decide(cid, "sprint", "2", show=True, read=True)
     S("status", cid)
 
     # ---------------------------------------------------------------- 6. retro: the lesson goes back into project.md
@@ -1352,9 +1369,9 @@ def replay_unknowns(work: Path) -> str:
         | Measure | Value |
         |---|---|
         | Sprints planned / run | 2 / 2 |
-        | Amendments (re-accreditations) | 1 (CR-001) |
+        | Amendments | 1 (CR-001) |
         | Unknowns registered: resolve / probe / spike / assume | 2 / 1 / 1 / 1 (U5 added by CR-001) |
-        | Escaped unknowns (found after accreditation) | 1: the web router lower-cases paths |
+        | Escaped unknowns (found after the approval) | 1: the web router lower-cases paths |
 
         ## Lessons and Actions
 
@@ -1362,6 +1379,7 @@ def replay_unknowns(work: Path) -> str:
         |---|---|---|
         | URL handling was never questioned | Propose asks how every new URL is routed on web and mobile | project.md, Rules by Phase |
         """)
+    commit("share-notes: retro")
     S("archive", cid)
     commit("archive share-notes")
     return "\n".join(R.log)

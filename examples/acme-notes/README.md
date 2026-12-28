@@ -1,41 +1,33 @@
 # Example: Acme Notes
 
 A tiny Python project used by the specmaker [walkthrough](../../docs/walkthrough.md).
-It shows one full-track change, `idle-session-timeout`, taken through every
-phase and stopped just before archiving, so you can run the last step
-yourself.
+It has been through two changes. `baseline-session` described how sessions
+behaved, on the lite track. `idle-session-timeout` changed them, on the full
+track. Both are archived, so you see everything a finished change leaves behind.
 
 | Where | What to look at |
 |---|---|
+| `docs/design/README.md`, `docs/design/areas/` | The master design, as it is after both changes |
+| `docs/design/decisions/idle-session-timeout.md` | The record of the change: why, decisions, build, and the text it brought into the master |
 | `specmaker/project.md` | A filled project charter, including Quality Gates and two rules added by the retro |
-| `docs/design/README.md`, `docs/design/areas/` | The master design **before** the change is archived |
-| `docs/design/decisions/idle-session-timeout.md` | The record of the change: why, decisions, build, and the new text for the master |
-| `specmaker/changes/idle-session-timeout/` | The work and the proof: ledger, reviews, accreditation, backlog, sprints, retro |
-| `src/notes/`, `tests/` | The implementation; tests name scenario IDs (`__SESS_02_3`, `covers: SESS-02.3`) |
+| `specmaker/archive/2026-11-13-idle-session-timeout/` | The work and the proof: ledger, reviews, decisions, backlog, sprints, retro |
+| `src/notes/`, `tests/` | The implementation; the name of a test says which scenario it proves (`__SESS_02_3`) |
 
 Try it from this repository:
 
 ```bash
 cd examples/acme-notes
-specmaker status
-specmaker check idle-session-timeout
-specmaker trace idle-session-timeout
-specmaker archive idle-session-timeout --dry-run
+specmaker list
+specmaker spec SESS-02
+specmaker coverage
 ```
 
-To see the archive step for real, copy the example somewhere first, so that
-this folder stays as it is:
+The decisions in the `approvals/` folders are **unsigned**, so that
+the example needs nobody's SSH key. New projects sign theirs.
 
-```bash
-cp -r examples/acme-notes /tmp/acme-notes && cd /tmp/acme-notes
-specmaker archive idle-session-timeout
-cat docs/design/areas/identity/session.md   # SESS-02 modified, SESS-03 added
-cat docs/design/README.md                   # a key decision and the clock rule added
-```
+You can't continue the archived changes here, and `specmaker verify` refuses them:
+both need the Git history they were made in, and this folder comes without it. To
+try a change of your own, copy the folder, run `git init`, commit, and start with `specmaker new`.
 
-The example's `project.md` uses `Human gates: terminal`, so you can run it
-without registering an SSH key. New projects default to `signed`.
-
-Note: the example is not a git repository, so the sprint sign-offs show a
-warning that the file boundary was not checked. In a git project that check is
-enforced.
+`tests/make_example.py` in the specmaker repository writes these files by running
+the real commands, and a test checks that they still match.

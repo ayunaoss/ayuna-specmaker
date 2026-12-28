@@ -71,7 +71,7 @@ Cover these, in whatever order the conversation goes:
 - **Risks and unknowns:** what would make this fail? What are we guessing?
   Register each unknown (section 4: `U1`, `U2`...) with what it affects and
   a class: resolve, probe, spike or assume (`unknowns.md`). The propose
-  phase answers or probes them before the design is locked.
+  phase answers or probes them before the design is approved.
 
 Behaviour during the conversation:
 

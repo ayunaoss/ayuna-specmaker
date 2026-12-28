@@ -2,24 +2,24 @@
 name: specmaker-sprint
 description: >-
   Specmaker sprint phase. Runs one planned sprint: implements its stories test
-  first inside the accredited design's file boundary, handles deviations, runs the
+  first inside the approved design's file boundary, handles deviations, runs the
   project's quality gates, verifies spec against code with a fresh-context
-  reviewer and a scenario-to-test trace, and asks a named human to sign off. Use
+  reviewer and a scenario-to-test trace, and asks a person to sign it. Use
   when a specmaker change is in the sprint phase, or the user asks to build,
   implement, continue or sign off a sprint.
 license: MIT
-compatibility: Requires the specmaker skill alongside; git recommended (file-boundary and evidence checks use it).
+compatibility: Requires the specmaker skill alongside; Git is required (file-boundary and evidence checks use it).
 metadata:
   author: ayuna
   version: "0.5.0"
 ---
 
-# Sprint: build, verify, sign off
+# Sprint: build, verify, sign
 
 **Goal:** the sprint's stories work. Every scenario they cover has a passing
-test that names its ID. Nothing outside the agreed files changed without being
-recorded, and nothing was built that the approved design does not name. A human
-signs off based on evidence: the gate results, the trace, and the verifier's report, not ticked boxes.
+test with its ID in the name. Nothing outside the agreed files changed without being
+recorded, and nothing was built that the approved design does not name. A person
+signs based on evidence: test results, trace and verifier report, not ticked boxes.
 
 **Locate specmaker** (your harness may not say where this skill lives):
 
@@ -44,18 +44,15 @@ something known to be wrong) is triaged at once, with the user.
   ledger, and continue from the first unticked task.
 - `reopened` or `rewound` sprints run before any later sprint. `impact <id>`
   shows what changed; only affected stories need work, but evidence and
-  sign-off start over.
-- To start sprint N: commit or stash unrelated work, run `sprint-start <id> N`,
-  then copy `assets/templates/sprint.md` to `sprints/sprint-NN.md` with the
-  goal and stories from the Sprint Plan. Tell the user the goal, the stories,
-  and any `owner: human` tasks.
-- `sprint-start` refuses when:
-  - the plan needs approval (the full track, or `Plan approval: all`) and is
-    unapproved or changed since: the user runs `approve-plan`.
-  - code outside `specmaker/` changed since the last checkpoint (design
-    approval, a sign-off or a rewind). Never write code before a sprint
-    starts. Show the user the files: they revert them, or accept them with
-    `sprint-start <id> N --accept-prior "<reason>"`, a human gate.
+  signature start over, in files of the new run (`sprint-NN-run2...`).
+- To start sprint N: commit, run `sprint-start <id> N`, then copy
+  `assets/templates/sprint.md` to the sprint file it names, with the goal and
+  stories from the Sprint Plan. Tell the user the goal, the stories, and any
+  `owner: human` tasks.
+- `sprint-start` refuses when the design or plan changed since the approval, when a
+  decision isn't committed, or when code changed that no approved design lists. Never
+  write code before a sprint starts. Show the user those files: they revert them, or
+  accept them with a reason: `sprint-start <id> N --accept early-code:all "<their words>"`.
 
 ## 2. Build, one story at a time
 
@@ -63,9 +60,9 @@ In dependency order:
 
 1. **Read** the story's scenarios and the decisions and blocks it touches
    (sections 6 to 8 of the record), and its tasks.
-2. **Tests first:** one test per covered scenario, named with its ID
-   (`test_idle_session_expires__AUTH_01_1` plus `covers: AUTH-01.1`). Watch
-   them fail for the right reason.
+2. **Tests first:** one test per covered scenario, with the ID in its **name**
+   (`test_idle_session_expires__AUTH_01_1`, or `AUTH-01.1` in a title). The results
+   file proves it; a comment proves nothing. Watch them fail for the right reason.
 3. **Implement** exactly as the record says, with the names and values
    it fixed, and only the tasks listed. Name anything new by
    `$SM/references/naming.md`, after the repository's own rules.
@@ -93,7 +90,7 @@ and the rules below, and review its diff before ticking.
   so; do not fix it in the code.
 - Change only files in the sprint's task `files:` lists. If another file must
   change, ask the user first, then record it under `## Deviations` with the
-  reason. The person signing off accepts every deviation by name.
+  reason. The person who signs sees every deviation.
 - If a design decision is missing:
   - **Small and invisible** (a private helper's name): decide, and note it as
     `- [x] <decision> - reason`. In deployment, configuration and pipeline
@@ -112,41 +109,47 @@ and the rules below, and review its diff before ticking.
 When every committed story is done:
 
 1. **Gates:** commit, then `gates <id> N` (with a system map it runs the
-   touched components' gates). Fix and re-run until they pass. Changing a
-   contract file the record does not declare needs `amend`.
-   Code changes after `gates` need a new run; committing `specmaker/` files
-   doesn't.
-2. **Trace:** `trace <id> --out reviews/sprint-NN-trace.md`. Every covered
-   scenario needs a test. A scenario that can only be checked by hand is
-   recorded in the sprint file's Verification section, and accepted by the
-   user at sign-off (`--accept-gaps "manually verified: <how>"`).
+   touched components' gates). It reads the results files for the covered scenarios
+   and prints `Code: <fingerprint>`. Fix and re-run until they pass. A code change
+   after it needs a new run and a new verifier round; `specmaker/` files don't.
+   Changing a contract file the record does not declare needs `amend`.
+2. **Trace:** `trace <id>`. A scenario without a passing test, for example one that
+   can only be checked by hand, goes into the sprint file's Verification section with
+   how it was checked, and the user accepts it by name (step 4).
 3. **Verifier:** dispatch one fresh-context reviewer (`review-protocol.md`) with
    persona [references/personas/verifier.md](references/personas/verifier.md)
    and `Mode: VERIFY`. Give it the record, `probes/*.md`,
-   `contracts/**`, the sprint file, `backlog.md`, the gates JSON, the trace, and the git base SHA from
-   `status <id> --json`. It writes `reviews/sprint-NN-verification.md`, ending
+   `contracts/**`, the sprint file, `backlog.md`, the gates JSON, the `Code:` line,
+   the base commit from `status <id> --json`, and earlier sprints' reports with open
+   departures. It writes `reviews/sprint-NN-verification.md`, ending
    with `Verdict: PASS | PASS-WITH-NOTES | FAIL`. On FAIL, run
    `attempt <id> verifier --failed "<findings>"`, and unless it says STOP fix the
    reported defects and nothing else, in the code (not the design), re-run the
-   gates, and use a **new** verifier writing `-r2`, then `-r3`. Fix Majors the same way; one that stays needs the person's
-   `--accept-findings "<reason>"` at sign-off.
+   gates, and use a **new** verifier writing `-r2`, then `-r3`. Fix Majors the same
+   way; the user accepts one that stays, by name.
 4. `check <id> sprint:N` passes.
 
-## 4. Sign off
+## 4. The signature
 
 Fill in the sprint file's Verification section: the gates, trace and verifier
-results, deviations, and known issues. List every deviation and open Major
-to the user: signing accepts them. Give them the `git diff` commands that `check
-<id> sprint:N` prints for M and L stories: a person reads that code before
-signing (`sizing.md`). Add a short demo: commands or steps that show the sprint goal working. Then ask:
-**"Do you sign off sprint N? Reply yes with your approver identity, or tell me
-what is missing."** End your turn. If you cannot ask, stop (conventions §4a).
+results, deviations, and known issues. Commit. Then:
 
-On a yes, it is a human gate (conventions §4):
-`signoff <id> N --by <approver>`. In `signed` or `terminal` mode the user runs
-it; in `chat` mode you do. The script re-checks all the evidence and reports
-what is missing. Then write the sign-off into the sprint file and remind the
-user of parked requests: they are triaged before the next sprint starts.
+1. `ask <id> sprint N`. It repeats every check and
+   names what is open. What the user accepts is added by name with their reason:
+   `--accept gap:AUTH-01.2 "..."`, `--accept finding:G1 "..."`.
+2. Show the user the demo (commands or steps that show the sprint goal working), every
+   deviation, accepted item and open Major, and the `git diff` commands that `ask`
+   printed for M and L stories: a person reads that code before signing
+   (`sizing.md`). End your turn with the request to sign (conventions §4).
+3. When it is signed, commit the decision on its own, before any other work. On lite
+   this signature covers the design too.
+
+**Rejected?** The sprint stays active. If the code is wrong: fix it, run the gates and a
+new verifier, and ask again. If the design is wrong: the rejection allows one
+`amend <id> --reason "..."`.
+
+Never edit a signed sprint's files or evidence. Remind the user of parked requests:
+they are triaged before the next sprint starts.
 
 ## 5. Next
 

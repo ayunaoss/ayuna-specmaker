@@ -8,9 +8,9 @@ from ..util import read, write_text
 from ..workspace import Change, Workspace
 from .record import decisions, parse_record, record_ids, record_path, split_record
 
-DRAFT, AMENDED, APPROVED, DROPPED = "Draft", "Draft, amended", "Approved", "Dropped"
+DRAFT, AMENDED, AGREED, APPROVED, DROPPED = "Draft", "Draft, amended", "Agreed", "Approved", "Dropped"
 FINISHED = ("Built", "Settled")
-STATUSES = (DRAFT, AMENDED, "Agreed", APPROVED, *FINISHED, DROPPED)
+STATUSES = (DRAFT, AMENDED, AGREED, APPROVED, *FINISHED, DROPPED)
 EMAIL_RE = re.compile(r"[^\s<>|,;()]+@[^\s<>|,;()]+")
 ROWS = ("Status", "Kind", "Epic", "Feature", "Approved by", "Superseded decisions", "Reason")
 Rows = dict[str, str]
@@ -44,26 +44,27 @@ def status_of(change: Change) -> str:
     if st.get("dropped"):
         return DROPPED
     if change.phase == "archived":
-        return "Settled" if st.get("docs_only") else "Built"
-    if (st.get("accreditation") or {}).get("verdict") in ("approved", "conditional"):
-        return APPROVED
+        return "Settled" if st["kind"] == "docs" else "Built"
+    if st["approval"]:
+        return APPROVED if st["approval"]["status"] == "approved" else AGREED
     return AMENDED if st.get("amendments") else DRAFT
 
 
 def build_head(change: Change) -> str:
     st = change.state
-    acc = st.get("accreditation") or {}
+    a = st["approval"]
     status = status_of(change)
-    approved = acc.get("verdict") in ("approved", "conditional")
-    name = str(acc.get("by") or "")
-    by = f"{name}, " if name and not EMAIL_RE.search(name) else ""
+    by = ""
+    if a:
+        name = "agreed in chat" if a["status"] == "agreed" else "" if EMAIL_RE.search(a["by"]) else a["by"]
+        by = f"{name}, {a['at'][:10]}" if name else a["at"][:10]
     amended = (st.get("amendments") or [{}])[-1].get("reason", "")
     rows = {
         "Status": status,
-        "Kind": "docs" if st.get("docs_only") else "code",
+        "Kind": "docs" if st["kind"] == "docs" else "code",
         "Epic": st.get("epic") or "",
         "Feature": st.get("attempt_of") or change.id,
-        "Approved by": f"{by}{str(acc.get('at', ''))[:10]}" if approved else "",
+        "Approved by": by,
         "Superseded decisions": superseded(change.ws, change.id),
         "Reason": (st.get("dropped") or {}).get("reason") or amended,
     }

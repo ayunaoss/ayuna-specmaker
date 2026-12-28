@@ -71,7 +71,7 @@ def _answered(body: str) -> str:
 def _expected(change: Change, strict: bool) -> list[int]:
     """The sections that must have an answer now."""
     todo = [1, 2, 3, 4, 5] if change.phase == "ideate" and not strict else list(SECTIONS)
-    return [n for n in todo if not (change.state.get("docs_only") and n in (5, 7))]
+    return [n for n in todo if not (change.kind == "docs" and n in (5, 7))]
 
 
 def _check_section(change: Change, record: Record, n: int, rep: Report) -> None:

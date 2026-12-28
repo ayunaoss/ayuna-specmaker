@@ -36,9 +36,8 @@ re-dispatch.
 
 **Failed reviewers.** A report without its `Verdict:` line and `## Findings`
 heading means the reviewer did not finish. Retry once. If it fails again,
-record the lens as `not run` in `accreditation.md`. A reviewer that did not
-run never counts as a pass. The script refuses a verdict without complete
-reports from the required lenses.
+use the cold-read fallback below. The script goes on only with a complete report
+from every reviewer it named.
 
 In OpenCode 2.x the `subagent` tool returns immediately and the reviewer works
 in the background. Wait for each `<background-result kind="subagent">`
@@ -56,7 +55,8 @@ You are a fresh-context reviewer. You have no memory of any conversation. Use on
    that section 8 changes, plus pages and records that these documents link to>
 4. Settled review outcomes (do not re-raise them unless you have new evidence): <ABS>/ledger.md
 5. Project charter: <ABS>/specmaker/project.md
-Mode: <REVIEW | BRAINSTORM | VERIFY>. Track: <lite | full>. Round: <N>. Scope: <whole document | sections changed since round N-1: ...>
+6. What changed (REVIEW only): <ABS>/reviews/design-r<N>-changes.md. Mark every item in it.
+Mode: <REVIEW | BRAINSTORM | VERIFY>. Track: <lite | full>. Round: <N>. Version: <the fingerprint that --prepare-review printed>
 Write your report to <ABS>/reviews/<file>.md using the report format in the shared rules. Reply with only that path.
 ```
 
@@ -64,7 +64,7 @@ Pass **only** paths. Never paste chat history, your reasoning, earlier findings
 (except through the ledger), or your opinion of the design. In `Mode:
 BRAINSTORM`, do not pass the ledger: the lenses exist to challenge the
 decisions recorded there. The comprehension lens gets neither the ledger nor
-the charter nor the linked files.
+the charter, the linked files, the list of changes or the version.
 
 ### Isolation probe
 
@@ -121,6 +121,13 @@ the user may change it for this change.
     not there.
   - `question`: you cannot tell without asking the owner. Questions never
     block; the owner answers them.
+- **Mark what changed** (`REVIEW`, when your prompt has a list of changes). Read the whole
+  design, then compare the old and the new text of every item on the list:
+  **weaker** when the new text demands, protects or promises less than the old one (a looser
+  limit, a dropped case, a removed check, "should" for "SHALL"), also when the reason
+  sounds good; **stronger** when it demands more; **same** when only the words differ.
+  An item that is gone is weaker, unless another item has taken over all of it. In
+  doubt, mark it weaker: a person can accept it.
 - Severity:
   - **Blocker**: building as written would produce the wrong system, fail a
     requirement, or force the implementer to make a design decision.
@@ -142,7 +149,13 @@ the user may change it for this change.
 # <Lens> review - round <N>
 - Target: <files>
 - Mode: <REVIEW|BRAINSTORM|VERIFY> | Model: <model if known> | Isolation: <full|partial ...>
+- Version: <the fingerprint from your prompt; leave the line out if there is none>
 - Verdict: <PASS | PASS-WITH-NOTES | FAIL>   (FAIL if there is any Blocker)
+
+## Changes          (REVIEW with a list of changes: one row for each item, named exactly as in the list)
+| Item | Mark | Reason |
+|---|---|---|
+| AUTH-02.1 | weaker | the limit went from 5 to 10 attempts |
 
 ## Findings
 ### G1 [Blocker|Major|Nit] <short title>
@@ -175,10 +188,10 @@ Reviews tend to keep producing findings forever. These rules make them stop:
      changes.
    - `DECLINE` (**Majors and Nits only**): valid, but accepted as a trade-off,
      with the reason. A **Blocker is never declined**: it is fixed, contested
-     with evidence, or carried into a `conditional` verdict as a condition.
-     The script refuses any verdict while the ledger declines a Blocker, or
-     while a Blocker in a lens's latest report is neither re-reviewed nor
-     settled (`--kind contested`, `escalated` or `condition`).
+     with evidence, escalated, or carried into the plan (`--kind condition`) as a
+     story that names the ledger entry, when the work needs no design edit.
+     The script refuses to go on while a Blocker in a lens's latest report is
+     neither re-reviewed nor settled this way.
    Never change a reviewer's severity; contest it instead. Add text to the
    design only when a human reader needs it, not just to satisfy a reviewer.
    Nits are fixed if cheap, otherwise ignored.
@@ -191,14 +204,15 @@ Reviews tend to keep producing findings forever. These rules make them stop:
    finding. This stops the next round from
    re-raising them. The ledger is append-only: to change an outcome, add a new
    entry; the latest one stands.
-5. **Re-review what changed:** the lenses that raised Blockers or Majors, plus
-   zoom-out (if the preset has it), all scoped to the diff, so the fixes
-   themselves get reviewed.
-6. **Stop** when a round has no Blocker or Major with evidence, or when the
-   round cap in `project.md` (default 2 re-review rounds) is reached. At the
-   cap, what remains, and every edit made after the last review round, is
-   listed in `accreditation.md` as known risk, and the human decides.
-   **Exception:** a Blocker fixed in the last allowed round still needs its
-   lens to re-review the fix, scoped to that fix, even past the cap. If the
-   human will not run it, record their ruling (`--kind escalated`, in their
-   words) or carry it as a condition. The script refuses a verdict otherwise.
+5. **Every edit is reviewed**, also a small one: run `check <id> design --prepare-review`
+   again. It names who reviews the round: consistency, each lens whose Blocker or Major was
+   fixed, and zoom-out if the preset has it. An amendment starts over with the whole
+   preset.
+6. **Weaker items** are restored, or the user accepts each one by name with a reason:
+   `--accept weaker:<item> "<reason>"` at the approval. The mark stays on the list until then,
+   however often the text is edited.
+7. **Stop** when a round has no Blocker or Major with evidence, or when the
+   round cap in `project.md` (default 2 re-review rounds) is reached. After the cap, an
+   edit is still reviewed, but tell the reviewer to report only the marks and the
+   defects that this edit caused. Anything else goes to the user, who has it fixed or
+   carries it into the plan. `sign` shows every Major that is still open.

@@ -1,0 +1,212 @@
+"""Do the decisions of a change hold? Every statement is signed and in its place, what it covers is unchanged, and
+change.json says nothing that no statement holds (design 6.3)."""
+
+from __future__ import annotations
+
+import re
+
+from ..model.design_files import design_digests
+from ..model.ledger import agreed_entries, agreement, ledger_prefix
+from ..model.record import WHERE
+from ..requests import OUTCOME_STATUS
+from ..sizing import max_amendments
+from ..util import Report, sha256
+from ..workspace import Change
+from .signature import sig_file, verify_signature
+from .signers import signers_file
+from .statement import NAME_RE, Link, Statement, chain, covered_by_sprint, root_commits
+
+Said = list[tuple[Link, Statement]]
+
+
+def check_approvals(c: Change, require_signed: bool = False, require_hardware: bool = False) -> Report:
+    rep = Report()
+    links = chain(c)
+    said = _check_chain(c, links, rep, require_signed, require_hardware)
+    ok = [(x, s) for x, s in said if s.verdict == "approved"]
+    for x, s in said:
+        _check_covered(c, x, s, rep)
+    _check_design(c, ok, rep)
+    _check_point(c, ok, rep)
+    _check_sprints(c, ok, rep)
+    _check_requests(c, ok, rep)
+    _check_amendments(c, said, rep)
+    _check_rest(c, ok, rep)
+    return rep
+
+
+def _check_chain(c: Change, links: list[Link], rep: Report, require_signed: bool, require_hardware: bool) -> Said:
+    """The statements that hold: numbered without gaps, linked, about this change, and signed by the person they name."""
+    known = {x.file for x in links} | {sig_file(x.file) for x in links}
+    folder = c.p("approvals")
+    for f in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if f not in known:
+            rep.err("approvals", f"unexpected file {c.rel(f)}")
+    signers = signers_file()
+    if signers is None and any(x.signed for x in links):
+        rep.err("approvals", "can't check the signatures: there is no list of approvers (see `approvers check`)")
+        return []
+    out: Said = []
+    prev, roots, loosened, any_signed = None, root_commits(c.ws), False, False
+    for k, x in enumerate(links, 1):
+        s, problems = x.said, [x.problem] if x.problem else []
+        if s:
+            problems += [f"its {what} is wrong" for what, bad in (
+                ("number", s.seq != x.seq), ("link to the previous statement", s.prev != prev),
+                ("name", NAME_RE.fullmatch(x.file.name)[2] != s.action),        # type: ignore[index]
+                ("change", (s.change, s.change_uid) != (c.id, c.state["change_uid"])),
+                ("repository", bool(roots) and s.repo not in roots)) if bad]
+            if s.settings.mode == "signed" or x.signed:
+                any_signed = True
+                holds, msg = verify_signature(x.file, s.by, signers) if signers else (False, "")
+                if not holds:
+                    problems.append(f"its signature doesn't verify ({msg})")
+                key = m[1] if (m := re.search(r"with (\S+) key", msg)) else ""
+                if holds and require_hardware and not key.upper().endswith("-SK"):
+                    problems.append(f"it is signed with a {key or 'unknown'} key, not one that is hardware-backed (sk)")
+            elif require_signed or c.state["mode"] == "signed" or (any_signed and not loosened):
+                problems.append("it is not signed")
+            loosened |= s.action == "mode" and s.verdict == "approved"
+        if x.seq != k:
+            problems.append(f"statements are numbered without gaps, and {k:03d} is missing")
+        for p in problems:
+            rep.err("approvals", f"{x.name}: {p}")
+        if s and not problems:
+            out.append((x, s))
+        prev = x.sha
+    return out
+
+
+def _check_covered(c: Change, x: Link, s: Statement, rep: Report) -> None:
+    """Evidence never changes after an approval. New evidence has a name of its own. A rejection freezes nothing."""
+    for name, was in s.files.items() if s.verdict == "approved" else ():
+        f = c.p(name)
+        if not f.is_file() or sha256(f) != was:
+            rep.err("approvals", f"{name} was {'changed' if f.is_file() else 'deleted'} after {x.name}, which covers it: "
+                    f"restore it from Git")
+    if s.ledger and ledger_prefix(c, s.ledger.size) != s.ledger.sha256:
+        rep.err("approvals", f"ledger.md was edited above what {x.name} covers; it may only grow: restore it from Git")
+
+
+def _differs(rep: Report, what: str, source: str, pairs: dict[str, tuple[object, object]]) -> None:
+    if bad := [k for k, (copy, truth) in pairs.items() if copy != truth]:
+        rep.err("change.json", f"{what} differs from {source} ({', '.join(bad)}); it was edited by hand")
+
+
+def _check_design(c: Change, ok: Said, rep: Report) -> None:
+    a, rounds = c.state["approval"], len(c.state["amendments"])
+    designs = [(x, s) for x, s in ok if s.design]
+    last, s = designs[-1] if designs else (None, None)
+    if not a:
+        if last and s and s.design and s.design.amendments == rounds:
+            rep.err("change.json", f"the approval of the design is gone, but {last.name} holds it: restore it from Git")
+        return
+    if a["status"] == "agreed":
+        text = agreed_entries(c).get(a["source"], "")
+        if c.track != "lite":
+            rep.err("change.json", "only a lite change is agreed in chat; this one needs a signed design")
+        elif any(not _says_last(text, x) for x in agreement(c)[:1 if any(y.start for _, y in ok) else 2]):
+            rep.err("change.json", "the agreement differs from its entry in the ledger (AGREED); it was edited by hand")
+        elif last and s and s.design and s.design.amendments == rounds:
+            rep.err("change.json", f"the design is approved by {last.name}, not only agreed; it was edited by hand")
+        return
+    if not (last and s and s.design) or a["source"] != last.name:
+        rep.err("approvals", f"the design in force is not the one of the last statement ({last.name if last else 'there is none'})")
+        return
+    d = s.model_dump()
+    _differs(rep, "the approval of the design", last.name, {
+        **{k: (a[k], d["design"][k]) for k in ("lock", "base", "requirements", "plan", "early")},
+        "by": (a["by"], s.name), "at": (a["at"], s.at), "appetite": (a["appetite"], s.settings.appetite),
+        "amendments": (rounds, s.design.amendments), "track": (c.track, s.settings.track), "kind": (c.kind, s.settings.kind),
+        "skip_specs": (c.state["skip_specs"], s.settings.skip_specs)})
+
+
+def _says_last(text: str, part: str) -> bool:
+    """The script writes these parts last, after the user's words, which could hold the same text."""
+    return part in text and text.rfind(part) == text.rfind(part.split()[0] + " ")
+
+
+def _check_point(c: Change, ok: Said, rep: Report) -> None:
+    """The starting point moves only with a statement. Before the first one, the agreement holds it."""
+    for x, s in reversed(ok):
+        if s.start:
+            if c.state["point"] != s.start.model_dump():
+                rep.err("change.json", f"the starting point differs from {x.name}; it was edited by hand")
+            return
+
+
+def _check_sprints(c: Change, ok: Said, rep: Report) -> None:
+    now = (c.state["approval"] or {}).get("requirements")
+    for n, st in c.state["sprints"].items():
+        mine = [(x, s) for x, s in ok if s.sprint and str(s.sprint.n) == n]
+        if st["status"] != "signed-off":
+            continue
+        if not mine or st["statement"] != mine[-1][0].name:
+            rep.err("approvals", f"sprint {n} is marked as signed, and its last statement "
+                    + (f"is {mine[-1][0].name}" if mine else "doesn't exist"))
+            continue
+        x, s = mine[-1]
+        assert s.sprint
+        _differs(rep, f"sprint {n}", x.name, {"run": (st["run"], s.sprint.run), "by": (st["by"], s.name),
+                                             "at": (st["at"], s.at), "stories": (st["stories"], s.sprint.stories)})
+        later = [y for y in ok if y[0].seq > x.seq]
+        for y, other in later:
+            if other.rewind and other.rewind.sprint is not None and other.rewind.sprint <= int(n):
+                rep.err("approvals", f"sprint {n} was rewound by {y.name} after it was signed")
+        covered = covered_by_sprint([y for _, y in ok], int(n))
+        if now is not None and (moved := sorted(r for r, h in covered.items() if now.get(r) != h)):
+            rep.err("approvals", f"{', '.join(moved)} changed after sprint {n}, which covers it, was signed: run that sprint again")
+
+
+def _check_requests(c: Change, ok: Said, rep: Report) -> None:
+    """The status of a request follows from its decision, and its decision from a statement."""
+    decided = {cid: (x, s) for x, s in ok if s.request for cid in s.request.ids}
+    amended = {cid: i for i, am in enumerate(c.state["amendments"]) for cid in am["requests"]}
+    for cid in sorted(decided.keys() - c.state["requests"].keys()):
+        rep.err("change.json", f"{cid} is gone, but {decided[cid][0].name} decided it: restore it from Git")
+    for cid, r in sorted(c.state["requests"].items()):
+        d, status = r.get("decision"), r["status"]
+        if not d or cid not in decided:
+            if d or status != "parked" or cid in decided:
+                rep.err("requests", f"{cid} is '{status}', and no statement decides that")
+            continue
+        x, s = decided[cid]
+        assert s.request
+        _differs(rep, f"the decision on {cid}", x.name, {
+            "outcome": (d["outcome"], s.request.outcome), "reason": (d["reason"], s.reason), "class": (d["cls"], s.request.cls),
+            "before the approval": (d["pre_lock"], s.request.pre_lock), "by": (d["by"], s.name), "statement": (d["statement"], x.name)})
+        want = {OUTCOME_STATUS[s.request.outcome]}
+        if s.request.outcome == "amend":
+            # an amendment starts only from an approved design, so every one but the last is approved
+            done = cid in amended and (bool(c.state["approval"]) or amended[cid] < len(c.state["amendments"]) - 1)
+            want = {"applied"} if s.request.pre_lock or done else {"applying"} if cid in amended else want
+        if status not in want:
+            rep.err("requests", f"{cid} is '{status}', which doesn't follow from its decision '{s.request.outcome}'")
+
+
+def _check_amendments(c: Change, said: Said, rep: Report) -> None:
+    """An amendment follows from a decided request, a rejection that calls the design wrong, or a permit."""
+    by_name = {x.name: s for x, s in said}
+    used: list[str] = []
+    for i, am in enumerate(c.state["amendments"]):
+        rights = [by_name[p] for p in am["permits"] if p in by_name and p not in used]
+        used += am["permits"]
+        rejected = any(s.verdict == "rejected" and s.wrong == "design" for s in rights)
+        if not am["requests"] and not rejected:
+            rep.err("approvals", f"amendment {i + 1} names no decided request and no rejection of the design")
+        if i >= max_amendments(c.ws) and not any(s.amendment == i and s.verdict == "approved" for s in rights):
+            rep.err("approvals", f"amendment {i + 1} is over the limit of {max_amendments(c.ws)}, and no statement allows it")
+
+
+def _check_rest(c: Change, ok: Said, rep: Report) -> None:
+    recorded = {r["statement"] for r in c.state["rewinds"]} | {(c.state["dropped"] or {}).get("statement")}
+    ours = {x.name for x, s in ok if s.action in ("rewind", "drop")}
+    for name in sorted(ours - recorded):
+        rep.err("change.json", f"nothing in it follows from {name}: it was edited by hand")
+    for name in sorted(x for x in recorded - ours if x):
+        rep.err("approvals", f"change.json names {name}, which is no valid statement")
+    for x, s in ok:
+        if s.record and design_digests(c).get(WHERE) != s.record:
+            rep.err("record", f"differs from what {x.name} covers: restore it from Git")
+    if c.state["mode"] == "unsigned" and any(x.signed for x, _ in ok) and not any(s.action == "mode" for _, s in ok):
+        rep.err("change.json", "the mode was loosened to unsigned without a signed statement")

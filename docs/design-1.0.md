@@ -861,7 +861,7 @@ In `signed` mode it needs an interactive terminal and refuses `--approve` and
 
 The statement is committed on its own before more work; `next`, `gates` and
 `sprint-start` wait for that. For a rewind, `sign` commits the restored files and
-the statement together. A rejection freezes nothing. The approver is the entry
+then the statement itself. A rejection freezes nothing. The approver is the entry
 whose key matches; `--by` is only for a key with several names.
 
 ### 6.2 Strength
@@ -898,7 +898,8 @@ ledger entry.
 | Lite sprint | Both rows; its accreditation record is the short one. For a spike also the experiment and the Answer, and `code` is empty |
 | Request | The decision and the request file |
 | Amend, mode | The decision and the file it is about |
-| Rewind, baseline | `code`, new starting point |
+| Rewind | `code`, new starting point |
+| Baseline | New starting point; earlier code isn't covered (8.3) |
 | Drop | The record, the reason, the roadmap row, `code` of reverted files |
 
 `code` lists each changed file with mode, Git blob ID and SHA-256, or "deleted". A
@@ -992,6 +993,12 @@ whether the sprint runs there.
   what the file is, so a teammate's revert there isn't yours, and bringing the old
   content back is a new change. While the signature is waiting, its content is still expected
   when main got an earlier signed version of the file, but not when a teammate changed it there.
+- What another change signed since the starting point, or on this branch, is that change's.
+  If the file had other content in between, bringing the signed content back is a new change,
+  unless a sprint of this change only reverted its own edit. What a merge brought in is never
+  its own edit. If a rebase removed the commit where the sprint began, Git can't tell, and it
+  counts as a change. The same goes for an edit that a third change's sprint made and
+  reverted: record the file as a deviation. A rewind or a drop signs no work of its own.
 
 **On main itself,** `M1` is `M0` if the starting point was recorded there. If it was
 recorded on a branch that is merged by now, `M1` is the current commit.
@@ -1062,7 +1069,9 @@ On main itself, the statement says that earlier code isn't covered.
 - **Rewind** restores the sprint's own files, after a backup. `head` discards
   uncommitted work, `sprint:N` goes back to before that sprint, `change` to before
   sprint 1. Teammates' work stays; if a teammate's change is in a file that the restored
-  content would replace, it stops and names the file. It refuses if old content is gone or the
+  content would replace, it stops and names the file. The same goes for another change on the
+  same branch: its signed content comes back, and rewind stops if it signed one of the files
+  after this work began. It refuses if old content is gone or the
   sprint is already merged; undo merged work with a new sprint, or drop the change (3.6).
 
 ### 8.5 The pull request check
@@ -1374,7 +1383,7 @@ refuse a DOCTYPE. Writing that ourselves would be the mistake.
 | Library | Decision | Reason |
 |---|---|---|
 | `markdown-it-py` | Used now | One reader (`markdown.py`) replaces three hand-written ones. Kept although it saves no code (X16): it reads code blocks and paragraphs as the standard defines them. A comment hides what a browser hides. An opener that its paragraph doesn't close is plain text; one that its list entry, quote or other block doesn't close is an error. So headings in code no longer count, and an open block is an error |
-| `pydantic` | Added in stage 5 | Today's checks of these files are a few lines each and tolerate unknown fields. Strict ones would change behaviour, and stage 5 replaces the formats |
+| `pydantic` | Used since stage 5, for `change.json`, statements, reviewed versions, and `pending.json` | Stage 5 replaced these formats, so strict models change nothing that existed. Checked on 2026-12-28: `pydantic` 2.14.4 with `pydantic-core` 2.50.5, `typing-extensions` 4.16.0, `typing-inspection` 0.4.5 and `annotated-types` 0.8.0; licences MIT and PSF-2.0; no known weaknesses; source github.com/pydantic |
 | `jinja2` | Not used (stage 4) | Reports are short tables built from lists. The two forms for a record need only a title and an ID filled in, and pages of the master are copied, never generated, so a template language would add code |
 | `defusedxml` | Used since stage 3 | It refuses a DOCTYPE in test results. It brings in nothing else |
 | `psutil` | Not used | It would replace 20 lines that note which programs started the command. A compiled library is too much for a note that never decides anything |
@@ -1417,8 +1426,13 @@ holds no script any more; all skills call `specmaker`.
 
 `guide.md` (at most 3,000 words); a `reference/` folder with one file per topic,
 including setup, update and removal for each tool; two walkthroughs, lite and
-full, replayed by tests; `design.md`, rewritten, keeping today's table of which
+full, replayed by tests; example use cases; `design.md`, rewritten, keeping today's table of which
 problem led to which decision; `from-0.5.md` (Part B).
+
+The guide covers every command. It, the walkthroughs and the use cases are rich in
+diagrams, so that newcomers get going quickly. All of them are plain Markdown with
+Mermaid diagrams, which read well on GitHub too, and specmaker's own Zensical
+website is built from the same files.
 
 ## 13. What stays
 
@@ -1523,11 +1537,11 @@ the old skills' text for the commands it changes.
 | 2 | uv project with Python 3.12 and direnv; the libraries of 11.5. Same behaviour except where 11.5 says so, all existing tests pass |
 | 3 | Git comparison and test evidence as functions; the probes become tests (7, 8.1, rules 1 and 2 of 8.5). **Done.** Left for later: rewind stopping on a teammate's change (8.4, stage 5), and the speed of `audit` on long histories (stage 6) |
 | 4 | Master design and records: format, checks, archive, dropped changes, starting again (3.6). **Done** for full, lite and `docs` changes. Until sprints sign their `code` (5), `gates` records each run's own files, so that a merged change can be dropped; a draft that nobody decided anything on is deleted with a note of the code changed on main, because Git can't tell whose it is. Left for the stage that builds the input: the statuses and names that come from statements, `ask` for a drop, accepted departures as known differences (5), the check that old records were on main in CI (6), the impact confirmation, the content of section 3, and kinds `roadmap` and `spike` (7), `init --site` (9) |
-| 5 | Statements, `ask`, `sign`, lite and full, review of design changes, reopening, baseline, rewind (5, 6, 8.1 to 8.4). Test evidence is used by gates and sign-off: accepting gaps, exemptions, the gate record, the `doctor` warning (7) |
+| 5 | Statements, `ask`, `sign`, lite and full, review of design changes, reopening, baseline, rewind (5, 6, 8.1 to 8.4). Test evidence is used by gates and sign-off: accepting gaps, exemptions, the gate record, the `doctor` warning (7). **Done.** With it, what stage 4 had left for this stage: names and dates from statements, `ask` for a drop, accepted departures as known differences. Left for the stage that builds the input: an approver's end date checked against Git, and a mode that was loosened by editing files before the first signature (`audit` and CI, 6); the verifier's instructions in the statement, once `gates` writes them (8); in a statement, the changed roadmap rows, the challenge, the impact confirmation and spikes (7); a requirement dropped after a challenge counting as accepted (7) |
 | 6 | `audit`, pull request check, CI workflow (8.5, 9, 10) |
 | 7 | Impact analysis with regression checks, challenge, ordering, one approach with the `security` gate, kinds `roadmap` and `spike` (4) |
 | 8 | One skill, `init`, `update` and `uninstall` for four tools, `next`, larger commands, small files, with the rule list (11). T1 again with the installed command |
-| 9 | Settings, documents, website, trials T3, T4 and T5 (12, Part B). **Last step:** only 1.0.0 files and code stay. The old skills, templates, replaced documents and code that only served 0.5.0 go; all documents and version strings say 1.0.0 |
+| 9 | Settings, documents, website, trials T3, T4 and T5 (12, Part B). The documents include a guide to every command, step-by-step walkthroughs and example use cases, all well formatted and rich in diagrams, so that newcomers get going quickly. They are part of specmaker's own Zensical website (12.3). **Last step:** only 1.0.0 files and code stay. The old skills, templates, replaced documents and code that only served 0.5.0 go; all documents and version strings say 1.0.0 |
 | After 1.0 | The benchmark |
 
 **Open points, settled in the stage named:**

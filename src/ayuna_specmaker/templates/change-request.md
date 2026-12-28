@@ -33,17 +33,17 @@ Blocker = continuing the current sprint would build something known to be wrong.
 ## Impact
 
 <!-- Paste or link the output of `specmaker impact <id> --reqs <IDs>`: requirements, scenarios,
-stories, files, tests, and signed-off sprints that would reopen. Add the size of the work (XS to L per story). -->
+stories, files, tests, and signed sprints that would reopen. Add the size of the work (XS to L per story). -->
 
 ## Options
 
 <!-- At least: reject, defer, and the cheapest way to accept. For accept options, say where the change
-re-enters (backlog / propose / ideate) and whether code must be rewound (head / sprint / sprint:N / change). -->
+re-enters (backlog / propose / ideate) and whether code must be rewound (head / sprint:N / change). -->
 
 ## Recommendation
 
-<!-- One option with the reason. The human decides with `specmaker cr decide`. -->
+<!-- One option with the reason. A person decides: `specmaker ask <id> request {cr} --outcome ...`. -->
 
 ## Decision
 
-<!-- Filled in after the decision: outcome, reason, by whom, ledger entry (L-NNN). -->
+<!-- Filled in after the decision: outcome, reason, by whom, ledger entry (L-NNN). The signed decision is in approvals/. -->

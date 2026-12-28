@@ -11,6 +11,7 @@ from xml.etree.ElementTree import Element, ParseError
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import parse
 
+from ..files import spelled
 from ..workspace import Workspace, git_z
 
 MAX_BYTES = 50_000_000
@@ -119,14 +120,12 @@ def _together(outcomes: set[str]) -> str:
 
 def scenario_outcomes(ids: Iterable[str], cases: Iterable[Case]) -> dict[str, str]:
     """Outcome of each scenario: passed, failed, skipped or missing. A test belongs to a scenario when its own name
-    has the ID, as AUTH-01.2 or AUTH_01_2. `TestAUTH_01_2` counts, `XAUTH-01.2` and `AUTH-01.20` don't."""
-    spelled = {form: i for i in ids for form in (i, re.sub(r"[-.]", "_", i))}
-    found: dict[str, set[str]] = {i: set() for i in spelled.values()}
-    if spelled:
-        any_id = re.compile(r"(?<![A-Z0-9])(?:" + "|".join(map(re.escape, spelled)) + r")(?!\d)")
-        for case in cases:
-            for form in any_id.findall(case.name):
-                found[spelled[form]].add(case.outcome)
+    has the ID, as AUTH-01.2 or AUTH_01_2."""
+    any_id, forms = spelled(ids)
+    found: dict[str, set[str]] = {i: set() for i in forms.values()}
+    for case in cases:
+        for form in any_id.findall(case.name):
+            found[forms[form]].add(case.outcome)
     return {i: _together(outcomes) for i, outcomes in found.items()}
 
 

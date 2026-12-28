@@ -4,10 +4,8 @@ Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
-import os
 import re
 import shutil
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -17,25 +15,27 @@ from support import (
     BACKLOG,
     FULL,
     NO_TOPICS,
-    REPORT_PASS,
-    SPECMAKER,
-    SPRINT,
-    TITLES,
-    VERIFIED,
     Project,
-    chat_gates,
-    docs_only_to_retro,
+    approved,
+    built,
+    commit,
+    docs_to_retro,
     on_page,
     requirement,
     set_gate_mode,
     set_gates,
+    sign,
+    start,
+    unsigned,
     write_area,
 )
 
-from ayuna_specmaker import approvals, backlog, files, gates, phases, workspace
+from ayuna_specmaker import backlog, files, gates, phases, workspace
+from ayuna_specmaker.approvals.mode import mode_of, project_mode
+from ayuna_specmaker.git.states import Repo
 
 
-class GateHardening(unittest.TestCase):
+class Modes(unittest.TestCase):
     def setUp(self) -> None:
         self.p = Project()
         self.p.run("init")
@@ -44,154 +44,105 @@ class GateHardening(unittest.TestCase):
     def tearDown(self) -> None:
         self.p.cleanup()
 
-    def mode(self) -> str:
-        self.p.run("new", "probe")
-        m = json.loads(self.p.run("status", "probe", "--json").stdout)["human_gates"]
-        shutil.rmtree(self.p.change("probe"))
-        self.p.record("probe").unlink()
-        return m
-
     def test_mode_parsing_fails_closed(self) -> None:
-        base = self.pm.read_text()
-        for line, expected in [("- **Human gates**: chat", "chat"), ("- Human gates: `chat`", "chat"),
-                               ("- Human gates: **terminal**", "terminal"), ("- Human gates: maybe", "signed"),
-                               ("- Human gates: signed", "signed"), ("", "signed")]:
+        base, ws = self.pm.read_text(), workspace.Workspace(self.p.tmp / "specmaker")
+        for line, expected in [("- **Human gates**: unsigned", "unsigned"), ("- Human gates: `unsigned`", "unsigned"),
+                               ("- Human gates: **signed**", "signed"), ("- Human gates: maybe", "signed"), ("- Human gates: chat", "signed"),
+                               ("- Human gates: terminal", "signed"), ("- Human gates: unsigned maybe", "signed"), ("", "signed")]:
             self.pm.write_text(base.replace("- Human gates: signed", line))
-            self.assertEqual(self.mode(), expected, line)
+            self.assertEqual(project_mode(ws), expected, line)
 
-    def test_editing_project_md_does_not_loosen_existing_change(self) -> None:
+    def test_editing_project_md_does_not_loosen_an_existing_change(self) -> None:
         p = self.p
-        set_gate_mode(p, "terminal")
-        p.run("new", "x")                                   # recorded as terminal
-        set_gate_mode(p, "chat")
-        self.assertEqual(json.loads(p.run("status", "x", "--json").stdout)["human_gates"], "terminal")
-        r = p.run("set", "x", "human_gates", "chat", ok=False)   # loosening is itself a human gate
-        self.assertEqual(r.returncode, 3)
-
-    def test_terminal_decision_inside_agent_is_flagged(self) -> None:
-        import pty
-        p = self.p
-        set_gate_mode(p, "terminal")
-        p.run("new", "x")
-        p.run("cr", "add", "x", "--title", "t", "--by", "someone")
-        master, slave = pty.openpty()
-        os.write(master, b"Alex Chen\n")
-        env = {**os.environ, "CLAUDECODE": "1"}
-        r = subprocess.run([SPECMAKER, "cr", "decide", "x", "CR-001", "--outcome", "reject",
-                            "--reason", "r"], cwd=p.tmp, stdin=slave, capture_output=True, text=True, env=env, timeout=30, check=False)
-        os.close(slave)
-        os.close(master)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("WARNING", r.stdout)
-        self.assertIn("recorded from inside an agent process", p.run("status", "x").stdout)
+        p.run("new", "x")                                   # started signed
+        unsigned(p)
+        self.assertEqual(json.loads(p.run("status", "x", "--json").stdout)["mode"], "signed")
+        self.assertIn("ask x mode unsigned", p.run("set", "x", "mode", "unsigned", ok=False).stderr)    # a decision of a person
 
 
 class GitRobustness(unittest.TestCase):
-    def setUp(self) -> None:
-        self.p = Project()
-
     def tearDown(self) -> None:
         self.p.cleanup()
 
     def drive_to_sprint(self, sub: str = "") -> Path:
-        """Workspace at <repo>/<sub>/specmaker; returns the project dir."""
-        p = self.p
-        proj = p.tmp / sub if sub else p.tmp
+        """Workspace at <repo>/<sub>/specmaker; returns the project dir. `self.p` works in it."""
+        self.p = p = Project()
+        self.top = top = p.tmp
+        self.addCleanup(shutil.rmtree, top, True)
+        p.tmp = proj = top / sub if sub else top
         proj.mkdir(parents=True, exist_ok=True)
-
-        def run(*args: str, ok: bool = True) -> subprocess.CompletedProcess:
-            r = subprocess.run([SPECMAKER, *args], cwd=proj, capture_output=True, text=True, check=False)
-            self.assertEqual(r.returncode == 0, ok, f"{args}\n{r.stdout}\n{r.stderr}")
-            return r
-        self.run_s = run
-        run("init")
-        pm = proj / "specmaker/project.md"
-        pm.write_text(re.sub(r"(?m)^- Human gates: \w+$", "- Human gates: chat", pm.read_text())
-                      .replace('- test: `echo "replace with your test command" && exit 1`', "- test: `python3 -c 'pass'`"))
-        run("new", "session-expiry")
-        c = "specmaker/changes/session-expiry/"
-        f = proj / "docs/design/decisions/session-expiry.md"
-        head = f.read_text().split("\n## ")[0]
-        body = {**FULL, 7: FULL[7].replace("`src/session.py`", "`src/session.py`, `src/café.py`, `tests/test_sessión.py`")}
-        for last in (5, 8):                                              # propose comes after sections 1 to 5
-            f.write_text(head + "\n\n" + "\n".join(f"## {n}. {TITLES[n]}\n\n{body[n]}" for n in range(1, last + 1)))
-            if last == 5:
-                run("phase", "session-expiry", "propose")
-        run("phase", "session-expiry", "accredit")
-        for lens in ("consistency", "readiness"):
-            (proj / c / f"reviews/accredit-r1-{lens}.md").write_text(REPORT_PASS)
-        (proj / c / "accreditation.md").write_text("# A\n")
-        run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        run("phase", "session-expiry", "scrum")
-        (proj / c / "backlog.md").write_text(BACKLOG.replace("files: src/session.py", "files: src/session.py, src/café.py")
-                                         .replace("files: tests/test_session.py", "files: tests/test_session.py, tests/test_sessión.py"))
-        run("approve-plan", "session-expiry", "--by", "Ravi")
-        run("phase", "session-expiry", "sprint")
-        (proj / ".gitignore").write_text("")
-        p.sh("git add -A && git commit -qm base")
-        run("sprint-start", "session-expiry", "1")
-        (proj / c / "sprints/sprint-01.md").write_text(SPRINT)
+        start(p)
+        p.run("new", "session-expiry")
+        approved(p, {7: FULL[7].replace("`src/session.py`", "`src/session.py`, `src/café.py`, `tests/test_sessión.py`")},
+                 BACKLOG.replace("files: src/session.py", "files: src/session.py, src/café.py")
+                 .replace("files: tests/test_session.py", "files: tests/test_session.py, tests/test_sessión.py"))
+        p.write(".gitignore", "results.xml\n__pycache__/\n")
+        commit(p)
+        p.run("sprint-start", "session-expiry", "1", "--accept", "early-code:all", "the ignore file")
         return proj
 
-    def build_and_evidence(self, proj: Path) -> None:
-        c = proj / "specmaker/changes/session-expiry"
-        (proj / "src").mkdir(exist_ok=True)
-        (proj / "src/session.py").write_text("x = 1\n")
-        (proj / "src/café.py").write_text("y = 1\n")
-        (proj / "tests").mkdir(exist_ok=True)
-        (proj / "tests/test_sessión.py").write_text("# covers: AUTH-01.1\n# covers: AUTH-01.2\n")
-        (proj / "src/__pycache__").mkdir(exist_ok=True)
-        (proj / "src/__pycache__/session.cpython-313.pyc").write_bytes(b"\0\1")
-        bl = c / "backlog.md"
-        bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1").replace("- [ ] T1.2", "- [x] T1.2"))
-        self.p.sh("git add -A && git commit -qm build")
-        self.run_s("gates", "session-expiry", "1")
-        (c / "reviews/sprint-01-verification.md").write_text(VERIFIED)
-        self.p.sh("git add -A && git commit -qm 'evidence (specmaker only)'")   # after gates: must not break sign-off
+    def build_and_evidence(self, **more: str) -> None:
+        p = self.p
+        p.write("src/__pycache__/session.cpython-313.pyc", "x")
+        built(p, backlog=(p.change() / "backlog.md").read_text().replace("- [ ]", "- [x]"),
+              code={"src/session.py": "x = 1\n", "src/café.py": "y = 1\n", "tests/test_sessión.py": "# AUTH-01.1 AUTH-01.2\n", **more})
+        commit(p, "evidence")                                     # after gates: only the workspace, so it changes nothing
 
     def test_unicode_paths_pycache_and_specmaker_commit(self) -> None:
-        proj = self.drive_to_sprint()
-        self.build_and_evidence(proj)
-        self.assertIn("2 with tests", self.run_s("trace", "session-expiry").stdout)
-        self.run_s("signoff", "session-expiry", "1", "--by", "Ravi")
+        self.drive_to_sprint()
+        self.build_and_evidence()
+        self.assertIn("2 proven by a test", self.p.run("trace", "session-expiry").stdout)
+        sign(self.p, "sprint", "1")
+        said = json.loads((self.p.change() / "approvals/002-sprint.json").read_text())
+        self.assertEqual(sorted(said["code"]), ["src/café.py", "src/session.py", "tests/test_sessión.py"])
+        self.p.run("verify")
 
     def test_monorepo_subdirectory(self) -> None:
         proj = self.drive_to_sprint("apps/web")
-        self.build_and_evidence(proj)
-        self.run_s("signoff", "session-expiry", "1", "--by", "Ravi")
+        (self.top / "apps/other").mkdir()
+        (self.top / "apps/other/x.py").write_text("x = 1\n")       # another project of the monorepo isn't this one's business
+        self.build_and_evidence()
+        sign(self.p, "sprint", "1")
+        self.assertEqual(json.loads((proj / "specmaker/changes/session-expiry/approvals/002-sprint.json").read_text())["code"].keys(),
+                         {"src/café.py", "src/session.py", "tests/test_sessión.py"})
+        self.p.run("verify")
+        self.p.run("phase", "session-expiry", "retro")
 
     def test_rewind_unicode_quotes_and_monorepo(self) -> None:
         proj = self.drive_to_sprint("apps/web")
-        (proj / "src").mkdir(exist_ok=True)
-        (proj / "src/café.py").write_text("y = 1\n")
-        (proj / 'src/q"uote.py').write_text("z = 1\n")
-        (proj / "src/session.py").write_text("x = 1\n")
-        self.p.sh("git add -A && git commit -qm build")
-        (proj / "src/wip.py").write_text("wip\n")              # untracked work in progress
-        out = self.run_s("rewind", "session-expiry", "--to", "sprint", "--by", "Ravi").stdout
+        self.p.write("src/café.py", "y = 1\n")
+        self.p.write('src/q"uote.py', "z = 1\n")
+        self.p.write("src/session.py", "x = 1\n")
+        (self.top / "apps/other").mkdir()
+        (self.top / "apps/other/x.py").write_text("x = 1\n")
+        commit(self.p, "build")
+        self.p.write("src/wip.py", "wip\n")                         # untracked work in progress
+        out = sign_rewind(self.p, "sprint:1")
         for name in ("café.py", 'q"uote.py', "session.py", "wip.py"):
             self.assertFalse((proj / "src" / name).exists(), name)
-        self.assertIn(":(exclude)specmaker", out)
-        self.assertIn("git stash pop", out)
+        self.assertTrue((self.top / "apps/other/x.py").is_file())
+        branch = re.search(r"backup branch: (\S+)", out)[1]
+        self.assertEqual(self.p.sh(f"git show '{branch}:apps/web/src/wip.py'"), "wip\n")
         self.assertTrue((proj / "specmaker/changes/session-expiry/change.json").is_file())
+        self.p.run("verify")
 
     def test_deviation_paths_match_exactly(self) -> None:
-        proj = self.drive_to_sprint()
-        c = proj / "specmaker/changes/session-expiry"
-        sp = c / "sprints/sprint-01.md"
+        self.drive_to_sprint()
+        self.build_and_evidence(**{"a.py": "1\n"})
+        sp = self.p.change() / "sprints/sprint-01.md"
         sp.write_text(sp.read_text().replace("## Deviations\n", "## Deviations\n- [x] src/data.py - shared helper\n"))
-        (proj / "src").mkdir(exist_ok=True)
-        (proj / "a.py").write_text("1\n")
-        self.build_and_evidence(proj)
-        self.run_s("gates", "session-expiry", "1")
-        r = self.run_s("signoff", "session-expiry", "1", "--by", "Ravi", ok=False)
-        self.assertIn("a.py changed but is outside", r.stdout)
+        self.assertIn("a.py changed but is outside", self.p.run("ask", "session-expiry", "sprint", "1", ok=False).stdout)
 
     def test_bad_sprint_check_argument(self) -> None:
         self.drive_to_sprint()
-        r = self.run_s("check", "session-expiry", "sprint:abc", ok=False)
+        r = self.p.run("check", "session-expiry", "sprint:abc", ok=False)
         self.assertIn("sprint:<number>", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+
+
+def sign_rewind(p: Project, to: str, *more: str) -> str:
+    p.run("ask", "session-expiry", "rewind", "--to", to, *more)
+    return p.run("sign", "session-expiry", "--approve", "--by", "Ravi").stdout
 
 
 class IntegrityGuards(unittest.TestCase):
@@ -199,8 +150,7 @@ class IntegrityGuards(unittest.TestCase):
 
     def setUp(self) -> None:
         self.p = Project()
-        self.p.run("init")
-        chat_gates(self.p)
+        start(self.p, branch="")
 
     def tearDown(self) -> None:
         self.p.cleanup()
@@ -208,77 +158,47 @@ class IntegrityGuards(unittest.TestCase):
     def change(self, cid: str):
         return workspace.Workspace(self.p.tmp / "specmaker").change(cid)
 
-    def test_gate_mode_is_the_change_s_own_with_a_fail_closed_fallback(self) -> None:
+    def test_a_project_that_starts_to_sign_keeps_its_unsigned_history(self) -> None:
         p = self.p
-        docs_only_to_retro(p, "x", NO_TOPICS + on_page("docs/one", requirement("ONE-01"), new=True))   # accredited in chat mode, unsigned
-        self.assertEqual(approvals.check_approvals(self.change("x")).errors, [])
-        # a project that adopts signed mode later does not fail what it recorded legitimately before
-        set_gate_mode(p, "signed")
-        self.assertEqual(approvals.check_approvals(self.change("x")).errors, [])
-        p.run("verify")
+        docs_to_retro(p, "x", NO_TOPICS + on_page("docs/one", requirement("ONE-01"), new=True))
         p.run("archive", "x")
-        p.run("verify")                                                      # archived history too
-        arch = next((p.tmp / "specmaker/archive").iterdir()) / "change.json"
-        st = json.loads(arch.read_text())
-        st.pop("human_gates", None)                                          # history from before the record existed
-        arch.write_text(json.dumps(st))
-        p.run("verify")
-        # a record that is missing or invalid falls back to the project's mode: deleting it is no bypass
+        commit(p)
         p.run("new", "y", "--track", "lite")
-        st = p.state("y")
-        st["accreditation"] = {"verdict": "approved", "by": "Alex", "via": "chat", "context": {}}
-        for bad in (None, "nonsense"):
-            if bad is None:
-                st.pop("human_gates", None)
-            else:
-                st["human_gates"] = bad
-            (p.change("y") / "change.json").write_text(json.dumps(st))
-            self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("y")).errors))
-        # and the caller (CI: verify --require-signed) can always demand signatures
-        st["human_gates"] = "chat"
-        (p.change("y") / "change.json").write_text(json.dumps(st))
-        self.assertEqual(approvals.check_approvals(self.change("y")).errors, [])
-        self.assertIn("is not signed", "\n".join(approvals.check_approvals(self.change("y"), require_signed=True).errors))
+        set_gate_mode(p, "signed")
+        p.run("verify")                                                      # what was unsigned then stays valid
+        self.assertEqual(mode_of(self.change("y")), "signed")                # and what is open is signed from now on
+        self.assertIn("is not signed", p.run("verify", "--require-signed", ok=False).stdout)     # CI can always demand it
 
     def test_retro_gate_needs_a_readable_plan(self) -> None:
         p = self.p
         p.run("new", "y", "--track", "lite")
-        st = p.state("y")
-        st["phase"] = "sprint"
-        (p.change("y") / "change.json").write_text(json.dumps(st))
-        errors = "\n".join(phases.gate(self.change("y"), "retro").errors)
-        self.assertIn("no readable sprint plan", errors)
+        p.edit(lambda st: st.update(phase="sprint"), "y")
+        self.assertIn("no readable sprint plan", "\n".join(phases.gate(self.change("y"), "retro").errors))
         p.write("specmaker/changes/y/backlog.md", BACKLOG)
-        st = p.state("y")
-        st["sprints"] = {"1": {"status": "signed-off"}, "2": {"status": "active"}}
-        st["phase"] = "sprint"
-        (p.change("y") / "change.json").write_text(json.dumps(st))
+        run = {"status": "active", "run": 1, "started": "x", "stories": ["S1"], "base_sha": "x", "began": {"commit": "x", "on_main": True}}
+        p.edit(lambda st: st.update(sprints={"1": {**run, "status": "signed-off"}, "2": run}), "y")
         self.assertIn("sprint 2 is active but no longer in the sprint plan",
                       "\n".join(phases.gate(self.change("y"), "retro").errors))
 
     def test_a_master_page_with_text_outside_its_groups_is_refused_not_lost(self) -> None:
         p = self.p
         write_area(p, "docs/one", "ONE")
-        docs_only_to_retro(p, "more", NO_TOPICS + on_page("docs/one", requirement("ONE-02")))
+        docs_to_retro(p, "more", NO_TOPICS + on_page("docs/one", requirement("ONE-02")))
         page = p.tmp / "docs/design/areas/docs/one.md"
         page.write_text(page.read_text() + "\n# Appendix: compliance notes\n\nRetention is 30 days.\n")
         before = page.read_text()
         self.assertIn("'Retention is 30 days.' is in no block", p.run("archive", "more", ok=False).stdout)
         self.assertEqual(page.read_text(), before)
 
-    def test_rewind_checks_before_asking(self) -> None:
-        p = Project()                                                        # a repository with no commits
-        try:
-            p.run("init")
-            chat_gates(p)
-            p.run("new", "z", "--track", "lite")
-            p.write("src/a.py", "x = 1\n")
-            r = p.run("rewind", "z", "--to", "head", "--by", "Alex", ok=False)
-            self.assertIn("needs at least one commit", r.stderr)
-            self.assertNotIn("rewinds", p.state("z"))
-            self.assertFalse((p.change("z") / "approvals").exists())
-        finally:
-            p.cleanup()
+    def test_a_repository_without_a_commit_is_named(self) -> None:
+        p = Project()
+        self.addCleanup(p.cleanup)
+        p.run("init")
+        unsigned(p)
+        p.run("new", "z", "--track", "lite")
+        p.write("src/a.py", "x = 1\n")
+        self.assertIn("there is no commit yet", p.run("ask", "z", "rewind", "--to", "head", ok=False).stderr)
+        self.assertFalse((p.change("z") / "approvals").exists())
 
     def test_unreadable_gate_record_is_a_gate_error(self) -> None:
         p = self.p
@@ -286,8 +206,8 @@ class IntegrityGuards(unittest.TestCase):
         p.run("new", "g", "--track", "lite")
         p.sh("git add -A && git commit -qm base")
         p.write("specmaker/changes/g/reviews/sprint-01-gates.json", '{"run":')
-        errors = "\n".join(gates.check_gates_evidence(self.change("g"), 1).errors)
-        self.assertIn("unreadable", errors)
+        errors = "\n".join(gates.check_gates_evidence(self.change("g"), 1, Repo(self.change("g").ws)).errors)
+        self.assertIn("no gate run that can be read", errors)
 
     def test_task_paths_keep_spaces_and_drop_dot_slash(self) -> None:
         b, _ = backlog.parse_backlog(BACKLOG.replace("files: src/session.py",
@@ -296,24 +216,19 @@ class IntegrityGuards(unittest.TestCase):
         allowed = files.task_paths(story)
         self.assertIn("docs/user guide.md", allowed)
         self.assertIn("src/session.py", allowed)
-        self.assertTrue(files.path_allowed("docs/user guide.md", allowed))
-        self.assertTrue(files.path_allowed("./src/session.py", allowed))
+        self.assertTrue(files.path_named("docs/user guide.md", allowed))
+        self.assertTrue(files.path_named("src/session.py", allowed))
 
-    def test_hand_edited_history_is_reported_not_crashed_on(self) -> None:
+    def test_a_hand_edited_state_is_refused_by_name(self) -> None:
         p = self.p
         p.run("new", "h", "--track", "lite")
-        st = p.state("h")
-        st["rewinds"] = [None]
-        st["superseded_accreditations"] = [None]
-        st["requests"] = {"CR-001": None}
-        (p.change("h") / "change.json").write_text(json.dumps(st))
-        errors = "\n".join(approvals.check_approvals(self.change("h")).errors)
-        self.assertIn("'rewinds' must be a list of records", errors)
-        self.assertIn("CR-001 is not a request record", errors)
-        p.run("status", "h")
-        st["sprints"] = {"1": "done"}                                        # a broken sprint record stops cleanly
-        (p.change("h") / "change.json").write_text(json.dumps(st))
-        self.assertIn("'sprints' must map sprint numbers to records", p.run("status", "h", ok=False).stderr)
+        good = p.state("h")
+        for change, named in (({"rewinds": [None]}, "rewinds.0"), ({"requests": {"CR-001": None}}, "requests.CR-001"), ({"sprints": {"1": "done"}}, "sprints.1"),
+                              ({"sprints": {"01": {}}}, "sprints.01"), ({"extra": 1}, "extra"), ({"appetite": "3"}, "appetite"), ({"mode": "chat"}, "mode")):
+            (p.change("h") / "change.json").write_text(json.dumps({**good, **change}))
+            r = p.run("status", "h", ok=False)
+            self.assertIn(named, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
         (p.change("h") / "change.json").write_text("{not json")
         self.assertIn("is not valid JSON", p.run("status", "h", ok=False).stderr)
 

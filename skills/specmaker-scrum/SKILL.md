@@ -16,7 +16,7 @@ metadata:
 
 # Scrum: from design to backlog and sprint plan
 
-**Goal:** `backlog.md`, which turns the accredited design into work items that
+**Goal:** `backlog.md`, which turns the reviewed design into work items that
 satisfy three conditions:
 
 - Every scenario is covered by a story.
@@ -38,14 +38,15 @@ Call the printed folder `SM`; run `specmaker` from the project root (missing? `u
 
 ### 1. Ingest
 
-- Run `status <id>`. The phase must be `scrum` and the lock must be intact.
-- Read the record (especially sections 6 to 8), `accreditation.md` and the
-  ledger. Every
-  `CONDITION` entry in the ledger must become a story or a task.
+- Run `status <id>`. The phase must be `scrum`.
+- Read the record (especially sections 6 to 8) and the ledger. Every
+  `CONDITION` entry in the ledger must become a story or a task that names its
+  `L-NNN`.
 - Run `trace <id>` to list all scenario IDs that need coverage.
 - Ask the user two things, one at a time:
-  - Sprint capacity in points: how much they can review and sign off in one
-    sprint. The default is `project.md` → `Sprint capacity` (8).
+  - Sprint capacity in points: how much they can review and sign in one
+    sprint. The default is `project.md` → `Sprint capacity` (8); a lite change has
+    one sprint of at most 5.
   - Who does the work (agent, humans, or both). If people write much of the
     code, capacity must allow for that too: points count only review. Tasks that need a human, such
     as credentials, vendor accounts or manual QA, get `owner: human`.
@@ -56,9 +57,7 @@ Copy `assets/templates/backlog.md` to `changes/<id>/backlog.md`.
 
 - The **epic** is the roadmap milestone, and the **feature** is this change
   (`$SM/references/sizing.md`). A backlog needs neither heading. Only a large
-  one groups its stories under `## E1 - ...` and `### F1 - ...`. A change whose
-  `status` shows no appetite predates sizes: on the full track it keeps both
-  headings, and `**Points**` in place of `**Size**`.
+  one groups its stories under `## E1 - ...` and `### F1 - ...`.
 - **Stories** (`#### S1 - As a <role>, I want <capability>, so that <benefit>`)
   are vertical slices that a user or client can observe. Each story has:
   - `**Covers**`: the scenario IDs it makes pass. These are its acceptance
@@ -112,21 +111,28 @@ For an issue tracker, use `export <id> --format csv` (Jira, Linear and GitHub
 import it) or `--format json`. `backlog.md` stays the source of truth: sync
 status back into it, never the other way round.
 
-### 6. Plan approval and close
+### 6. The approval
 
-If the plan was approved with an approved verdict and is unchanged (`status`
-says so), just run `phase <id> sprint`.
+Implementation never starts from an incomplete or unapproved plan. The tree must be
+whole (`check` rejects stories without tasks, tasks without files, and empty
+groups). Then one decision covers **the design, the plan and the appetite**. Show the
+user the record's path, the review result, each item marked weaker, the stories with
+their sizes, and the sprints.
 
-Implementation never starts from an incomplete or unapproved plan. The tree
-must be whole (`check` rejects stories without tasks, tasks without files, and
-empty groups). Then a person approves it, a human gate
-(conventions §4): `approve-plan <id>`. It is required on the full track
-(`project.md`: `Plan approval: full | all | off`). Show the user the
-stories, sizes and sprints, and ask for the approval.
+- **Full:** run `ask <id> design`, with
+  `--accept weaker:<item> "<their reason>"` for each weaker item they accept. It
+  repeats every check and says what is missing. Then the person signs
+  (conventions §4) and you commit the decision on its own.
+- **Lite:** ask in chat: "Shall I build this?" End your turn. On a clear yes, run
+  `phase <id> sprint --agreed "<their exact words>"`. No signature is needed yet: the
+  one after the sprint covers the design too. If the script says that lite isn't enough,
+  tell the user why and run `set <id> track full`.
 
-Then run `phase <id> sprint` (in guided mode, ask first and end your turn), and
-hand over to `specmaker-sprint`. Tell the user that it runs one sprint at a
-time, and that each sprint ends with their sign-off.
+The design is locked from now on. On a rejection, a wrong plan stays here and a wrong
+design goes back to propose; correct it and ask again.
+
+Then run `phase <id> sprint` (full; in guided mode, ask first) and hand over to
+`specmaker-sprint`. Tell the user that each sprint ends with their signature.
 
 ## Re-planning after an amendment
 
@@ -141,8 +147,7 @@ When scrum is re-entered after a re-approved amendment:
    stories. Name the request in the story text, for example "(CR-004)".
 4. Reopened and rewound sprints keep their numbers and run first. Re-check the
    capacity of the remaining sprints.
-5. Run `check <id> backlog`, then get the changed plan approved again
-   (`approve-plan`).
+5. Run `check <id> backlog`, then get the approval as in step 6.
 
 ## Changing the backlog later
 
@@ -152,7 +157,8 @@ The backlog is not locked, because plans change. During the sprint phase:
   (`$SM/references/change-requests.md`): they are parked during a sprint and
   folded in at the boundary.
 - Re-planning by the team itself (splitting, reordering, re-sizing) is
-  fine at any time, but run `check <id> backlog` after every edit.
+  fine between sprints. Run `check <id> backlog`, then `ask <id> design`:
+  a changed plan is signed again. The design isn't reviewed again.
 - Never delete a story that has finished tasks. Mark it `Won't` with a reason.
 - Removing scenario coverage is not a backlog change. It is a design change,
   so `amend` the design.

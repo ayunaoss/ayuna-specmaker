@@ -9,9 +9,14 @@ authors = [{ name = "Ayuna specmaker contributors" }]
 requires-python = ">=3.12"
 # exact, indirect ones included: an installed command ignores uv.lock (a test compares the two)
 dependencies = [
+    "annotated-types==0.8.0",
     "defusedxml==0.7.1",
     "markdown-it-py==4.4.0",
     "mdurl==0.1.2",
+    "pydantic==2.14.4",
+    "pydantic-core==2.50.5",
+    "typing-extensions==4.16.0",
+    "typing-inspection==0.4.5",
 ]
 
 [project.urls]

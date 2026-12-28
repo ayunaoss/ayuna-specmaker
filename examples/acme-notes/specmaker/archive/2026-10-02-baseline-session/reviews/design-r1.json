@@ -1,0 +1,35 @@
+{
+  "round": 1,
+  "amendments": 0,
+  "wording_only": false,
+  "fingerprint": "b2db9a5f0adaec91",
+  "items": {
+    "1/why": "> **TL;DR** Write down how sessions behave today, before anyone changes them.",
+    "1/problem": "Nothing says how sessions behave, so nobody can tell whether a change breaks\nthem.",
+    "1/goals": "- G1: the behaviour of sessions is described and agreed.",
+    "1/non-goals": "- Changing anything. What looks wrong becomes its own change.",
+    "2/impact": "None: only the description is new. The code stays as it is.",
+    "3/challenge": "Contradictions: none",
+    "4/unknowns and risks": "None: every statement was read from `src/notes/session.py` and its tests.",
+    "6/decisions": "None: a description decides nothing.\n\nNew dependencies or services: none\n\nTouches login, secrets, personal data or payments: no",
+    "README.md#what acme notes is": "### What Acme Notes is\n\nAcme Notes stores short notes for signed-in team members. It is a small Python\npackage that other services embed.",
+    "README.md#one process": "### One process\n\nA single process behind the company's reverse proxy. The package `src/notes/`\nholds the session store. An HTTP layer in front of it turns its errors into\nresponses.",
+    "README.md#python, standard library only": "### Python, standard library only\n\nPython 3.11 or later without runtime dependencies, so the package stays easy to\nembed and audit. It ships as one container.",
+    "README.md#everything else": "(removed)\n### Everything else\n\nReason: replaced by a list of what is missing\n\nMigration: none",
+    "README.md#notes": "### Notes\n\nStoring and listing notes isn't described yet. Read `src/notes/`.",
+    "areas/identity/session.md#purpose": "### Purpose\n\nLets a signed-in team member keep working without re-entering credentials on every request, and ends that access when it should end.",
+    "SESS-01": "### Requirement: [SESS-01] Session creation\n\nThe system SHALL issue a new, unguessable session token when a user signs in successfully.",
+    "SESS-01.1": "Sign-in returns a token\n- **WHEN** a user signs in with valid credentials\n- **THEN** the response carries a new session token\n- **AND** requests with that token are accepted as that user",
+    "SESS-02": "### Requirement: [SESS-02] Session validity\n\nThe system SHALL accept a session token until the user signs out.",
+    "SESS-02.1": "Token works until sign-out\n- **GIVEN** a user who signed in\n- **WHEN** they make a request with their token\n- **THEN** the request is accepted as that user",
+    "SESS-02.2": "Sign-out invalidates the token\n- **GIVEN** a user who signed out\n- **WHEN** a request arrives with their old token\n- **THEN** it is rejected with 401 and reason `session_invalid`",
+    "areas/identity/session.md#session": "### Session\n\nOne record per token, in memory. A restart signs everyone out.\n\n| Field | Type | Meaning |\n|---|---|---|\n| `user_id` | str | Owner of the session |",
+    "areas/identity/session.md#sessionstore": "### SessionStore\n\n- `create(user_id) -> str` returns a new token from `secrets.token_urlsafe(32)`.\n- `validate(token) -> str` returns the user ID, or raises `SessionExpired(reason)`.\n- `sign_out(token)` ends the session. An unknown token is ignored.\n\nThe HTTP layer answers 401 with `reason` in the body, unchanged:\n\n| `reason` | Meaning |\n|---|---|\n| `session_invalid` | The token is unknown or signed out |"
+  },
+  "master": {
+    "README.md#everything else": "### Everything else\n\nThis project isn't described here yet. Read the code."
+  },
+  "changed": {
+    "README.md#everything else": "changed"
+  }
+}

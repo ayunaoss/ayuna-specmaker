@@ -13,10 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports u
 from support import (
     NO_TOPICS,
     Project,
-    chat_gates,
-    docs_only_to_retro,
+    docs_to_retro,
     on_page,
     requirement,
+    start,
 )
 
 ROADMAP = """\
@@ -38,8 +38,7 @@ class Roadmap(unittest.TestCase):
 
     def setUp(self) -> None:
         self.p = Project()
-        self.p.run("init")
-        chat_gates(self.p)
+        start(self.p, branch="")
 
     def tearDown(self) -> None:
         self.p.cleanup()
@@ -144,7 +143,7 @@ class Roadmap(unittest.TestCase):
         p.write("specmaker/roadmap.md", "# Roadmap\n\n## Milestone: m1-docs\n- Goal: document it.\n"
                 "- Changes: first-doc, second-doc\n")
         for cid, cap, prefix in (("first-doc", "docs/one", "ONE"), ("second-doc", "docs/two", "TWO")):
-            docs_only_to_retro(p, cid, NO_TOPICS + on_page(cap, requirement(f"{prefix}-01"), new=True))
+            docs_to_retro(p, cid, NO_TOPICS + on_page(cap, requirement(f"{prefix}-01"), new=True))
         out = p.run("archive", "first-doc").stdout
         self.assertNotIn("complete", out)
         self.assertIn("this would complete milestone 'm1-docs'", p.run("archive", "second-doc", "--dry-run").stdout)

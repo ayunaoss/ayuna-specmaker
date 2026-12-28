@@ -14,19 +14,20 @@
 | Points planned / done | |
 | Stories sized wrong (and why) | |
 | Stops (failed attempts, hours) | |
-| Longest wait from passing gates to sign-off | |
-| Review rounds (accredit) | |
+| Longest wait from passing gates to a signature | |
+| Review rounds of the design | |
 | Findings: Blocker / Major / Nit | |
-| Amendments (re-accreditations) | |
+| Items accepted as weaker | |
+| Amendments | |
 | Deviations recorded | |
-| Gate failures before sign-off | |
+| Gate failures | |
 | Verifier FAIL rounds | |
 | Accepted test gaps | |
 | Change requests: received / rejected / deferred / backlog / amend | |
 | Blocker requests | |
 | Rewinds | |
 | Unknowns registered: resolve / probe / spike / assume | |
-| Escaped unknowns (found after accreditation) | |
+| Escaped unknowns (found after the approval) | |
 
 ## What Helped
 

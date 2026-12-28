@@ -12,7 +12,7 @@ All examples come from the worked example in
 [tracks walkthrough](walkthrough-tracks.md) shows how one day's requests take
 the skip, lite and full tracks, the
 [unknowns walkthrough](walkthrough-unknowns.md) follows a full-track change
-whose unknowns are probed before the lock and spiked first (§4.3, §4.5), and the
+whose unknowns are probed before the approval and spiked first (§4.3, §4.5), and the
 [system walkthrough](walkthrough-system.md) continues as Acme Notes grows into
 several parts with a roadmap (§18, §19).
 
@@ -62,7 +62,7 @@ folders that your agent reads.
 - **OpenSSH 8.1+** (`ssh-keygen -Y`), which signs and verifies human approvals.
   macOS ships it; on Linux and WSL2 install `openssh-client`. The installer
   refuses to continue without it.
-- Git, strongly recommended (sprint evidence and rewind use it)
+- Git: specmaker compares Git states to tell which code belongs to a change
 
 **Install the command first**, once per computer, whichever way you add the skills:
 
@@ -261,8 +261,8 @@ is then empty, it is removed too, along with the default `.agents/` around it.
 
 - **The command:** remove it with `uv tool uninstall ayuna-specmaker`.
 
-**Reinstalling** is the same as installing (1a to 1e). Existing changes carry
-on where they were, including ones recorded or signed by an older version.
+**Reinstalling** is the same as installing (1a to 1e). Changes made with
+this version carry on where they were.
 Run `doctor`, then `status`, to confirm.
 
 ### 1g. Update
@@ -369,13 +369,15 @@ Re-running `init` refreshes the block and never touches the rest of the file.
 Use `--no-agents-md` to skip it.
 
 It then fills in `project.md` with you. The section that matters most is
-**Quality Gates**: commands that must exit 0 before any sprint can be signed off.
-The script runs them itself; the agent does not just claim they passed.
+**Quality Gates**: commands that must exit 0 before any sprint can be signed.
+The script runs them itself; the agent does not just claim they passed. At least one
+of them writes its test results as a JUnit XML file, named after the arrow. The script
+reads there which scenarios passed (§12).
 
 ```markdown
 ## Quality Gates
 
-- unit tests: `PYTHONPATH=src python3 -m unittest discover -s tests`
+- unit tests: `PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
 - byte-compile: `python3 -m compileall -q src`
 ```
 
@@ -383,21 +385,26 @@ Gate examples for other stacks:
 
 | Stack | Gates |
 |---|---|
-| Node/TypeScript | ``- test: `npm test --silent` `` · ``- types: `npx tsc --noEmit` `` · ``- lint: `npx eslint .` `` |
-| Python (pytest) | ``- test: `pytest -q` `` · ``- lint: `ruff check .` `` · ``- types: `mypy src` `` |
-| Go | ``- test: `go test ./...` `` · ``- vet: `go vet ./...` `` |
-| Java (Maven) | ``- verify: `mvn -q verify` `` |
-| Rust | ``- test: `cargo test -q` `` · ``- clippy: `cargo clippy -- -D warnings` `` |
+| Node/TypeScript (Vitest) | ``- test: `npx vitest run --reporter=junit --outputFile=build/tests.xml` -> `build/tests.xml` `` · ``- types: `npx tsc --noEmit` `` · ``- lint: `npx eslint .` `` |
+| Python (pytest) | ``- test: `pytest -q --junitxml=build/tests.xml` -> `build/tests.xml` `` · ``- lint: `ruff check .` `` · ``- types: `mypy src` `` |
+| Go (gotestsum) | ``- test: `gotestsum --junitfile build/tests.xml ./...` -> `build/tests.xml` `` · ``- vet: `go vet ./...` `` |
+| Java (Maven) | ``- verify: `mvn -q verify` -> `target/surefire-reports/*.xml` `` |
+| Rust (cargo-nextest) | ``- test: `cargo nextest run --profile ci` -> `target/nextest/ci/junit.xml` `` · ``- clippy: `cargo clippy -- -D warnings` `` |
+
+Keep the results file out of Git (`.gitignore`).
 
 **Register approvers.** Human decisions are SSH-signed by default
-(`Human gates: signed`). Each person who may approve designs, sign off
+(`Human gates: signed`). Each person who may approve designs and
 sprints, decide change requests or authorise rewinds registers a public key
 once, in their own terminal. The agent never runs this command, or the `sudo`
 command below:
 
 ```bash
-S approvers add --principal alex@example.com --key ~/.ssh/id_ed25519_sk.pub
+S approvers add --principal alex@example.com --name "Alex Chen" --key ~/.ssh/id_ed25519_sk.pub
 ```
+
+The design shows the **name**; the e-mail address stays in the signer list and the
+signed statement.
 
 Use a **hardware-backed key** where you can (`ssh-keygen -t ed25519-sk`). The
 agent may be able to read a normal key file, or use your SSH agent; a
@@ -412,13 +419,20 @@ S approvers check
 OpenSSH: 10.0 (need 8.1+)
 search order: /etc/specmaker/allowed_signers, /home/alex/.config/specmaker/allowed_signers
 allowed signers: /home/alex/.config/specmaker/allowed_signers  [USER-WRITABLE (...)]
-  alex@example.com                 sk-ssh-ed25519@openssh.com   hardware-backed
+  alex@example.com                 Alex Chen                sk-ssh-ed25519@openssh.com   hardware-backed
 a person, not the agent, protects it: sudo install -d -m 755 /etc/specmaker && sudo install -m 644 ... /etc/specmaker/allowed_signers
 ```
 
 A signer list your user can write is a list an agent running as you could add
 its own key to. `/etc/specmaker/allowed_signers`, owned by root, is the
 protected location. CI should verify against its own copy (§20).
+When a key is lost or someone leaves, end the entry instead of deleting it. It signs
+nothing from that day on, and earlier decisions still verify:
+
+```bash
+S approvers end --principal alex@example.com --date 2026-12-01
+```
+
 `SPECMAKER_ALLOWED_SIGNERS` overrides the search, and
 `SPECMAKER_SIGNING_KEY` (or `git config user.signingkey`) selects the private
 key used to sign.
@@ -530,7 +544,7 @@ The agent works in this order:
    completes the table in section 4 and recommends a class for each unknown:
    `resolve` (read or ask now), `probe` (a time-boxed experiment now, written to
    `probes/U<n>-<slug>.md`), `spike` (only a sprint can answer it) or `assume`
-   (with a tripwire). Probes run before accreditation and need no approval, so
+   (with a tripwire). Probes run before the review and need no approval, so
    their answers shape the design while changing it is still an edit.
    `check <id> design` fails a row without a class or an answer, and a probe
    without an answered note. Details:
@@ -570,111 +584,47 @@ been idle for 30 minutes, and every accepted request SHALL restart the idle peri
 
 Result: [the record](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md)
 
-### 4.4 Accredit → reviews, verdict, lock
+### 4.4 Accredit → reviews
 
 ```text
 @specmaker-accredit
 ```
 
-1. The agent proposes a review preset and says what it costs:
-   "standard = 5 reviewers. This change is about 60 lines; I suggest quick plus
-   comprehension (3 reviewers)."
-2. It spawns **fresh-context reviewers**. They see only the files, the
-   ledger and the charter, never your conversation. Reports land in
-   `reviews/accredit-r1-<lens>.md`.
-3. It walks you through each Blocker or Major, one at a time (see
-   [§9](#9-handle-review-findings)).
-4. It writes `accreditation.md` with a recommended verdict, then asks you:
+1. The agent runs `S check idle-session-timeout design --prepare-review`. The script
+   keeps this version of the design with its fingerprint, writes a list of
+   everything the change alters, and names the reviewers:
 
-```text
-Agent: Do you approve this design? Reply approved, conditional (with conditions), or
-       rejected, and the approver identity to sign with.
-You:   approved, alex@example.com
-Agent: Human gates are "signed", so please sign it yourself. In your terminal, run:
-           specmaker accredit idle-session-timeout --verdict approved --by alex@example.com
-       and tell me when it's done.
+   ```text
+   round 1, version 9f0c…: 4 item(s) to mark
+   list: specmaker/changes/idle-session-timeout/reviews/design-r1-changes.md
+     reviewer consistency -> reviews/accredit-r1-consistency.md
+     reviewer readiness -> reviews/accredit-r1-readiness.md
+     reviewer security -> reviews/accredit-r1-security.md
+   ```
+
+2. It tells you how many reviewers will run, and spawns them. They are **fresh
+   sessions**: they see only the files, the ledger and the charter, never your
+   conversation.
+3. Each reviewer reads the whole design and marks every item on the list as **same**,
+   **stronger** or **weaker**. That way no requirement gets softer unnoticed, not even
+   in the third round of fixes. One "weaker" stays open until the item is
+   restored or you accept it by name.
+4. The agent walks you through each Blocker or Major, one at a time (see
+   [§9](#9-handle-review-findings)). Any edit after a review gets reviewed again.
+
+There is no verdict in this phase. When every finding is settled, the change moves
+on, and you decide on the design and the plan together:
+
+```bash
+S phase idle-session-timeout scrum
 ```
 
-You run the command in **your own terminal**. Touch your security key when it
-blinks:
+A wording fix in a design that is approved already needs one reviewer and one
+signature, and no sprint runs again: `S check <id> design --prepare-review --wording-only`,
+then `S ask <id> design --wording-only`.
 
-```text
-HUMAN GATE (signed): record verdict 'APPROVED' for design of change 'idle-session-timeout'
-Signing approvals/001-accredit.json as alex@example.com with /home/alex/.ssh/id_ed25519_sk (touch your security key if it blinks)...
-idle-session-timeout: verdict APPROVED recorded for alex@example.com (via signed)
-locked 5 design file(s). Any later edit breaks the lock and requires `amend`.
-```
-
-`approvals/001-accredit.json` states exactly what you approved:
-
-- the change
-- the verdict and its conditions
-- a digest of the locked design files
-- your identity and the time
-
-`001-accredit.json.sig` is your signature over that statement. Every later
-gate verifies it before trusting the verdict. So does `S status`, and so does
-CI (§20).
-
-Statements form a **chain**. Each one carries a sequence number, the hash of
-the previous statement, the change's unique ID and the repository's identity.
-The script checks the following:
-
-- The chain has no gaps.
-- Every statement is signed by the approver it names.
-- Every decision in `change.json` matches its statement field for field.
-- Every statement belongs to a decision.
-- Decisions still mean what was signed:
-  - A verdict still matches the locked design.
-  - A sprint sign-off still matches its gate record, its verifier report and
-    the approved requirements it covered.
-  - The sprint has not been rewound since its sign-off.
-  - A request's status follows from its signed decision.
-
-So editing `change.json`, removing or reordering a statement, copying one in
-from another change, or restoring an old sign-off after a rewind is reported
-as an error. Then the agent confirms with
-`S status` and runs `S phase idle-session-timeout scrum`.
-
-**Why signatures?** In testing, an agent that could not ask its question (a
-non-interactive OpenCode run) approved the design itself, using the name in
-`project.md`'s Approvers list. Asking for a typed name at a terminal doesn't
-fix that, because any program running under your account can fake a terminal.
-Running inside a sandbox doesn't fix it either: fake terminals work inside
-sandboxes, and the approval record lives in the project folder the agent may
-write. What an agent cannot produce is a signature from a key it can't use.
-
-The same applies to all human gates: the verdict, sprint sign-offs,
-change-request decisions (`cr decide`), discarding code (`rewind`),
-amendments that need approval (`--over-budget`, `--wording-only`), and changing
-the appetite after the design is approved.
-
-| `Human gates:` | What a decision needs | Can an agent fake it? |
-|---|---|---|
-| `signed` (default) | An SSH signature from a key in the allowed signers file, over a statement of exactly what is approved | Not with a hardware key (needs a touch). With a software key, only if the agent can read the key or use your SSH agent. In CI against a signer list the agent can't change: no |
-| `terminal` | A name typed at an interactive terminal | Yes, with a fake terminal. Each record notes its terminal and parent processes, and `status` warns when one came from inside an agent |
-| `chat` | `--by "<name>"`, recorded by the agent after you say so | Yes; it relies on the model obeying |
-
-**Where enforcement happens.** On your machine the agent can edit files, so
-local checks catch mistakes and detect tampering, but a determined agent
-could also edit the signer list if your user can write it. Protect it
-(§3), and let **CI be the place that enforces**: `verify --require-signed`,
-run against a signer list that lives in CI configuration.
-
-**Changing modes.** If the `Human gates` line is missing or unreadable, the
-script uses `signed`. Each change keeps the mode it was created with, and the
-stricter of that and `project.md` applies to decisions recorded from then on.
-Decisions already recorded are checked against the mode their change was
-created with, so moving a project to signed mode does not fail its earlier
-history; `verify --require-signed` in CI demands signatures from every
-decision. Loosening an existing change
-(`S set <id> human_gates terminal|chat`) is itself a human gate, signed in
-signed mode. Every record shows how it was made (`via signed`,
-`via terminal` or `via chat`).
-
-Results: [`reviews/`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/),
-[`accreditation.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/accreditation.md),
-[`ledger.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/ledger.md)
+Results: [`reviews/`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/),
+[`ledger.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/ledger.md)
 
 ### 4.5 Scrum → `backlog.md`
 
@@ -690,7 +640,7 @@ lists the scenario IDs it **covers**, and each task lists its **files**:
 ```markdown
 #### S1 - As a team member, I want idle sessions to end, so that a token left on a shared laptop stops working
 - **Covers**: SESS-02.1, SESS-02.2, SESS-02.3
-- **Size**: L
+- **Size**: M
 - **Priority**: Must
 - **Depends**: S3
 - [ ] T1.1 Write failing tests for SESS-02.1, SESS-02.2, SESS-02.3 - files: tests/test_session.py
@@ -700,7 +650,7 @@ lists the scenario IDs it **covers**, and each task lists its **files**:
 
 | Sprint | Goal | Stories | Points |
 |---|---|---|---|
-| 1 | Idle sessions expire; active ones keep working | S3, S1 | 6 |
+| 1 | Idle sessions expire; active ones keep working | S3, S1 | 4 |
 | 2 | No session outlives 12 hours | S2 | 2 |
 ```
 
@@ -725,8 +675,8 @@ summed and trackers get the number they expect. A team that keeps points writes
 
 | Limit | Default | Change it |
 |---|---|---|
-| Appetite: the most sprints a change is worth | 3 (full), 1 (lite) | `S set <id> appetite 4`; a human gate once the design is approved |
-| Capacity of a sprint | 8 points | `project.md` → `Sprint capacity`; a backlog may state less |
+| Appetite: the most sprints a change is worth | 3 (full), 1 (lite) | `S set <id> appetite 4`; signed again once the design is approved |
+| Capacity of a sprint | 8 points; 5 on lite | `project.md` → `Sprint capacity`; a backlog may state less |
 | Failed attempts at one problem | 3 | `project.md` → `Max failed attempts` |
 | Hours of work on one story | 6, without the time spent waiting for a person | `project.md` → `Max hours per story` |
 
@@ -734,79 +684,129 @@ The limits do not depend on how fast the agent writes. They are starting points:
 adjust them from what your retros show. Points leave out the effort of writing
 code, so if people write much of it, set a capacity that allows for that.
 
-All of this applies to changes created by version 0.5.0 or later. A change
-already in flight keeps its points, its epics and the checks it started with.
 Details: [sizing.md](../skills/specmaker/references/sizing.md).
 
-**Approving the plan starts implementation.** Nothing is built until a person
-approves the complete tree and the sprint plan. This is a human gate, like the
-design verdict, and is signed in signed mode:
+**One decision starts the build.** Nothing is built until you approve the design, the
+complete plan and the appetite, all in one signature. The agent asks:
 
 ```bash
-S phase idle-session-timeout sprint
-# ERROR   plan: the backlog and sprint plan are not approved: a person runs `approve-plan idle-session-timeout`
-S approve-plan idle-session-timeout --by alex@example.com      # you run this, as with accredit
-# idle-session-timeout: plan approved by alex@example.com (via signed)
-S phase idle-session-timeout sprint
+S ask idle-session-timeout design
 ```
 
-`project.md` → `Plan approval: full | all | off` controls this:
+```text
+To decide: the design and plan of idle-session-timeout
+  new or changed: design, plan, appetite
+  design file: record
+  changes in areas/identity/session.md: modified SESS-02
+  ...
+  reviews: 1 round(s), preset quick, 4 report(s) in the last one
+  sprint 1: S3 (XS, 3 file(s)) Enabler: injectable UTC clock for the session store
+  sprint 1: S1 (M, 2 file(s)) As a team member, I want idle sessions to end, ...
+  sprint 2: S2 (S, 2 file(s)) As a security officer, I want every session to end ...
+  appetite: at most 3 sprint(s)
+waiting in specmaker/changes/idle-session-timeout/pending.json: a person runs `specmaker sign idle-session-timeout`
+```
 
-- `full` (default): required on the full track
-- `all`: required on every change
-- `off`: never required
+`ask` repeats every check first and refuses while anything is open. Something you accept
+although a check objects is named, with your reason:
+`--accept weaker:SESS-02.1 "29 minutes is enough"`.
 
-Ticking tasks doesn't count as a plan change. Adding, removing or editing
-stories, tasks or the sprint plan does: the next `sprint-start` then asks for a
-new `approve-plan`.
-
-**One decision for the design and the plan.** With
-`Plan approval timing: with-verdict` in `project.md`, the agent drafts
-`backlog.md` during accreditation, after the findings converge, and you approve
-both in one signed decision:
+You answer in **your own terminal**:
 
 ```bash
-S accredit idle-session-timeout --verdict approved --by alex@example.com --with-plan
+specmaker sign idle-session-timeout
 ```
 
-You review the same things as in two steps; only the second signature goes. The
-backlog must pass `check`, and the statement binds its digest, so a plan edited
-afterwards needs `approve-plan` again. `--with-plan` also works for a single
-change without the setting. The setting applies only where a plan approval is
-due (`Plan approval`), and never to a docs-only change or a `conditional`
-verdict: conditions must become stories first, so that plan is approved
-separately. The default, `separate`, keeps two decisions.
+`sign` runs the checks once more, shows the same list, and asks: approve, reject or
+cancel. On approve, touch your security key when it blinks. On reject, you say what is
+wrong, the design or the plan, and why; the change goes back to that phase.
+
+From then on the design is **locked**. An edit of the record, a probe note or a contract
+draft stops the work until it is put back or the design is reopened on purpose (`amend`).
+Ticking tasks doesn't count as a plan change. Adding, removing or editing stories, tasks
+or the sprint plan does: `ask design` and `sign` again. That shows only what changed, and
+no design review runs again.
+
+Each decision is **committed on its own**, before any other work. `sign` prints the
+command.
+
+### What a signature covers
+
+`approvals/001-design.json` is a statement of exactly what you approved:
+
+- the fingerprint of every design file, of the plan, and of each reviewer's report
+- the appetite, the quality gates, everything you accepted by name
+- your name and the time, the change, the repository, and the hash of the statement
+  before it
+
+`001-design.json.sig` is your signature over it. Each later step checks the chain:
+no gaps, every signature valid, `change.json` equal to what the statements say, no
+covered file changed. So editing `change.json`, removing a statement, copying one in from
+another change, or replacing a report after you signed is reported as an error.
+
+**Why signatures?** In testing, an agent that could not ask its question (a
+non-interactive OpenCode run) approved the design itself, using the name in
+`project.md`'s Approvers list. Asking for a typed name at a terminal doesn't
+fix that, because any program running under your account can fake a terminal.
+Running inside a sandbox doesn't fix it either: fake terminals work inside
+sandboxes, and the approval record lives in the project folder the agent may
+write. What an agent cannot produce is a signature from a key it can't use.
+
+| You sign | With |
+|---|---|
+| A design with its plan and appetite; a docs-only change | `ask <id> design` |
+| Each sprint (on lite, this one also covers the design) | `ask <id> sprint N` |
+| A decision on change requests | `ask <id> request CR-001 --outcome ...` |
+| Taking back code | `ask <id> rewind --to ...` |
+| Ending a change that was signed or agreed | `ask <id> drop` |
+| An amendment over the limit, a looser mode, a lost starting point | `ask <id> amend --over-budget`, `mode unsigned`, `baseline` |
+
+| `Human gates:` | What a decision needs | Can an agent fake it? |
+|---|---|---|
+| `signed` (default) | `sign` in a terminal, with an SSH key from the allowed signers file | Not with a hardware key (needs a touch). With a software key, only if the agent can read the key or use your SSH agent. In CI against a signer list the agent can't change: no |
+| `unsigned` (for trials) | The agent runs `sign --approve --by "<name>"` or `sign --reject "<reason>" --wrong <what> --by "<name>"` after you answered in chat | Yes; it relies on the model obeying. Each statement and `status` say so |
+
+**Where enforcement happens.** On your machine the agent can edit files, so
+local checks catch mistakes and detect tampering, but a determined agent
+could also edit the signer list if your user can write it. Protect it
+(§3), and let **CI be the place that enforces**: `verify --require-signed`,
+run against a signer list that lives in CI configuration.
+
+**Changing modes.** If the `Human gates` line is missing or unreadable, the
+script uses `signed`. The stricter of `project.md` and the mode a change started
+with applies. Loosening a change is itself a signed decision:
+`S ask <id> mode unsigned --reason "..."`.
 
 **Spikes first.** Each unknown of class `spike` needs a spike story with
 `**Resolves**: U<n>`. Stories that build a requirement it affects must list
 the spike under `**Depends**` and run in a later sprint; `check` enforces both,
 and warns when a spike is not in sprint 1.
 
-Result: [`backlog.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/backlog.md)
+Result: [`backlog.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/backlog.md)
 
-### 4.6 Sprint → code, evidence, sign-off
+### 4.6 Sprint → code, evidence, signature
 
 ```text
 @specmaker-sprint start sprint 1
 ```
 
 ```bash
-S sprint-start idle-session-timeout 1    # records the git base commit
+S sprint-start idle-session-timeout 1    # records where the code stood
 ```
 
-`sprint-start` refuses if any code outside `specmaker/` changed since the last
-checkpoint (design approval, a sprint sign-off or a rewind), committed or not.
+`sprint-start` refuses if code changed since the last signature that no approved
+design lists. Work of teammates that is on main doesn't count.
 Code written before its sprint is unplanned work:
 
 ```text
-specmaker: code outside specmaker/ changed since the last checkpoint (design approval, 34a5171959), before implementation was allowed to start:
-  src/session.py
-Revert it (or commit/stash unrelated work elsewhere), or a person accepts it: `sprint-start idle-session-timeout 1 --accept-prior "<reason>"` (a human gate).
+specmaker: this code was changed, and no signature covers it:
+    src/session.py
+  Revert it, or the user accepts it: `sprint-start idle-session-timeout 1 --accept early-code:all "<their words>"`
 ```
 
 For each story, the agent:
 
-1. writes failing tests named with scenario IDs
+1. writes failing tests with the scenario IDs in their names
 2. implements the code
 3. runs the tests
 4. ticks the tasks
@@ -826,54 +826,57 @@ records a deviation (see [§13](#13-handle-deviations-and-change-requests)).
 Then it collects evidence:
 
 ```bash
-S gates idle-session-timeout 1                                      # runs project.md Quality Gates (per component with a system map)
-S trace idle-session-timeout --out reviews/sprint-01-trace.md       # scenario -> story -> test
+S gates idle-session-timeout 1     # runs the Quality Gates and reads which scenarios passed
+S trace idle-session-timeout       # scenario -> story -> result -> test
 ```
 
 A **fresh-context verifier** compares the record with the diff and
 the tests, in both directions: is everything the design fixes built with the
-same values, and does the design ask for everything that was built? It writes `reviews/sprint-01-verification.md`, ending with `Verdict: PASS`. Then the
-agent asks you:
+same values, and does the design ask for everything that was built? It writes
+`reviews/sprint-01-verification.md`, ending with `Verdict: PASS`, and names the code it looked at
+(`- Code: <fingerprint>`, printed by `gates`). Code that changes afterwards needs new gates and
+a new report. Then the agent asks:
 
-```text
-Agent: Do you sign off sprint 1? Reply yes with your approver identity, or tell me what is missing.
-You:   yes, alex@example.com
-Agent: Please run in your terminal:
-           specmaker signoff idle-session-timeout 1 --by alex@example.com
+```bash
+S ask idle-session-timeout sprint 1
 ```
 
-**Read the code of every M and L story before you sign**, or have someone you
-name read it. The agent gives you the `git diff` command for each
-(`S check <id> sprint:1` prints them, and so does `signoff`), and signing
-confirms it. For XS and S stories the evidence
-is enough.
+```text
+To decide: sprint 1 of idle-session-timeout
+  stories: S3, S1
+  changed files: 3
+  a person reads the code of S1 (M): git diff 34a5171959 -- src/notes/session.py tests/test_session.py
+```
 
-As with the verdict, you run it and touch your key. The signed statement binds
-the sprint run, the digest of the gate record, the verifier report's name and
-digest, the stories whose code you confirm was read, and every deviation and
-finding you accept. Re-running gates or replacing the report after you sign is
-detected. In `terminal` mode you type your name instead; in `chat` mode the
-agent runs the command with `--by` itself.
+**Read the code of every M and L story before you sign**, with the `git diff` command
+that `ask` prints. `sign` asks for each one whether you did, and without a yes it can't be
+approved. For XS and S stories the evidence is enough.
 
-The sign-off is refused if:
+`ask` refuses if:
 
 - a task is open, or a deviation is unresolved
-- the gates failed, or ran on a different commit
-- the verifier said FAIL
-- the design lock is broken
-- a file outside the boundary changed without being recorded
-- a covered scenario has no test
-- the verifier's report has no Design conformance table, or it has rows
-  that do not match and the report has no Blocker or Major finding
-- a Major finding is open. Have it fixed, or accept it yourself with
-  `--accept-findings "<reason>"`
+- a gate failed, or the code changed since the gates or the verifier ran
+- the verifier said FAIL, or its report has no Design conformance table
+- the design was edited, or a file outside the plan changed without being recorded
+- a test of a covered scenario failed
 
-Before you confirm, `signoff` prints every deviation and accepted finding.
-They are part of the statement you sign.
+and until you accept it by name, with your reason, also if:
 
-Results: [`sprints/`](../examples/acme-notes/specmaker/changes/idle-session-timeout/sprints/),
-[`sprint-01-gates.json`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-gates.json),
-[`sprint-01-trace.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-trace.md)
+| Open | Accept it with |
+|---|---|
+| a covered scenario whose test is missing or was skipped | `--accept gap:SESS-02.3 "checked by hand on ..."` |
+| a Major finding of the verifier | `--accept finding:G1 "..."` |
+| a finished story none of whose files changed | `--accept unchanged:S2 "..."` |
+
+`sign` shows all of that, every deviation, and new lines in the ignore files of scanners. It
+becomes part of what you sign. If you **reject**, say whether the code or the design is wrong. The
+sprint stays active: the code is corrected and checked again, or the design is reopened with
+one `amend`.
+
+Results: [`sprints/`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/sprints/),
+[`sprint-01-gates.json`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-gates.json),
+[`approvals/`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/approvals/),
+[`sprint-01-trace.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-trace.md)
 
 ### 4.7 Retro → lessons, archive
 
@@ -904,9 +907,9 @@ S archive idle-session-timeout
 Archive copies the approved blocks of section 8 into the master, then reads it
 again: every block must be there word for word, and nothing else may have changed.
 The record's header says Built, and the change folder moves to
-`specmaker/archive/2026-11-24-idle-session-timeout/`.
+`specmaker/archive/2026-11-13-idle-session-timeout/`.
 
-Result: [`retro.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/retro.md)
+Result: [`retro.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/retro.md)
 
 ## 5. Small change (lite track)
 
@@ -921,14 +924,25 @@ Differences from the full track:
 |---|---|
 | ideate settles sections 1 to 5 first | skipped; a few questions fill them in propose |
 | the record: all fields, and all six topics in section 8 | the same eight sections with fewer fields; structure and interfaces are answered, the other topics when they change |
-| consistency and readiness reviews required; standard preset | readiness review required; quick preset (consistency + readiness) |
-| appetite: 3 sprints by default | 1 sprint by default |
-| accreditation record: preset, rounds, finding table, comprehension check, residual risks | a 4-line `accreditation-lite.md`; one round unless a Blocker stays open |
-| retro: metrics table, what helped and hurt, lessons | a 3-line `retro-lite.md`: what shipped, drift, one lesson (or `none: <why>`) |
-| a human approves the plan before the sprint (`Plan approval: full`, the default) | no plan approval unless `Plan approval: all` |
+| 2, 5 or 7 reviewers by preset; `security` also for login, secrets, personal data or payments | consistency and readiness; `security` for a new dependency or service |
+| appetite: 3 sprints by default | 1 sprint of at most 5 points |
+| you sign the design with its plan, then each sprint | you say yes in chat, and sign **once**, after the sprint |
+| retro: metrics table, what helped and hurt, lessons | a short `retro-lite.md`: what shipped, drift, one lesson (or `none: <why>`) |
 
-Everything else is unchanged: requirements with IDs, every task naming its files, a
-human verdict, gates, a verifier and a human sign-off. A lite change that
+Before the build, the agent shows you the design, the review and the plan, and asks. Your
+answer goes on record in your words:
+
+```bash
+S phase copy-note-link sprint --agreed "Yes, build it"
+```
+
+That command repeats every check and locks the design. It refuses, and names
+`S set copy-note-link track full`, when the change needs more than one sprint of 5
+points or a spike, has a decision that is costly to reverse, changes a contract,
+removes a requirement, or touches login, secrets, personal data or payments.
+
+Everything else is unchanged: requirements with IDs, every task naming its files,
+gates, test evidence, a fresh verifier and a person who signs. A lite change that
 modifies a requirement covers all of that requirement's scenarios in its
 backlog, not only the one that changed.
 
@@ -947,8 +961,8 @@ requirement and opens a lite change instead. The master changes only through
 `archive`.
 
 A skip fix committed while a change waits to start its next sprint makes that
-`sprint-start` stop: code changed since the last checkpoint, and a person
-accepts it with `--accept-prior "<reason>"` or it is reverted. The
+`sprint-start` stop: no design lists that code. Accept it
+(`--accept early-code:all "<reason>"`), or revert it. The
 [tracks walkthrough](walkthrough-tracks.md) shows both cases.
 
 ## 7. Adopt specmaker in an existing codebase
@@ -964,8 +978,8 @@ The agent:
 
 1. runs `S init` and fills `project.md` from what it can see (CI config, test
    command, stack), asking about anything it cannot verify
-2. runs `S new baseline-session --track lite`, then
-   `S set baseline-session docs_only true`
+2. runs `S new baseline-session --track lite --kind docs`: a change of the design that
+   builds nothing
 3. fills the record. Section 8 adds a page whose requirements describe **current**
    behaviour, citing code in comments:
 
@@ -977,9 +991,9 @@ The system SHALL accept a session token until the user signs out.
 <!-- code:src/notes/session.py:41 -->
 ```
 
-4. runs a quick-preset accredit, and you confirm "yes, that is really how it behaves"
-5. goes straight from accredit to retro (`S phase baseline-session retro`),
-   then archives
+4. runs the two reviewers and `S ask baseline-session design`; with your signature you
+   confirm "yes, that is really how it behaves"
+5. goes straight to retro (`S phase baseline-session retro`), then archives
 
 Now `docs/design/areas/identity/session.md` exists, and the next real change
 can modify it. The example's page was made this way:
@@ -987,19 +1001,25 @@ can modify it. The example's page was made this way:
 
 ### Drop a change
 
+**A draft**, on which nobody signed or agreed anything, is deleted with its record, and
+the ID is free again. The agent asks you first:
+
 ```bash
 S archive share-by-mail --dry-run --dropped "Customers use the existing export"
 S archive share-by-mail --dropped "Customers use the existing export"
 ```
 
-- As long as no person decided anything on it, a change is only a draft: its folder
-  and its record are deleted, and the ID is free again. The agent asks you first.
-- After that, dropping it is a human gate (`--by`, as for `accredit`). The
-  record stays, marked Dropped, and the folder moves to the archive.
-- Code of the change must be gone first. Rewind its sprints (§13). The command
-  lists files that still differ from what they would be without the change; if one
-  is a teammate's or another change's work, or others need it, accept it by name:
-  `--accept unchanged:src/export.py "the fix for the empty file is needed anyway"`.
+**After that**, ending it is a decision that you sign. The record stays, marked Dropped,
+and the folder moves to the archive:
+
+```bash
+S ask share-by-mail rewind --to change                                 # only if a sprint started: takes its code back; you sign
+S ask share-by-mail drop --reason "Customers use the existing export"  # you sign
+```
+
+`ask drop` lists files that still differ from what they would be without the change. If one
+is a teammate's or another change's work, or others need it, accept it by name:
+`--accept unchanged:src/export.py "the fix for the empty file is needed anyway"`.
 
 The master is untouched. If the idea returns later, `S new share-by-mail --again`
 starts it as `share-by-mail-2`; roadmap rows and `depends_on` follow the newest
@@ -1033,13 +1053,14 @@ stopped:
 ```bash
 S status
 # idle-session-timeout - Idle session timeout
-#   track full, phase SPRINT, human gates: terminal
-#   artifacts: record, accreditation.md, backlog.md, retro.md (missing), 2 requirement(s), 3 decision(s), 4 review(s)
-#   accreditation: approved by Alex Chen at 2026-11-06T... (via terminal)
+#   track full, phase SPRINT, decisions: signed
+#   artifacts: record, backlog.md, retro.md (missing), 2 requirement(s), 3 decision(s), 9 review(s)
+#   design: approved by Alex Chen at 2026-11-06T... (approvals/001-design.json)
 #   backlog: 2/3 stories, 4/6 tasks, 2 sprint(s) planned
+#   appetite: at most 3 sprint(s), 5 points each
 #   sprint 1: signed-off by Alex Chen
 #   sprint 2: active
-#   next: Continue sprint 2 (skill: specmaker-sprint); finish with `signoff idle-session-timeout 2`.
+#   next: Continue sprint 2 (skill: specmaker-sprint); ...
 ```
 
 The agent also reads `ledger.md`, so it knows what was decided. A half-written
@@ -1069,18 +1090,22 @@ S ledger idle-session-timeout --kind declined \
 ```
 
 Declined and decided items are in the ledger, and every reviewer reads the
-ledger, so the next round won't re-raise them. A re-review runs only the lenses
-that raised Blockers or Majors, and only on the changed sections. Reviews stop
-after the round cap (default 2 re-review rounds). Anything left is listed in
-`accreditation.md` for you to accept or reject.
+ledger, so the next round won't re-raise them. After an edit,
+`check <id> design --prepare-review` names who reviews it: consistency, each reviewer whose
+Blocker or Major was fixed, and zoom-out if the preset has it. New defects are hunted
+for two re-review rounds at most (`project.md`). What is still open then, you have fixed or
+carry into the plan, and `sign` shows it.
 
-A Blocker is never declined. `accredit` refuses a verdict while a Blocker in
-a lens's latest report has no later round and no ledger entry that contests or
-escalates it (`--kind contested` or `escalated`), or makes it a condition of a `conditional`
-verdict (`--kind condition`). The ledger is append-only, so the latest
-entry for a finding stands. It also refuses incomplete reports (no
-`Verdict:` line or no `## Findings`), and a report whose verdict disagrees
-with its findings (FAIL without a Blocker, or a Blocker without FAIL).
+**A Blocker is never declined.** Until it is fixed and reviewed again, or settled in the ledger,
+the change doesn't move on: `--kind contested` with evidence, `escalated` with your ruling, or
+`condition`, which carries it into the plan as a story that names the entry (`L-NNN`). The
+ledger is append-only, so the latest entry for a finding stands. The script also refuses
+incomplete reports (no `Verdict:` line or no `## Findings`), a report about another version,
+one that leaves an item unmarked, and one whose verdict disagrees with its findings.
+
+**"Weaker" is a finding of its own.** When a reviewer marks an item as weaker, restore it, or
+accept it by name at the approval: `--accept weaker:SESS-02.1 "<your reason>"`. It stays
+on the list until then, however often the text is edited.
 
 ## 10. Control review cost and reviewer model
 
@@ -1095,26 +1120,22 @@ Set the default in `project.md`:
 ```markdown
 ## Review Policy
 - Default preset: standard
-- Lite track preset: quick
 - Max re-review rounds: 2
 - Reviewer model: a different model family from the drafting model, when available
 ```
 
-Override it for one change by saying so: "use the deep preset for this one". The
-agent always states the reviewer count before dispatching. Check that number
-before you say yes. Only the readiness reviewer is required on the lite track,
-and consistency plus readiness on the full track; the rest is the preset's
-choice. The `security` reviewer runs only when the change touches auth,
-secrets, personal data or payments, and `codebase` only in the deep preset. A
-routine lite change shows two reviewers (the quick preset), or three when it
-touches one of those areas. If the agent proposes seven for a routine change,
-say "use the quick preset".
+Lite changes always start with `quick`. For one change, ask for a **stronger** preset:
+"use the deep preset for this one" (`S set <id> preset deep`). A weaker one than the
+project's default is refused. The script adds `security` to any preset when the record
+names a new dependency or service and, on full, when it says that login, secrets,
+personal data or payments are touched. The agent always states the reviewer count before
+dispatching. Check that number before you say yes.
 
 **What the skills cost in context.** Only the short descriptions of the seven
 skills are always loaded, about 1,100 tokens in all. A phase then loads its own
 `SKILL.md` plus the shared rules it names first: `conventions.md`, and
-`review-protocol.md` for the review phases. The heaviest phase, accredit, loads
-about 5,500 tokens, once, and the others 2,600 to 5,400. Reviewers load their
+`review-protocol.md` for the review phases. No phase loads more than about
+6,500 tokens, once. Reviewers load their
 own persona file, in their own fresh context. A test holds a ceiling on each
 phase's load, so a skill that grows past it gets noticed.
 
@@ -1174,21 +1195,13 @@ Agent: I can't run an isolated reviewer here. Open a NEW session in this project
 
 ## 12. Tag tests with scenario IDs
 
-The trace and the sign-off look for the scenario ID text (for example
-`SESS-02.3`) anywhere in test files. Name the test after the ID **and** put the
-dotted form in a comment, docstring or title.
-
-Files count as tests when:
-
-- their path contains `test/`, `tests/`, `__tests__/`, `spec/`, `specs/`,
-  `e2e/` or `integration/`, or
-- their name matches `test_*`, `*.test.*`, `*_test.*`, `*.spec.*` or
-  `*Test.*`, or
-- they are `.feature` files.
+A scenario counts as proven when a test **with its ID in the name** passed in the results
+file of a quality gate (§3). Write `SESS-02.3`, or `SESS_02_3` where the language allows no
+other characters. An ID in a comment or docstring proves nothing, and a skipped test
+doesn't either.
 
 ```python
 def test_idle_session_expires__SESS_02_3(self):
-    """covers: SESS-02.3"""
 ```
 
 ```ts
@@ -1198,21 +1211,24 @@ it("SESS-02.3 idle session expires", () => { /* ... */ });
 
 ```java
 @Test
-@DisplayName("SESS-02.3 idle session expires")
-void idleSessionExpires() { }
+void idleSessionExpires_SESS_02_3() { }     // the method's name counts, a @DisplayName may not reach the report
 ```
 
 ```go
-// covers: SESS-02.3
 func TestIdleSessionExpires_SESS_02_3(t *testing.T) { }
 ```
 
 ```gherkin
-@SESS-02.3
-Scenario: Idle session expires
+Scenario: SESS-02.3 Idle session expires
+  # the ID goes into the name: a tag doesn't reach the results file
 ```
 
-Check the result at any time:
+A scenario that only a person can check is accepted by name when the sprint is asked for
+approval: `--accept gap:SESS-02.3 "<how it was checked, and by whom>"`.
+
+Before the tests run, `trace` and `coverage` look for the IDs in test files: files whose path
+contains `test/`, `tests/`, `__tests__/`, `spec/`, `specs/`, `e2e/`, `it/` or `integration/`, whose name
+starts with `test_`, or ends in `test`, `tests`, `spec` or `steps` after a `.`, `_` or `-`, or in `Test` or `Tests`, and `.feature` files:
 
 ```bash
 S trace idle-session-timeout              # this change's scenarios
@@ -1223,14 +1239,14 @@ S coverage --capability identity/session  # all scenarios of the master
 
 **During a sprint, a file outside the plan must change** (for example, a shared
 fixture). The agent asks you, then adds it under `## Deviations` in the sprint
-file before editing it. You accept each one by name when you sign off:
+file before editing it. `sign` shows you each one, and it becomes part of what you sign:
 
 ```markdown
 ## Deviations
 - [x] `tests/conftest.py` - shared FakeClock fixture also used by test_notes.py (L-007)
 ```
 
-If an undeclared file changed, sign-off fails:
+If an undeclared file changed, `ask` refuses:
 
 ```text
 ERROR   boundary: src/unplanned.py changed but is outside the sprint's task files; revert it
@@ -1244,7 +1260,7 @@ ERROR   boundary: src/unplanned.py changed but is outside the sprint's task file
   configuration and pipeline files no setting counts as invisible.
 - If anything is observable, or it contradicts the record or the master, the
   agent stops, records `- [ ] <question>`, and asks you. An open `- [ ]`
-  deviation blocks sign-off.
+  deviation blocks the signature.
 
 ### Change requests: when someone asks for something different
 
@@ -1276,10 +1292,10 @@ Blockers are triaged at once. Everything else waits. During a sprint, the
 script refuses to accept a non-blocker into the backlog or design:
 
 ```text
-specmaker: sprint 2 is active and the sprint freeze is on: CR-001 can only be rejected or deferred now.
+ERROR   request: sprint 2 is active: CR-001 can only be rejected or deferred now. ...
 ```
 
-**2. Triage together at the sprint boundary.** After sign-off, the agent goes
+**2. Triage together at the sprint boundary.** After the signature, the agent goes
 through all parked requests (`S cr list`). For each one it fills
 `requests/CR-NNN.md`:
 
@@ -1301,49 +1317,43 @@ S impact idle-session-timeout --reqs SESS-03
 | Requirement | Scenarios | Stories (sprint: status) | Files (from tasks) | Tests |
 |---|---|---|---|---|
 | SESS-03 | SESS-03.1 | S2 (S2: signed-off) | src/notes/session.py<br>tests/test_session.py | tests/test_session.py |
-
-## Summary
-
-- Changed requirements: SESS-03
-- Signed-off sprints affected (reopen on re-approval): 2
-- In-progress sprints affected: none
-- Rewind candidate: `rewind idle-session-timeout --to sprint:2` discards all code since sprint 2 began
+...
 ```
 
 You decide each request: reject, defer, backlog or amend. Several requests
-with the same outcome go in one command. Like an approval, this is a human
-gate (in terminal mode you run it yourself):
+with the same outcome go in one question, which you sign:
 
 ```bash
-S cr decide idle-session-timeout CR-001 --outcome amend --class 2 --reason "Serves G2; night shift exceeds 12h"
+S ask idle-session-timeout request CR-001 --outcome amend --class 2 --reason "Serves G2; night shift exceeds 12h"
 ```
 
-**3. Discard work the change makes wrong (optional).** `rewind` is a human
-gate too.
+**3. Take back work the change makes wrong (optional).** You sign that too.
 
-| `--to` | Discards |
+| `ask <id> rewind --to` | Takes back |
 |---|---|
 | `head` | uncommitted changes only |
-| `sprint` | everything since the active or latest sprint started |
-| `sprint:N` | everything since sprint N started |
-| `change` | everything since the first sprint |
+| `sprint:N` | sprint N and every later one |
+| `change` | all sprints |
 
-Files under `specmaker/` are never touched. Before discarding, the script
-creates a backup branch `specmaker-backup/<change>/<timestamp>` and stashes
-uncommitted work. It then records the revert as a **new commit**, so history
-is not rewritten. Tasks of rewound sprints are unticked in `backlog.md`.
+`ask` lists each file it restores or deletes. Only files of these sprints are touched:
+`specmaker/`, `docs/design/` and teammates' work stay. `sign` first saves everything as it is,
+uncommitted work included, in a branch `specmaker-backup/<change>/<timestamp>`. Then it restores
+the files and commits. History is not rewritten, and the tasks of these sprints are open again.
+A file that another change signed on the same branch goes back to what that change signed.
 
 ```bash
-S rewind idle-session-timeout --to sprint:2 --cr CR-001
-# rewound. Backup branch: specmaker-backup/idle-session-timeout/20261125-083000
-# sprints 2 marked rewound; their tasks were unticked in backlog.md (L-008)
-# undo the code (specmaker/ state is kept): `git checkout specmaker-backup/idle-session-timeout/20261125-083000 -- . ':(exclude)specmaker'`
+S ask idle-session-timeout rewind --to sprint:2 --cr CR-001 --reason "The lifetime is per team now"
+specmaker sign idle-session-timeout
+# backup branch: specmaker-backup/idle-session-timeout/20261125-083000 (`git checkout <branch> -- <file>` brings a file back)
+# sprint 2 is taken back; the tasks are open again
 ```
 
-Skip the rewind when existing code can be adapted. Re-approval reopens the
+It refuses when the sprint is merged already, when another change has signed one of the files
+since this work began, or when a teammate changed one of the files on
+main. Skip the rewind when existing code can be adapted: the new approval reopens the
 affected sprints anyway.
 
-**4. Apply through the design, then re-approve.**
+**4. Apply through the design, then approve again.**
 
 ```bash
 S amend idle-session-timeout --cr CR-001 --to propose --reason "CR-001: per-team lifetime"
@@ -1357,21 +1367,18 @@ S amend idle-session-timeout --cr CR-001 --to propose --reason "CR-001: per-team
 The agent then works through the usual phases:
 
 1. Update only the affected design sections.
-2. Run a fresh-context re-review of just those sections.
-3. Ask you for the verdict.
+2. All reviewers of the preset read the design again, with a list of what changed since
+   the approved version.
+3. Re-plan the affected stories (`S impact idle-session-timeout` shows what changed).
+4. `ask design`, and you sign. On lite, you say yes in chat again.
 
-On re-approval the script compares the requirements with the snapshot taken
-at `amend` time, and reopens the affected sprints:
+The approval compares the requirements with the ones that were approved before, and reopens
+each signed sprint whose stories cover a changed one. A reopened sprint runs again **before**
+any later one, with fresh gates, a new verifier round and a new signature. Its files are
+named after the run, such as `sprint-02-run2-gates.json`; the signed ones never change.
 
-```text
-changed requirements since last approval: SESS-03
-sprint 2 REOPENED: its stories cover changed scenarios SESS-03.1; re-run it (`sprint-start idle-session-timeout 2`) and sign it off again
-```
-
-Scrum re-plans the affected stories (`S impact idle-session-timeout` now shows
-what changed since the snapshot). The reopened sprint runs again **before** any
-later sprint. Its sign-off needs fresh gates and a new verifier round; the
-script rejects evidence from the earlier run.
+A mistake in the design that shows up while you review a sprint needs no request: reject the
+sprint, say that the design is wrong, and that decision allows one `amend`.
 
 **Guard rails that keep noise down**
 
@@ -1380,13 +1387,14 @@ These are in `project.md` → Change Control:
 | Setting | Default | Effect |
 |---|---|---|
 | `Sprint freeze` | `on` | Mid-sprint, only blockers can be accepted |
-| `Max amendments per change` | `3` | Beyond it, `amend` needs `--over-budget "<reason>"`. Repeated amendments usually mean the approach was wrong; consider a new change from ideate |
+| `Max amendments per change` | `3` | Beyond it, you sign each one (`ask <id> amend --over-budget --reason "..."`). Repeated amendments usually mean the approach was wrong; consider a new change from ideate |
 
 The script also blocks a few things outright:
 
 - a new sprint while a request decided as `amend` is not yet applied
 - retro while any request is still parked or unapplied
-- an amendment after planning that doesn't name its requests (`--cr`)
+- an amendment that neither names its accepted requests (`--cr`) nor follows a rejected
+  sprint or design
 
 Retro reports request counts by outcome and source, so you can see where the
 churn comes from.
@@ -1421,8 +1429,8 @@ T3.1,Task,Add `Clock` type and `utc_now()` - files: src/notes/clock.py,S3,,,1,,,
 ```
 
 Import the CSV with the tracker's own importer, mapping `parent` to the
-epic/parent link. When the backlog has no epic or feature headings, the export of
-a change created by 0.5.0 or later adds the roadmap milestone as the Epic and
+epic/parent link. When the backlog has no epic or feature headings, the export
+adds the roadmap milestone as the Epic and
 the change as the Feature.
 
 | Tracker | `points` go to | `size` goes to |
@@ -1470,9 +1478,9 @@ S set other-change depends_on idle-session-timeout
 
 `archive other-change` is refused until `idle-session-timeout` is archived.
 Afterwards it is refused again with **base drift**, because the block it
-modifies changed underneath it. The agent then updates section 8 against the
-current text, runs `amend`, and gets it re-accredited. Nothing is lost
-silently.
+modifies changed underneath it. The agent then records that as a change
+request (`cr add`), you decide it as `amend`, and the agent runs `amend --cr`, updates section 8
+against the current text, and has it reviewed and approved again. Nothing is lost silently.
 
 ## 18. Grow into a system: the system map
 
@@ -1520,7 +1528,7 @@ Change: added
 - Capabilities: area-x/core
 - Depends on: none
 - Gates:
-  - test: `go test ./...`
+  - test: `gotestsum --junitfile build/tests.xml ./...` -> `build/tests.xml`
 
 ### Component: app-b
 Change: added
@@ -1570,7 +1578,7 @@ Change: added
 - Supports: app-b
 ```
 
-Accreditation locks it with the design. `check <id> system` shows the map as
+Your approval locks it with the design. `check <id> system` shows the map as
 it will be; `impact <id>` adds a Components section (touched components,
 those that depend on them, and the tools and scripts supporting them). Every
 task file in the backlog and every file a sprint changes must lie in a
@@ -1581,8 +1589,8 @@ together with the others, all or nothing.
 **Gates per component.** `gates <id> N` runs the gates of the components the
 sprint's changed files touch, of the users of any contract they change, of
 the components that depend on them, and of the tools and scripts that support
-them. A folder component's gates run inside its folder, so `go test ./...`
-tests only that component; a script's gates run from the project root. The
+them. A folder component's gates run inside its folder, so `./...`
+tests only that component, and its results file is looked for there; a script's gates run from the project root. The
 `project.md` gates run as well when a shared path or a file outside every
 component changed, or a component in scope has no gates of its own. A
 whole-repo check that must run in every sprint (a dependency guard, a licence
@@ -1596,10 +1604,10 @@ then:
 note: components in scope: app-b, lib-a, script-d
 note: project.md gates run too: no gates of their own: app-b, script-d
 --> test: make test
---> lib-a/test: go test ./... (in libs/lib-a)
+--> lib-a/test: gotestsum --junitfile build/tests.xml ./... (in libs/lib-a)
 ```
 
-Sign-off needs a passing run of exactly these gates.
+The signature needs a passing run of exactly these gates.
 
 **Contracts.** `Contracts` lists the files a component exposes to others
 (an OpenAPI file, a `.proto`, a header, an exports file); specmaker knows only
@@ -1719,7 +1727,6 @@ jobs:
         run: |
           for id in $(specmaker list --json | python3 -c 'import json,sys;[print(c["id"]) for c in json.load(sys.stdin)]'); do
             specmaker check "$id"
-            specmaker status "$id" | grep -q "LOCK BROKEN" && { echo "::error::$id design changed after accreditation"; exit 1; } || true
           done
       - name: The design is in order, and its scenarios have tests
         run: specmaker spec --lint && specmaker coverage --strict
@@ -1757,15 +1764,14 @@ In `project.md`:
 ```
 
 The agent then advances through phase gates on its own whenever the script's
-checks pass: ideate → propose, propose → accredit, scrum → sprint, and from one
-sprint to the next. It still stops for the **human gates**: the accreditation
-verdict, each sprint sign-off, change-request decisions, rewinds and gated
-amendments. Keep `Human gates: signed` with autopilot: the stop then needs a
-signature, not just the model obeying a rule.
+checks pass: ideate → propose, propose → accredit, accredit → scrum, and from one
+sprint to the next. It still stops for **your decisions**: the design with its plan, each
+sprint, change requests, rewinds and dropping a change. Keep `Human gates: signed` with
+autopilot: the stop then needs a signature, not just the model obeying a rule.
 
 **Non-interactive runs** (`opencode run`, CI): the agent cannot ask anything.
 Specmaker skills tell it to record design assumptions in the ledger and carry
-on within the phase. At any guided-mode phase gate, human gate, or
+on within the phase. At any guided-mode phase gate, decision of a person, or
 irreversible step, it ends the run with its question written out. Continue
 with `opencode run -s <session-id> "<your answer>"`.
 
@@ -1797,48 +1803,55 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `section 8 doesn't answer '<topic>'` | Add a block, or the line `- <Topic>: N/A: <reason>` before the first page |
 | `scenario ... is not covered by any story` | Add the ID to a story's `**Covers**` |
 | `task has no 'files:' boundary` | End the task line with `- files: path/a, path/b` |
-| `design changed after accreditation` | Undo the edit, or `S amend` to reopen the design on purpose |
-| `gates ran at <sha> but code changed since (...)` / `code has uncommitted changes the gates never saw` | Commit, then run `S gates <id> N` again: sign-off needs gates that ran on the code being signed off |
-| `the backlog and sprint plan are not approved` / `the backlog changed since the plan was approved` | A person reviews the plan and runs `S approve-plan <id>` (§4.5) |
+| `changed after it was approved` | Put the text back, `S amend` to reopen the design on purpose, or for a pure wording fix `S ask <id> design --wording-only` (§4.4) |
+| `the code changed since the gates ran` / `needs the line '- Code: ...'` | Commit, run `S gates <id> N` again, then a new verifier round: the evidence must be about the code being signed |
+| `the design is not approved` / `the plan changed after it was approved` | `S ask <id> design`, then a person runs `S sign <id>` (§4.5) |
+| `the user hasn't agreed to the design` | Lite: the user says yes in chat, and the agent runs `S phase <id> sprint --agreed "<their words>"` (§5) |
+| `lite isn't enough, because ...` | The change has something that needs the full track: `S set <id> track full`. After the go-ahead, take it in as a request first (`cr add`, `ask <id> request ... --outcome amend`, `amend --cr ...`), and then set the track |
+| `the design was edited after its last review` | Every edit is reviewed: `S check <id> design --prepare-review` names who reviews it |
+| `marks '...' as weaker` | Restore the item, or accept it by name: `--accept "weaker:<item>" "<reason>"` (§9) |
+| `doesn't mark ...` / `must say which version it reviewed` | The reviewer's report is unfinished or about an older version: dispatch a new reviewer |
+| `commit the last decision first` | Commit the statement on its own, with the command `sign` printed |
+| `nothing was signed, and everything is as it was` | The signature failed, for example because the key was not touched. Run `S sign <id>` again |
+| `Git can't tell what changed` | Usually a shallow clone: `git fetch --unshallow`. If the starting point is really gone: `S ask <id> baseline --reason "..."`, and sign |
 | `epic E2 (...) has no features` / `feature F3 (...) has no stories` | Complete the tree, or remove the empty epic or feature |
 | `XL (8 points) is too large to review safely` | Split the story: by scenario, by layer, or enabler first |
 | `sprint 2 holds 11 points, and its capacity is 8` | Move or split stories, or raise `Sprint capacity` in `project.md` if you can really review that much |
 | `the plan has 5 sprints, and the agreed appetite is 3` | Cut the plan, or decide the change is worth more: `S set <id> appetite 5` |
 | `STOP: S3 has reached its limit` | The agent must ask you. Tell it how to go on; it records that with `attempt <id> S3 --resume "..."` |
-| `code outside specmaker/ changed since the last checkpoint` | Revert work done ahead of the sprint (or stash unrelated work). If it should stay, a person accepts it with `--accept-prior "<reason>"` |
-| `this is a human gate, and human gates for this change are 'terminal'` (exit 3) | Working as intended: run the printed command yourself in an interactive terminal. Agents must not retry it |
-| `no allowed signers file exists` (exit 3) | Register yourself once: `S approvers add --principal <you> --key <key>.pub` (§3) |
-| `in signed mode --by must give your signer identity` | Add `--by <principal>`, the identity you registered with `approvers add` |
-| `'<name>' is not an approver` | That principal is not in the allowed signers file; `S approvers list` shows who is |
-| `the signature does not verify` | The key used to sign is not the one registered for that principal: set `SPECMAKER_SIGNING_KEY` to the right private key |
-| `the record differs from what was signed` / `signature does not verify` in `status` or `verify` | `change.json` or an approval statement was edited after signing. Restore it from git; if the decision really changed, sign a new one |
-| `is not referenced by any decision record` / `without gaps` | A decision record or a statement was deleted. Restore both from git; statements are append-only |
-| `requirements it covered ... changed after sign-off` / `was rewound after this sign-off` | The sprint's signed sign-off no longer describes it: re-run the sprint and sign it off again |
+| `this code was changed, and no signature covers it` | Revert work done ahead of the sprint (or stash unrelated work). If it should stay, accept it: `--accept early-code:all "<reason>"` |
+| `a person runs this in a terminal of their own` (exit 3) | Working as intended: run `specmaker sign <id>` yourself. Agents must not retry it |
+| `decisions are signed here, but no approver is registered` (exit 3) | Register yourself once: `S approvers add --principal <you> --name "<your name>" --key <key>.pub` (§3) |
+| `belongs to several approvers` | Your key is registered under several names: add `--by <one of them>` |
+| `is not the key of an approver` | The key that signs isn't in the allowed signers file: `S approvers list` shows who is; `SPECMAKER_SIGNING_KEY` chooses another key |
+| `it was edited by hand` / `was changed after ..., which covers it` | `change.json`, a statement or signed evidence was edited. Restore it from Git; if the decision really changed, ask for a new one |
+| `is gone, but ... decided it` / `change.json names ..., which is no valid statement` | A decision was deleted. Restore it from Git; statements are append-only |
+| `changed after sprint N, which covers it, was signed` | The signature no longer describes the sprint: run it again, and sign it |
 | `OpenSSH ... is too old` / `OpenSSH (ssh-keygen) is required` | Install OpenSSH 8.1+ (`openssh-client` on Linux/WSL2) |
-| `no gate run recorded` | Run `S gates <id> N` before sign-off |
+| `no gate run that can be read is recorded` | Run `S gates <id> N` before asking |
 | `contract '<c>/<k>' changed, but the record does not declare it` / `S1 changes contract ...` | `amend` the design: add `- <c>/<k>: compatible` or `breaking (D<n>)` under Contracts in section 7 |
 | `'<user>' uses '<contract>', which this change breaks, but no task changes '<user>'` | Add a story whose tasks update that component in this change |
 | `gate '<component>/<name>' was not run` / `ran ... but is now ...` | The sprint's scope or a gate command changed since the run (a shared file, a new component file, an edited gate): run `S gates <id> N` again |
 | `<file> changed but is outside the sprint's task files` | Revert it, or record it under `## Deviations`. Generated output in `build/`, `dist/` and similar folders belongs in `.gitignore` |
 | `'<path>' is not in the approved File boundary (section 7 of the record)` | Plan only files the record lists. If the file is needed, add it to the design (`amend` once approved) |
 | `File boundary names the folder ...` / `names no file` / `cannot read the File boundary entry ...` | List exact files, each entry opening with the path in backticks; a pattern only for generated output |
-| `Deviations has text outside a bullet` / `cannot read the finding ...` | Use the formats shown in the message: text in another form would be missed at sign-off |
-| `open Major finding(s): ...` | Fix them and run a new verifier round, or a person accepts them: `signoff ... --accept-findings "reason"` |
+| `Deviations has text outside a bullet` / `cannot read the finding ...` | Use the formats shown in the message: the person who signs would miss text in another form |
+| `G1: ... Correct it, or the user accepts it` | Fix the Major and run a new verifier round, or accept it: `--accept finding:G1 "<reason>"` |
 | `has no '## Design conformance' table` / `row(s) that do not match the design` | Run a new verifier round with the current persona: it lists what the design fixes and reports every difference as a finding |
-| `scenarios with no test referencing their ID` | Add tests named with the IDs (§12), or the human accepts with `--accept-gaps "reason"` |
-| `sprint N is active and the sprint freeze is on` | Working as intended: park the request; triage it at the sprint boundary, or mark it `--blocker` only if continuing would build something wrong |
-| `CR-NNN must be applied first` | A request decided as `amend` is waiting: `amend --cr CR-NNN`, re-accredit, then start the sprint |
-| `amendment budget reached` | Stop and discuss: re-ideate as a new change, or pass `--over-budget "<reason>"` with the human's agreement |
-| `the recorded gate run predates this sprint's (re)start` | A reopened or rewound sprint needs fresh evidence: run `gates` and a new verifier round |
-| `<report> is incomplete (no 'Verdict:' line or '## Findings')` | The reviewer did not finish: re-dispatch once, otherwise record the lens as `not run` (§9) |
-| `Blocker <report>#G1 is unresolved` | Fix it and re-review the lens (a new round), contest or escalate it in the ledger (`--kind contested\|escalated --ref <report>#G1`), or make it a condition of a `conditional` verdict (`--kind condition`) |
-| `L-00N declines Blocker ...` | A Blocker is never declined. Fix it, contest it with evidence, or make it a condition |
+| `its test is missing` / `its test was skipped` | Add a test with the ID in its name (§12), check that the gate names its results file (§3), or accept it: `--accept gap:<ID> "<reason>"` |
+| `has a failing test; that can't be accepted` | Fix the code or the test |
+| `sprint N is active: ... can only be rejected or deferred now` | Working as intended: park the request; triage it at the sprint boundary, or mark it `--blocker` only if continuing would build something wrong |
+| `CR-NNN must be applied first` | A request decided as `amend` is waiting: `amend --cr CR-NNN`, have the design reviewed and approved again, then start the sprint |
+| `... amendments are the limit` | Stop and discuss: start again as a new change, or a person signs one more (`ask <id> amend --over-budget --reason "..."`) |
+| `<report> is incomplete (no 'Verdict:' line or no '## Findings')` | The reviewer did not finish: dispatch a new one, or use cold-read mode (§11) |
+| `Blocker <report>#G1 is unresolved` | Fix it and have the same reviewer read it again, contest or escalate it in the ledger (`--kind contested\|escalated --ref <report>#G1`), or carry it into the plan (`--kind condition`) |
+| `L-00N declines Blocker ...` | A Blocker is never declined. Fix it, contest it with evidence, or carry it into the plan |
 | `removed requirement [X-01] ... has no story` / `**Removes** [X-01], which section 8 of the record does not remove` | Add a story with `**Removes**: X-01` whose tasks delete the code and tests; list only removed IDs |
-| `... a docs-only change builds nothing, so it can't retire IDs that tests or code name` | Make it a lite change (`S set <id> docs_only false`); its sprint updates the tests |
+| `... a docs-only change builds nothing, so it can't retire IDs that tests or code name` | Make it a code change (`S set <id> kind code`); its sprint updates the tests |
 | `X-01.2 ([X-01] is removed) is still referenced by ...` | Delete or rewrite the listed tests and code; `S trace <id>` shows the Removals table |
 | `'Purpose' of ... must be under 'Overview' and have at least 50 characters` | A new area page starts with what the capability is for |
 | `heading ... would be hidden from checks` / `code block is never closed` | Use only `#### Scenario:` headings inside a requirement; close every fence |
-| `'...' on ... changed since accreditation` | Another change was archived first; update section 8 against the current text, `amend`, re-accredit |
+| `'...' on ... changed since the design was approved` | Another change was archived first: `cr add`, `ask <id> request ... --outcome amend`, `amend --cr ...`, update section 8 against the current text, and have it reviewed and approved again (§17) |
 | Skills don't trigger | Check they are side by side in a scanned folder (§1); name them explicitly (`@specmaker`) |
 | Agent says it cannot find the specmaker folder | Install to a standard location (§1), or set `SPECMAKER_HOME` to the installed `specmaker` skill folder before starting the agent |
 
@@ -1852,34 +1865,37 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | Command | Example | Notes |
 |---|---|---|
 | `init` | `S init` | Idempotent; never overwrites `project.md` or `docs/design/`; with an existing design it starts a new workspace for it (§7) |
-| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--appetite N` is the most sprints it is worth (§4.5); `--again` starts a dropped feature again as `<id>-2` (§7) |
+| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--kind docs` for a change of the design that builds nothing (§7); `--appetite N` is the most sprints it is worth (§4.5); `--again` starts a dropped feature again as `<id>-2` (§7) |
 | `list` | `S list --json` | Active changes, plus the latest archived |
 | `status` | `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step** |
-| `check` | `S check add-sso design backlog` | `record system design backlog sprint:N all`, or nothing for automatic; `design` is the record with its section 8 and the map; exit 1 on errors |
-| `set` | `S set add-sso depends_on other` | Keys: `skip_specs`, `docs_only`, `title`, `track` (until accreditation; the phase follows, since the full track opens with ideate and the lite track has none), `depends_on`, `human_gates` (`signed`/`terminal`/`chat`; loosening is a human gate, `--by` names the approver), `appetite` (sprints; a human gate once the design is approved) |
-| `approvers add` | `S approvers add --principal alex@example.com --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file |
+| `check` | `S check add-sso design backlog` · `S check add-sso design --prepare-review [--wording-only]` | `record system design backlog sprint:N all`, or nothing for automatic; `design` is the record with its section 8 and the map; exit 1 on errors. `--prepare-review` keeps this version of the design, lists what changed and names the reviewers (§4.4) |
+| `set` | `S set add-sso depends_on other` | Keys: `title`, `track` (until the design is approved; the phase follows, since the full track opens with ideate and the lite track has none), `kind` (`code`/`docs`), `preset` (only stronger than the default), `appetite` (sprints; signed again once the design is approved), `depends_on`, `skip_specs`, `mode` (only `signed`; loosening is `ask <id> mode unsigned`) |
+| `approvers add` | `S approvers add --principal alex@example.com --name "Alex Chen" --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file, with the name that the design shows |
+| `approvers end` | `S approvers end --principal alex@example.com [--date 2026-12-01] [--file PATH]` | A lost key, or a person who left: signs nothing from that day on; earlier decisions still verify |
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
 | `verify` | `S verify [<id>] --require-signed [--require-hardware] [--allowed-signers PATH] [--base REF]` | Verify the signed decision chain of active and archived changes (CI); `--base` also fails if any approval file was deleted or edited since REF; exit 1 on any problem |
-| `phase` | `S phase add-sso accredit` | One step forward, only if the entry gate passes |
-| `ledger` | `S ledger add-sso --kind declined --ref r1-critic#G2 "reason"` | Kinds: `decision` (design or process choice); `contested`, `escalated`, `declined`, `condition` (outcome of a review finding, with `--ref <report>#G<n>`); `question`, `answer`, `deviation`, `note`; `escaped` (an unknown found after accreditation that the register did not list; `status` counts them). No text prints the ledger |
-| `accredit` | `S accredit add-sso --verdict conditional --condition "add audit log" --by alex@example.com` | Human verdict; locks the design. `signed` mode: you run it and sign (`--by` is your approver identity). `terminal`: you run it and type your name. `chat`: the agent adds `--by "<name>"`. `--with-plan` approves `backlog.md` and its sprint plan in the same decision (implied by `Plan approval timing: with-verdict`) |
+| `phase` | `S phase add-sso accredit` · `S phase add-sso sprint --agreed "<the user's words>" [--accept weaker:<item> "<reason>"] [--accept early-code:all "<reason>"]` | One step forward, only if the entry gate passes. `--agreed` is the go-ahead on lite (§5) |
+| `ledger` | `S ledger add-sso --kind declined --ref r1-critic#G2 "reason"` | Kinds: `decision` (design or process choice); `contested`, `escalated`, `declined`, `condition` (outcome of a review finding, with `--ref <report>#G<n>`); `question`, `answer`, `deviation`, `note`; `escaped` (an unknown found after the approval that the register did not list; `status` counts them). No text prints the ledger |
+| `ask` | `S ask add-sso design` · `S ask add-sso sprint 2 --accept gap:SSO-01.2 "checked by hand"` | Repeats every check, then leaves the question in `pending.json` for a person. Each kind below takes `--reason "<why>"`; a second `ask` replaces the first |
+| `ask ... design` | `S ask add-sso design [--wording-only] [--accept weaker:<item> "<reason>"]` | The design, the plan and the appetite, or what changed of them; docs-only changes too |
+| `ask ... sprint` | `S ask add-sso sprint 2 [--accept gap:<ID>\|finding:<G1>\|unchanged:<story> "<reason>"]` | A finished sprint, with all its evidence (§4.6) |
+| `ask ... request` | `S ask add-sso request CR-001 CR-002 --outcome reject [--class 2] --reason "..."` | Change requests: reject, defer, backlog or amend; the freeze applies |
+| `ask ... rewind` | `S ask add-sso rewind --to head\|sprint:2\|change [--cr CR-001]` | Take back code, after a backup (§13) |
+| `ask ... drop` | `S ask add-sso drop --reason "..." [--accept unchanged:<file> "<reason>"]` | End a change that was signed or agreed (§7) |
+| `ask ... amend` / `mode` / `baseline` | `S ask add-sso amend --over-budget --reason "..."` · `S ask add-sso mode unsigned --reason "..."` · `S ask add-sso baseline --reason "..."` | One amendment over the limit; loosen the mode; a new starting point when the old one is gone from Git |
+| `sign` | `S sign add-sso [--by <approver>]` · in `unsigned` mode `S sign add-sso --approve --by "Alex" [--code-read]`, or `--reject "<reason>" [--wrong design\|plan\|code] --by "Alex"` | A **person** approves or rejects what was asked. Signed: in your own terminal; `--by` only if your key has several names. Unsigned: the agent, after your answer in chat; `--code-read` says that you read the code of the M and L stories |
 | `cr add` | `S cr add add-sso --title "..." --by "Support" [--blocker]` | Record a request; it is parked |
 | `cr list` | `S cr list add-sso` | Requests and their status |
-| `cr decide` | `S cr decide add-sso CR-001 CR-002 --outcome reject --reason "..."` | Human decision: reject, defer, backlog or amend; the freeze applies |
 | `impact` | `S impact add-sso [--reqs AUTH-01]` | Changed requirements → scenarios, stories, files, tests, sprints; with a system map, also the touched and dependent components |
-| `rewind` | `S rewind add-sso --to sprint:2 --cr CR-001` | Human gate: discard code with a backup branch and stash; records a new commit |
-| `amend` | `S amend add-sso --cr CR-001 --to ideate\|propose --reason "..."` | Reopen the design for decided requests; re-accreditation needs new review reports; budget applies (`--over-budget` is a human gate) |
-| `amend --wording-only` | `S amend add-sso --wording-only --reason "typo"` | Human gate: meaning-neutral fix; no new reviews needed, no sprints reopened; refused if any requirement or scenario ID changes |
-| `approve-plan` | `S approve-plan add-sso --by alex@example.com` | Human gate: approve the complete backlog tree and sprint plan; required before `phase <id> sprint` and again after any plan change (per `Plan approval`) |
-| `sprint-start` | `S sprint-start add-sso 2 [--accept-prior "<reason>" --by <approver>]` | Previous sprints must be signed off and the plan approved; refuses code changed since the last checkpoint unless a person accepts it (`--accept-prior`, a human gate); records the git base |
+| `amend` | `S amend add-sso --cr CR-001 --to ideate\|propose --reason "..."` | Reopen the approved design for accepted requests, or without `--cr` after a rejection that calls the design wrong. New reviews and a new approval follow; past the limit a person signs it first |
+| `sprint-start` | `S sprint-start add-sso 2 [--accept early-code:all "<reason>"]` | The design and plan are approved, and earlier sprints signed; refuses code that no approved design lists unless the user accepts it; starts an interrupted, reopened or changed sprint again as a new run |
 | `attempt` | `S attempt add-sso S3 --failed "timeout test still fails"` | Counts failed attempts and hours on a story (or `verifier`) of the active sprint; without an option it starts the clock, and `--wait "<what for>"` stops it while a person is needed. Exit 1 and STOP at a limit (§4.5); `--resume "<what the user decided>"` starts the counts again |
-| `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); writes `reviews/sprint-NN-gates.json` |
+| `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); reads their results files (§12); writes `reviews/sprint-NN-gates.json` and prints the `Code:` line for the verifier |
 | `trace` | `S trace add-sso --out reviews/trace.md --strict` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them |
-| `signoff` | `S signoff add-sso 2 --by alex@example.com` | Human sign-off; re-checks all evidence; `--accept-gaps` and `--accept-findings` record what you accept; same signed, terminal and chat rules as `accredit` |
 | `export` | `S export add-sso --format csv` | Backlog for trackers, with `points` and `size` (§15) |
 | `coverage` | `S coverage --capability billing --strict` | Test coverage of the master's scenarios |
 | `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
 | `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (now, or as it will be after a change), name the owner of paths (exit 1 if one is unowned), or lint it against the area pages and the files (exit 1 on errors) |
 | `roadmap` | `S roadmap` · `S roadmap --json` · `S roadmap --lint` | Progress toward the milestones in `roadmap.md` (§19), with warnings; `--lint` exits 1 on errors |
 | `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint `docs/design/`: its form, links, duplicate IDs, records and the system map, if any; exit 1 on errors |
-| `archive` | `S archive add-sso --dry-run` · `S archive add-sso --dropped "<reason>" [--accept unchanged:<file> "<reason>"] [--by <approver>]` | Update the master with section 8, check the result, mark the record Built, move to `archive/`; all or nothing (a failure restores every file). `--dropped` ends a change that will not be built (§7) |
+| `archive` | `S archive add-sso --dry-run` · `S archive add-sso [--accept early-code:all "<reason>"]` · `S archive add-sso --dropped "<reason>"` | Update the master with section 8, check the result, mark the record Built, move to `archive/`; all or nothing (a failure restores every file). Refuses code that changed after the last signature unless the user accepts it. `--dropped` deletes a draft that nobody signed or agreed (§7) |

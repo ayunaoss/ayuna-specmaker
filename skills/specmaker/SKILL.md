@@ -3,13 +3,13 @@ name: specmaker
 description: >-
   Entry point of Ayuna specmaker, a spec-driven development workflow with phases
   ideate (problem and approach), propose (decisions, build plan, changes to the
-  master design), accredit (fresh-context review plus human approval), scrum
-  (stories, tasks, sprint plan), sprint (build, verify design against code,
-  sign-off) and retro (update the master, archive). Use when the user
+  master design), accredit (fresh-context review), scrum (stories, tasks, sprint
+  plan, human approval), sprint (build, verify design against code,
+  signature) and retro (update the master, archive). Use when the user
   mentions specmaker, wants to start, resume or triage a spec-driven change, asks
   "where are we" on a change, or wants to describe an existing codebase.
 license: MIT
-compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with the specmaker command (installed with uv) and OpenSSH >= 8.1; git recommended.
+compatibility: Agent Skills (OpenCode, Claude Code, Codex, Antigravity). Linux, macOS or WSL2 with the specmaker command (installed with uv) and OpenSSH >= 8.1; Git required.
 metadata:
   author: ayuna
   version: "0.5.0"
@@ -17,7 +17,7 @@ metadata:
 
 # Ayuna specmaker
 
-Six phases take an idea to an accredited design, a backlog and verified code. Each
+Six phases take an idea to an approved design, a backlog and verified code. Each
 phase is its own skill. This skill sets up the workspace, decides how much
 process a change needs, and hands over to the right phase.
 
@@ -56,11 +56,12 @@ reports an error, fix the artifact; never work around the check.
 | `init` | Create the workspace and an empty master design (idempotent) |
 | `new <id> --track full\|lite [--appetite N]` | Start a change and its record; `--again` for a dropped feature |
 | `status [<id>]` | Phase, artifacts, lock, requests and the **next step** |
-| `check <id>` | Lint the change's artifacts |
+| `check <id>` | Lint the change's artifacts; `check <id> design --prepare-review` starts a review round |
 | `phase <id> <next>` | Advance if the entry gate passes |
 | `ledger <id> --kind ... "text"` | Append a decision, answer or deviation |
-| `cr add\|list\|decide`, `impact`, `rewind`, `amend` | Change requests (see `change-requests.md`) |
-| `accredit`, `approve-plan`, `signoff`, `cr decide`, `rewind` | **Human gates** (conventions §4) |
+| `cr add\|list`, `impact`, `amend` | Change requests (see `change-requests.md`) |
+| `ask <id> design\|sprint N\|request\|rewind\|drop\|...` | Check everything, then put a decision to a person |
+| `sign <id>` | **The person decides** (conventions §4) |
 
 Phase skills are installed next to this one, in `$SM/../specmaker-<phase>/`.
 
@@ -73,7 +74,7 @@ docs/design/                  the solution, complete on its own (`record-format.
   areas/<capability>.md       master: requirements, data, interfaces, flows
   decisions/<id>.md           the record of each change, written with the user
 specmaker/                    the work and the proof
-  project.md                  charter: stack, conventions, quality gates, gate mode
+  project.md                  charter: stack, conventions, quality gates, who decides how
   roadmap.md                  optional milestones (`roadmap.md`)
   changes/<id>/               change.json (script-owned), ledger.md, probes/, contracts/,
                               reviews/, approvals/, requests/, backlog.md, sprints/, retro.md
@@ -88,9 +89,9 @@ Only `archive` changes the master.
 |---|---|---|---|
 | ideate | `specmaker-ideate` | record, sections 1 to 5 | they pass `check` and the user agrees |
 | propose | `specmaker-propose` | unknowns and probes, record, sections 6 to 8, contracts | design passes `check` |
-| accredit | `specmaker-accredit` | reviews, `accreditation.md`, human verdict | approved; the design is locked |
-| scrum | `specmaker-scrum` | `backlog.md` with sprint plan | the backlog passes `check`; on the full track a person approves the plan |
-| sprint | `specmaker-sprint` | code, tests, evidence, human sign-off | every sprint signed off |
+| accredit | `specmaker-accredit` | reviews, every finding settled | the reviews pass; a docs-only change is signed here |
+| scrum | `specmaker-scrum` | `backlog.md` with sprint plan | design and plan approved: signed on full, agreed in chat on lite. The design is locked |
+| sprint | `specmaker-sprint` | code, tests, evidence | a person signed every sprint |
 | retro | `specmaker-retro` | `retro.md`, updated master | archived |
 
 ## Start or resume
@@ -107,8 +108,8 @@ Only `archive` changes the master.
 | Size | Signals | Track |
 |---|---|---|
 | Skip | Typo, obvious small fix, dependency bump, no behaviour change | Just do it. If it changes behaviour the master describes, it is not a skip: use lite |
-| Lite | One capability, a few days, no new infrastructure, clear design | `--track lite`: starts at propose, quick review, flat story list |
-| Full | New capability or system, data or infra decisions, real uncertainty | `--track full`: all six phases |
+| Lite | One capability, one sprint of at most 5 points, clear design. Not for costly decisions, contract changes, removed requirements, spikes, login, secrets, personal data or payments | `--track lite`: starts at propose, 2 reviewers, one signature at the end |
+| Full | Everything else | `--track full`: all six phases, a signature for the design with its plan and one per sprint |
 
 Recommend one in a sentence or two, and let the user overrule it. Process that
 doesn't fit the change is the main reason teams drop spec-driven workflows.

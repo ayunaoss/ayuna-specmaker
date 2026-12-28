@@ -1,6 +1,6 @@
 # Idle session timeout
 
-| Status | Approved |
+| Status | Built |
 |---|---|
 | Kind | code |
 | Feature | idle-session-timeout |
@@ -182,8 +182,7 @@ notes; the security team confirmed both limits (L-001).
 ### Test strategy
 
 Unit tests in `tests/test_session.py`, using a `FakeClock` that the test
-advances. There is one test per scenario, named `test_<what>__SESS_NN_n`, with
-a `covers: SESS-NN.n` docstring. The boundary cases (exactly 30 minutes) are
+advances. There is one test per scenario, named `test_<what>__SESS_NN_n`. The boundary cases (exactly 30 minutes) are
 asserted inside the scenario tests. No integration tests are needed: the HTTP
 mapping of reasons is unchanged and already tested.
 

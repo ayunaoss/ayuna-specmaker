@@ -2,6 +2,7 @@
 
 Not a test module. SPECMAKER is the command of the environment the tests run in."""
 
+import atexit
 import json
 import re
 import shutil
@@ -10,13 +11,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+import forked
+
 REPO = Path(__file__).resolve().parent.parent
 SPECMAKER = str(Path(sys.executable).parent / "specmaker")
 PACKAGE = REPO / "src" / "ayuna_specmaker"
 sys.dont_write_bytecode = True
-
-
-REPORT_PASS = "# Review\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n"
 
 
 # A sprint verifier report with nothing to accept: the build matches the approved design.
@@ -147,8 +147,6 @@ Idle sessions expire.
 
 ## Verification
 - Gates: PASS
-
-## Sign-off
 """
 
 
@@ -163,7 +161,7 @@ class Project:
         return subprocess.run(cmd, shell=True, cwd=self.tmp, check=True, capture_output=True, text=True).stdout
 
     def run(self, *args: str, ok: bool | None = True) -> subprocess.CompletedProcess:
-        r = subprocess.run([SPECMAKER, *args], cwd=self.tmp, capture_output=True, text=True, check=False)
+        r = forked.run(list(args), self.tmp)
         if ok and r.returncode != 0:
             raise AssertionError(f"specmaker {' '.join(args)} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
         if ok is False and r.returncode == 0:
@@ -188,22 +186,67 @@ class Project:
     def cleanup(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def edit(self, change, cid: str = "session-expiry") -> None:
+        """Edit change.json by hand."""
+        st = self.state(cid)
+        change(st)
+        (self.change(cid) / "change.json").write_text(json.dumps(st))
+
+
+_READY: dict = {}
+
+
+def ready(build, *args) -> Project:
+    """A copy of the project that `build(p, *args)` leaves. Tests of one module that start alike build it once."""
+    key = (build, args)
+    if key not in _READY:
+        first = Project()
+        build(first, *args)
+        atexit.register(first.cleanup)
+        _READY[key] = first.tmp
+    p = Project.__new__(Project)
+    p.git, p.tmp = True, Path(tempfile.mkdtemp(prefix="specmaker-test-"))
+    shutil.copytree(_READY[key], p.tmp, dirs_exist_ok=True, symlinks=True)
+    return p
+
 
 def set_gate_mode(p: Project, mode: str) -> None:
     pm = p.tmp / "specmaker" / "project.md"
     pm.write_text(re.sub(r"(?m)^- Human gates: \w+$", f"- Human gates: {mode}", pm.read_text()))
 
 
-def chat_gates(p: Project) -> None:
-    """Most tests drive the script without a person, so they use chat-mode human gates."""
-    set_gate_mode(p, "chat")
+def unsigned(p: Project) -> None:
+    """Most tests drive the script without a person, so nothing is signed."""
+    set_gate_mode(p, "unsigned")
 
 
-def set_gates(p: Project, cmd: str = "python3 -c 'pass'") -> None:
+# Stands in for a test run: one test per ID that a file in tests/ names. `FAIL <id>` and `SKIP <id>` set another outcome.
+RUN_TESTS = (
+    "import re,pathlib as l; t=chr(10).join(f.read_text() for f in l.Path(chr(46)).glob(chr(116)+'ests/*')); "
+    "o=lambda i:'<failure/>' if 'FAIL '+i in t else '<skipped/>' if 'SKIP '+i in t else ''; "
+    "l.Path('results.xml').write_text('<testsuite>'+''.join('<testcase name=\\'test '+i+'\\'>'+o(i)+'</testcase>' "
+    "for i in sorted(set(re.findall('[A-Z]+-[0-9]+[.][0-9]+',t))))+'<testcase name=\\'other\\'/></testsuite>')")
+TEST_GATE = f'python3 -c "{RUN_TESTS}"` -> `results.xml'
+
+
+def set_gates(p: Project, cmd: str = TEST_GATE) -> None:
+    """The project's one quality gate: a command, or `command` -> `results` without the outer backticks."""
     pm = p.tmp / "specmaker" / "project.md"
-    text = pm.read_text()
-    text = text.replace('- test: `echo "replace with your test command" && exit 1`', f"- test: `{cmd}`")
-    pm.write_text(text)
+    pm.write_text(re.sub(r"(?m)^- test: `.*`$", lambda _: f"- test: `{cmd}`", pm.read_text(), count=1))
+
+
+def commit(p: Project, message: str = "x") -> None:
+    p.sh(f"git add -A && git commit -qm '{message}' --allow-empty")
+
+
+def start(p: Project, branch: str = "feat") -> None:
+    """A workspace that is on main, unsigned and with a gate; work goes on in a branch."""
+    p.run("init")
+    unsigned(p)
+    set_gates(p)
+    p.write(".gitignore", "results.xml\n")
+    commit(p, "start")
+    p.sh("git branch -M main" + (f" && git checkout -qb {branch}" if branch else ""))
 
 
 def record(p: Project, cid: str = "session-expiry", sections: dict[int, str] | None = None, base: dict | None = None) -> Path:
@@ -223,10 +266,66 @@ def design(p: Project, sections: dict[int, str] | None = None) -> None:
     record(p, sections=sections)
 
 
-def reviews(p: Project, lenses=("consistency", "readiness"), rnd: int = 1) -> None:
-    for lens in lenses:
-        p.write(f"specmaker/changes/session-expiry/reviews/accredit-r{rnd}-{lens}.md", f"# {lens}\n- Verdict: PASS\n\n## Findings\n\nNone above a Nit.\n")
-    p.write("specmaker/changes/session-expiry/accreditation.md", "# Accreditation\n")
+def report(version: str = "", items: tuple = (), mark: str = "same", findings: str = "None above a Nit.", verdict: str = "PASS") -> str:
+    """A reviewer's report, with every listed item marked."""
+    table = "\n".join(["| Item | Mark | Reason |", "|---|---|---|", *(f"| {x} | {mark} | compared |" for x in items)])
+    return (f"# Review\n- Version: {version}\n- Verdict: {verdict}\n\n## Changes\n\n{table}\n\n## Findings\n\n{findings}\n")
+
+
+def reviews(p: Project, cid: str = "session-expiry", mark: str = "same", wording: bool = False) -> int:
+    """Prepare a round, and write the reports it asks for. Returns the round."""
+    out = p.run("check", cid, "design", "--prepare-review", *(["--wording-only"] if wording else [])).stdout
+    n = int(re.search(r"^round (\d+)", out, re.MULTILINE)[1])
+    v = json.loads((p.change(cid) / f"reviews/design-r{n}.json").read_text())
+    for name in re.findall(r"-> reviews/(\S+)", out):
+        p.write(f"specmaker/changes/{cid}/reviews/{name}", report(v["fingerprint"], tuple(v["changed"]), mark))
+    return n
+
+
+def sign(p: Project, *ask: str, cid: str = "session-expiry", reject: str = "", wrong: str = "", read: bool = True,
+         ok: bool = True) -> subprocess.CompletedProcess:
+    """`ask`, `sign` in unsigned mode, and the commit of the decision."""
+    p.run("ask", cid, *ask)
+    commit(p, "work")
+    answer = ["--reject", reject, *(["--wrong", wrong] if wrong else [])] if reject else ["--approve", *(["--code-read"] if read else [])]
+    r = p.run("sign", cid, *answer, "--by", "Ravi", ok=ok)
+    commit(p, "decision")
+    return r
+
+
+def approved(p: Project, sections: dict[int, str] | None = None, backlog: str = "") -> None:
+    """session-expiry with an approved design and plan, in phase sprint."""
+    design(p, sections)
+    p.run("phase", "session-expiry", "accredit")
+    reviews(p)
+    p.run("phase", "session-expiry", "scrum")
+    p.write("specmaker/changes/session-expiry/backlog.md", backlog or BACKLOG)
+    sign(p, "design")
+    p.run("phase", "session-expiry", "sprint")
+    commit(p)
+
+
+TICKED = BACKLOG.replace("- [ ]", "- [x]")
+
+
+def built(p: Project, n: int = 1, cid: str = "session-expiry", backlog: str = TICKED, code: dict[str, str] | None = None) -> None:
+    """Build sprint n, which is active: its code, sprint file, gates and verifier report. Ready to be asked."""
+    for f, text in (code if code is not None else {"src/session.py": f"x = {n}  # AUTH-01.1\n", "tests/test_session.py": "# AUTH-01.1 AUTH-01.2\n"}).items():
+        p.write(f, text)
+    run = p.state(cid)["sprints"][str(n)]["run"]
+    name = f"sprint-{n:02d}" + (f"-run{run}" if run > 1 else "")
+    p.write(f"specmaker/changes/{cid}/backlog.md", backlog)
+    p.write(f"specmaker/changes/{cid}/sprints/{name}.md", SPRINT)
+    commit(p, "build")
+    verify_sprint(p, n, cid)
+
+
+def verify_sprint(p: Project, n: int = 1, cid: str = "session-expiry", text: str = VERIFIED, ok: bool = True) -> None:
+    """Run the gates, and write the verifier's report about the code they saw."""
+    out = p.run("gates", cid, str(n), ok=ok).stdout
+    run = p.state(cid)["sprints"][str(n)]["run"]
+    name = f"sprint-{n:02d}" + (f"-run{run}" if run > 1 else "")
+    p.write(f"specmaker/changes/{cid}/reviews/{name}-verification.md", text + "\n- Code: " + re.search(r"^Code: (\w+)", out, re.MULTILINE)[1] + "\n")
 
 
 def requirement(rid: str = "AUTH-04", title: str = "Idle expiry", change: str = "added") -> str:
@@ -245,17 +344,16 @@ def on_page(cap: str, *requirements: str, new: bool = False) -> str:
 ADD_REQUIREMENT = NO_TOPICS + on_page("identity/session", requirement())
 
 
-def docs_only_to_retro(p: Project, cid: str, changes: str, sections: dict[int, str] | None = None) -> None:
-    """Start a lite docs-only change with these changes to the design and drive it to retro, ready to archive."""
-    p.run("new", cid, "--track", "lite")
-    p.run("set", cid, "docs_only", "true")
+def docs_to_retro(p: Project, cid: str, changes: str, sections: dict[int, str] | None = None) -> None:
+    """Start a lite docs change with these changes to the design and drive it to retro, ready to archive."""
+    p.run("new", cid, "--track", "lite", "--kind", "docs")
     record(p, cid, {8: changes, **(sections or {})})
     p.run("phase", cid, "accredit")
-    p.write(f"specmaker/changes/{cid}/reviews/accredit-r1-readiness.md", REPORT_PASS)
-    p.write(f"specmaker/changes/{cid}/accreditation.md", "# A\n")
-    p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
+    reviews(p, cid)
+    sign(p, "design", cid=cid)
     p.run("phase", cid, "retro")
     p.write(f"specmaker/changes/{cid}/retro.md", "# R\n")
+    commit(p)
 
 
 def area_page(cap: str, prefix: str) -> str:

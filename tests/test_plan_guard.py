@@ -9,9 +9,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
-from support import REPORT_PASS, SPRINT, VERIFIED, Project, chat_gates, record, set_gates
+from support import SPRINT, VERIFIED, Project, commit, record, reviews, sign, start, verify_sprint
 
-from ayuna_specmaker import documents, files, phases, workspace
+from ayuna_specmaker import documents, files, workspace
+from ayuna_specmaker.checks import sprint, verifier
 
 C = "specmaker/changes/infra/"
 BOUNDARY = "| Path | C/M/D | Phase | Note |\n|---|---|---|---|\n{rows}"
@@ -36,9 +37,7 @@ BACKLOG = """\
 class PlanGuard(unittest.TestCase):
     def setUp(self) -> None:
         self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
-        set_gates(p)
+        start(p)
         p.run("new", "infra", "--track", "lite")
         p.run("set", "infra", "skip_specs", "true")
 
@@ -52,13 +51,11 @@ class PlanGuard(unittest.TestCase):
         p = self.p
         self.design()
         p.run("phase", "infra", "accredit")
-        p.write(C + "reviews/accredit-r1-readiness.md", REPORT_PASS)
-        p.write(C + "accreditation.md", "# A\n")
-        p.run("accredit", "infra", "--verdict", "approved", "--by", "Ravi")
+        reviews(p, "infra")
         p.run("phase", "infra", "scrum")
         p.write(C + "backlog.md", BACKLOG.format(files="deploy/app.yaml"))
-        p.run("phase", "infra", "sprint")
-        p.sh("git add -A && git commit -qm base")
+        p.run("phase", "infra", "sprint", "--agreed", "yes")
+        commit(p)
         p.run("sprint-start", "infra", "1")
 
     def build(self, deviations: str = "", report: str = VERIFIED, **files: str) -> None:
@@ -69,12 +66,16 @@ class PlanGuard(unittest.TestCase):
         b = p.change("infra") / "backlog.md"
         b.write_text(b.read_text().replace("- [ ]", "- [x]"))
         p.write(C + "sprints/sprint-01.md", SPRINT.replace("## Deviations\n", f"## Deviations\n{deviations}\n"))
-        p.write(C + "reviews/sprint-01-verification.md", report)
-        p.sh("git add -A && git commit -qm build")
-        p.run("gates", "infra", "1")
+        commit(p, "build")
+        verify_sprint(p, 1, "infra", report)
+
+    def signed(self, *accept: str) -> dict:
+        """The statement of a sprint that is signed."""
+        sign(self.p, "sprint", "1", *accept, cid="infra")
+        return json.loads((self.p.change("infra") / "approvals/001-sprint.json").read_text())
 
     def refused(self, *expect: str) -> str:
-        out = self.p.run("signoff", "infra", "1", "--by", "Ravi", ok=False).stdout
+        out = self.p.run("ask", "infra", "sprint", "1", ok=False).stdout
         for text in expect:
             self.assertIn(text, out)
         return out
@@ -82,10 +83,8 @@ class PlanGuard(unittest.TestCase):
     def test_faithful_build_signs_off(self) -> None:
         self.to_sprint()
         self.build()
-        self.p.run("signoff", "infra", "1", "--by", "Ravi")
-        s = self.p.state("infra")["sprints"]["1"]
-        self.assertNotIn("deviations", s)
-        self.assertNotIn("accepted_findings", s)
+        s = self.signed()
+        self.assertEqual((s["sprint"]["deviations"], s["sprint"]["departures"], s["accepted"]), ([], [], []))
 
     def test_boundary_names_files_not_folders(self) -> None:
         self.design("| deploy/ | C | P1 | |")
@@ -151,45 +150,51 @@ class PlanGuard(unittest.TestCase):
         self.build()
         self.p.write("dist/extra.yaml", "x: 1\n")
         self.p.write("node_modules/x/index.js", "1\n")
+        self.p.write(".git/info/exclude", "node_modules/\n")
+        self.refused("the code changed since the gates ran")
+        verify_sprint(self.p, 1, "infra")
+        self.assertNotIn("node_modules", self.refused("not committed: dist/extra.yaml"))
+        self.p.sh("git add dist && git commit -qm x")
         self.assertNotIn("node_modules", self.refused("dist/extra.yaml changed but is outside"))
 
     def test_major_findings_need_a_person(self) -> None:
         self.to_sprint()
         self.build(report=VERIFIED.replace("| match |", "| differs |").replace(
             "None above a Nit.", "### G1 [Major] Five replicas, design says three").replace("PASS", "PASS-WITH-NOTES"))
-        self.refused("open Major finding(s): G1 Five replicas", "--accept-findings")
-        out = self.p.run("signoff", "infra", "1", "--by", "Ravi", "--accept-findings", "agreed with ops").stdout
-        self.assertIn("accepts this verifier finding: G1 Five replicas", out)
-        self.assertEqual(self.p.state("infra")["sprints"]["1"]["accepted_findings"],
-                         {"findings": ["G1 Five replicas, design says three"], "reason": "agreed with ops"})
+        self.refused("G1 Five replicas, design says three", '--accept finding:G1 "<reason>"')
+        self.assertIn("G9", self.p.run("ask", "infra", "sprint", "1", "--accept", "finding:G1", "x", "--accept", "finding:G9", "x", ok=False).stdout)
+        accept = ("--accept", "finding:G1", "agreed with ops")
+        self.assertIn("G1 Five replicas", self.p.run("ask", "infra", "sprint", "1", *accept).stdout)
+        self.assertEqual(self.signed(*accept)["accepted"], [{"type": "finding", "name": "G1", "reason": "agreed with ops"}])
 
     def test_deviations_are_shown_and_recorded(self) -> None:
         self.to_sprint()
         self.build("- [x] `ops/extra.yaml` - asked by ops (L-004)", **{"ops/extra.yaml": "x: 1\n"})
-        out = self.p.run("signoff", "infra", "1", "--by", "Ravi").stdout
-        self.assertIn("accepts this deviation from the plan: `ops/extra.yaml` - asked by ops", out)
-        self.assertEqual(len(self.p.state("infra")["sprints"]["1"]["deviations"]), 1)
+        self.assertIn("deviation from the plan: `ops/extra.yaml` - asked by ops", self.p.run("ask", "infra", "sprint", "1").stdout)
+        s = self.signed()
+        self.assertEqual(len(s["sprint"]["deviations"]), 1)
+        self.assertEqual(sorted(s["code"]), ["deploy/app.yaml", "ops/extra.yaml"])
 
     def test_wrapped_deviations_are_shown_whole_and_other_text_is_refused(self) -> None:
         self.to_sprint()
         self.build("- [x] `ops/extra.yaml` - asked by ops, and\n  now a public ingress", **{"ops/extra.yaml": "x: 1\n"})
-        sprint = self.p.tmp / C / "sprints/sprint-01.md"
-        good = sprint.read_text()
+        f = self.p.tmp / C / "sprints/sprint-01.md"
+        good = f.read_text()
         for other in ("We also added redis.", "1. [x] redis", "| redis | why |"):
-            sprint.write_text(good.replace("## Deviations\n", f"## Deviations\n{other}\n\n"))
+            f.write_text(good.replace("## Deviations\n", f"## Deviations\n{other}\n\n"))
             self.refused("text outside a bullet")
-        sprint.write_text(good)
-        self.assertIn("and now a public ingress", self.p.run("signoff", "infra", "1", "--by", "Ravi").stdout)
+        f.write_text(good)
+        self.assertIn("and now a public ingress", self.p.run("ask", "infra", "sprint", "1").stdout)
 
     def test_findings_in_another_form_are_refused(self) -> None:
         for head in ("### G1: [Major] x", "### G1 - [Major] x", "#### G1 [Major] x", "### G1 [**Blocker**] x",
                      "### 1. [Major] x", "- **G1** [Major] x"):
-            errs = phases.check_conformance(VERIFIED.replace("None above a Nit.", head), "v", "PASS").errors
+            errs = verifier.check_conformance(VERIFIED.replace("None above a Nit.", head), "v", "PASS").errors
             self.assertIn("cannot read the finding", "\n".join(errs), head)
 
     def test_conformance_table(self) -> None:
         def errors(text: str, verdict: str = "PASS") -> str:
-            return "\n".join(phases.check_conformance(text, "v", verdict).errors)
+            return "\n".join(verifier.check_conformance(text, "v", verdict).errors)
         self.assertEqual(errors(VERIFIED), "")
         self.assertIn("no '## Design conformance' table", errors("Verdict: PASS\n"))
         self.assertIn("no '## Design conformance' table", errors(VERIFIED.replace("| as designed | record#7 | code:src | match |\n", "")))
@@ -243,7 +248,7 @@ class PlanGuard(unittest.TestCase):
     def test_deviations_cannot_hide(self) -> None:
         def read(body: str) -> "tuple[list[str], list[str], bool]":
             self.p.write(C + "sprints/sprint-01.md", "## Deviations\n" + body + "\n\n## Verification\nx\n")
-            return phases.parse_deviations(workspace.Workspace(self.p.tmp / "specmaker").change("infra"), 1)
+            return sprint.parse_deviations(workspace.Workspace(self.p.tmp / "specmaker").change("infra"), 1)
         for none in ("", "None", "- None.", "_None_", "No deviations.", "- n/a", "-"):
             self.assertEqual(read(none), ([], [], False), none)
         for hidden in ("None of the checks were built", "N/A for storage; replicas is 5", "none: also added redis"):
@@ -254,25 +259,26 @@ class PlanGuard(unittest.TestCase):
     def test_declared_files_need_no_backticks(self) -> None:
         self.to_sprint()
         self.build(deviations="- [x] Makefile - not part of the plan; ops asked\n- [x] ./ops/extra.yaml - asked\n- [x] .env.example - asked\n", **{"Makefile": "x:\n", "ops/extra.yaml": "x: 1\n", ".env.example": "A=\n"})
-        self.p.run("signoff", "infra", "1", "--by", "Ravi")
+        self.signed()
 
     def test_a_title_that_says_deviation_is_not_the_section(self) -> None:
         self.to_sprint()
         self.build()
         f = self.p.tmp / C / "sprints/sprint-01.md"
         f.write_text("# Sprint 1: price-deviation-alerts\n" + f.read_text().split("\n", 1)[1])
-        self.p.run("signoff", "infra", "1", "--by", "Ravi")
+        self.signed()
 
     def test_a_rename_does_not_hide_the_file_that_went_away(self) -> None:
         self.p.write("src/legacy.py", "".join(f"line_{i} = {i}\n" for i in range(40)))
+        self.p.sh("git add -A && git commit -qm x && git branch -f main")
         self.to_sprint()
         self.build()
-        self.p.sh("git mv -f src/legacy.py deploy/app.yaml")
+        self.p.sh("git mv -f src/legacy.py deploy/app.yaml && git commit -qm move")
         self.refused("src/legacy.py changed but is outside")
 
     def test_finding_forms(self) -> None:
         def odd(findings: str) -> "list[str]":
-            return phases.read_findings(VERIFIED.replace("None above a Nit.", findings))[1]
+            return verifier.read_findings(VERIFIED.replace("None above a Nit.", findings))[1]
         for bad in ("### G1 (Major) x", "### G2 Major: x", "### Major: x", "1. G1 [Major] x"):
             self.assertEqual(odd(bad), [bad])
         for good in ("### G1 [Major] a\n```\n### x\n```\n\n### G2 [Major] b", "### G1 [Major] a\n\n---\n\n### G2 [Nit] b",
@@ -285,10 +291,10 @@ class PlanGuard(unittest.TestCase):
                      "### G1 [Nit] x\n- it is not\n  Major, since declared\n  major-version pin"):
             self.assertEqual(odd(good), [], good)
         listed = "### G1 [Nit] a\n- ```yaml\n  a: 1\n  ```\n### G2 [Major] `<!--` b\n\n### G3 [Major] c"
-        self.assertEqual(len(phases.verifier_findings(VERIFIED.replace("None above a Nit.", listed), "major")), 2)
-        self.assertIn("never closed", "\n".join(phases.check_conformance(VERIFIED + "\n```\nx\n", "v", "PASS").errors))
+        self.assertEqual(len(verifier.verifier_findings(VERIFIED.replace("None above a Nit.", listed), "major")), 2)
+        self.assertIn("never closed", "\n".join(verifier.check_conformance(VERIFIED + "\n```\nx\n", "v", "PASS").errors))
         gap = VERIFIED.replace("| match |\n", "| match |\n\n| 3 replicas | s | c | differs |\n")
-        self.assertIn("differs", phases.conformance_results(gap))
+        self.assertIn("differs", verifier.conformance_results(gap))
 
     def test_every_reviewer_is_told_to_report_defects_only(self) -> None:
         """One shared rule reaches every design reviewer and the verifier; no persona asks for ideas."""
@@ -299,15 +305,6 @@ class PlanGuard(unittest.TestCase):
         self.assertIn('section "Reviewer rules" only', rules)      # the dispatch prompt points every reviewer at it
         for f in [*skills.glob("*/references/personas/*.md")]:
             self.assertIn("review protocol", " ".join(f.read_text().split()), f.name)
-
-    def test_older_changes_keep_their_rules(self) -> None:
-        cj = self.p.change("infra") / "change.json"
-        state = json.loads(cj.read_text())
-        self.assertTrue(state.pop("plan_guard"))
-        cj.write_text(json.dumps(state))
-        self.to_sprint()
-        self.build(report="Verdict: PASS-WITH-NOTES\n### G1 [Major] x\n", **{"build/compose.yml": "x: 1\n"})
-        self.p.run("signoff", "infra", "1", "--by", "Ravi")
 
 
 if __name__ == "__main__":

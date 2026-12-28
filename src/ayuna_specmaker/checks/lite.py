@@ -1,0 +1,48 @@
+"""Is lite enough for this change? (design 5)"""
+
+from __future__ import annotations
+
+import re
+
+from ..backlog import check_backlog, sprint_load
+from ..markdown import strip_comments
+from ..model.record import decisions, load_record
+from ..specs import removed_reqs
+from ..system.contracts import change_contracts
+from ..unknowns import design_unknowns
+from ..util import Report
+from ..workspace import Change
+from .reviews import SENSITIVE_RE
+
+LITE_POINTS = 5
+
+
+def check_lite(c: Change) -> Report:
+    """Checked with the go-ahead, and again before every signature: the design and the plan can change in between."""
+    rep = Report()
+    if c.track != "lite" or c.kind == "docs":
+        return rep
+    to = (f"put that back, or take it in as a request (`cr add`, `ask {c.id} request ... --outcome amend`), `amend`, and then "
+          f"`set {c.id} track full`" if c.state["approval"] else f"`set {c.id} track full`")
+    for why in lite_problems(c):
+        rep.err("track", f"lite isn't enough, because {why}: {to}")
+    return rep
+
+
+def lite_problems(c: Change) -> list[str]:
+    """Why this change needs the full track."""
+    b = check_backlog(c)[1]
+    out, text = [], strip_comments(load_record(c).text(6))
+    if b and (len(b.plan) > 1 or any(sprint_load(b, n) > LITE_POINTS for n in b.plan)):
+        out.append(f"it needs more than one sprint of {LITE_POINTS} points")
+    if costly := [d.id for d in decisions(load_record(c)) if d.costly]:
+        out.append(f"{', '.join(costly)} is costly to reverse")
+    if keys := sorted(change_contracts(c)[1]):
+        out.append(f"it changes the contract {', '.join(keys)}")
+    if gone := sorted(removed_reqs(c)):
+        out.append(f"it removes {', '.join(gone)}")
+    if spikes := [u.id for u in design_unknowns(c) if u.cls == "spike"]:
+        out.append(f"{', '.join(spikes)} needs a spike")
+    if SENSITIVE_RE.search(text) or not re.search(r"(?im)^\W*Touches login, secrets, personal data or payments\W*:\W*no\b", text):
+        out.append("section 6 doesn't say 'Touches login, secrets, personal data or payments: no'")
+    return out

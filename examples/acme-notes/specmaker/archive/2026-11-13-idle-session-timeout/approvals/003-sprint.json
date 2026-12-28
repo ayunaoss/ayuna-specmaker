@@ -1,0 +1,125 @@
+{
+  "format": 1,
+  "line": "1.0",
+  "release": "0.5.0",
+  "seq": 3,
+  "prev": "370d26685ca505ed227bc249d068d2ca3817bde44b4e62b7d9ffdb854a7ba0f0",
+  "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
+  "change": "idle-session-timeout",
+  "change_uid": "eccf471ea9f54237acb67a8bb7c2e4ab",
+  "epic": null,
+  "feature": "idle-session-timeout",
+  "settings": {
+    "track": "full",
+    "kind": "code",
+    "preset": "quick",
+    "mode": "unsigned",
+    "skip_specs": false,
+    "appetite": 3
+  },
+  "ledger": {
+    "size": 1106,
+    "sha256": "86758429ef94c6a939e33d5f8090f844c63bb6300a92574e47a05890be46b667"
+  },
+  "action": "sprint",
+  "verdict": "approved",
+  "wrong": null,
+  "reason": "",
+  "what": "sprint 2 of idle-session-timeout",
+  "by": "",
+  "name": "Alex Chen",
+  "at": "2026-11-12T16:45:00+05:30",
+  "agents": [],
+  "accepted": [
+    {
+      "type": "finding",
+      "name": "G1",
+      "reason": "a follow-up test for the last step of SESS-02.3 goes to the next change that touches sessions"
+    }
+  ],
+  "files": {
+    "reviews/sprint-02-gates.json": "6241fc395d04f473213d292ce99f2d6fd0f26b788b90fbb1f049310550b23b85",
+    "reviews/sprint-02-trace.md": "c7192638bb8c65bf2bc1df7f0ae159c92cb5e58be597908d82b7225a4155c993",
+    "reviews/sprint-02-verification.md": "d969e2f37462a91e3a94f406516f0012dc6e4724df6d3b733bc95782e193aeec",
+    "sprints/sprint-02.md": "b513cebdb496bd6f901055387d125206106fab258889e1bef936f4cf93904899"
+  },
+  "design": null,
+  "sprint": {
+    "n": 2,
+    "run": 1,
+    "began": {
+      "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+      "on_main": false,
+      "sprint_on_main": false,
+      "ahead": {
+        "src/notes/clock.py": {
+          "mode": "100644",
+          "id": "af26eb3978cab041e6ddfdfc7e1a7926b0d6cd6d",
+          "sha256": null
+        },
+        "src/notes/session.py": {
+          "mode": "100644",
+          "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
+          "sha256": null
+        },
+        "tests/test_session.py": {
+          "mode": "100644",
+          "id": "d6bf000bbd821cbf46e0fa8959afb0a875f4b2ba",
+          "sha256": null
+        }
+      }
+    },
+    "stories": [
+      "S2"
+    ],
+    "deviations": [],
+    "code_read": [],
+    "requirements": {
+      "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
+    },
+    "scenarios": {
+      "SESS-03.1": "passed"
+    },
+    "departures": [],
+    "early": {}
+  },
+  "request": null,
+  "rewind": null,
+  "amendment": null,
+  "mode": null,
+  "record": null,
+  "code": {
+    "src/notes/session.py": {
+      "mode": "100644",
+      "id": "6b307fcfecb95a181690a1f02d2cea59697ef2ad",
+      "sha256": "4658ae3b8feeab2aebddcc706848b313ab6635d029efb06a4880a3957ec48441"
+    },
+    "tests/test_session.py": {
+      "mode": "100644",
+      "id": "580100122626f4a54340989b650688ff85e65538",
+      "sha256": "0cd115e8a7e39dec61a4a7198c9b586c2d17f3d79172f1e7bca944fade9a8673"
+    }
+  },
+  "start": {
+    "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+    "on_main": false,
+    "sprint_on_main": null,
+    "ahead": {
+      "src/notes/clock.py": {
+        "mode": "100644",
+        "id": "af26eb3978cab041e6ddfdfc7e1a7926b0d6cd6d",
+        "sha256": null
+      },
+      "src/notes/session.py": {
+        "mode": "100644",
+        "id": "6b307fcfecb95a181690a1f02d2cea59697ef2ad",
+        "sha256": null
+      },
+      "tests/test_session.py": {
+        "mode": "100644",
+        "id": "580100122626f4a54340989b650688ff85e65538",
+        "sha256": null
+      }
+    }
+  }
+}

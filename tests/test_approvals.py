@@ -1,410 +1,393 @@
-"""Human gates and signed approvals: SSH signatures, forgery attempts, plan approval.
+"""Statements: signing in a terminal, what a signature covers, and edits that must not pass (design 6).
 
 Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
-import os
 import shutil
 import subprocess
 import sys
 import unittest
-import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+import forked
+from signing import add_key, signer, terminal
 from support import (
     BACKLOG,
-    SPECMAKER,
-    SPRINT,
-    VERIFIED,
     Project,
+    approved,
+    built,
+    commit,
     design,
+    ready,
     reviews,
     set_gate_mode,
-    set_gates,
+    sign,
+    start,
 )
 
+from ayuna_specmaker.approvals.signers import Approver, parse_signers
 
-class HumanGates(unittest.TestCase):
-    """In terminal mode an agent (no TTY) cannot record a verdict; a person at a terminal can."""
+CID = "session-expiry"
+C = f"specmaker/changes/{CID}"
 
+
+def signed_to_ask(p: Project) -> None:
+    """A signed project whose design waits for a decision."""
+    start(p)
+    set_gate_mode(p, "signed")
+    for name in ("alex", "rogue"):
+        add_key(p, name)
+    run(p, "approvers", "add", "--principal", "alex@example.com", "--name", "Alex Doe", "--key", str(p.tmp / ".git/keys/alex.pub"))
+    run(p, "new", CID)
+    design(p)
+    run(p, "phase", CID, "accredit")
+    reviews(p)
+    run(p, "phase", CID, "scrum")
+    p.write(f"{C}/backlog.md", BACKLOG)
+    run(p, "ask", CID, "design")
+    commit(p, "ready")
+
+
+def signed_sprint(p: Project) -> None:
+    """The design and sprint 1 are signed."""
+    signed_to_ask(p)
+    by_hand(p)
+    run(p, "phase", CID, "sprint")
+    run(p, "sprint-start", CID, "1")
+    built(p)
+    run(p, "ask", CID, "sprint", "1")
+    commit(p)
+    by_hand(p, "yes\na\n")
+
+
+def run(p: Project, *args: str, ok: bool = True, who: str = "alex") -> str:
+    r = forked.run(list(args), p.tmp, signer(p, who))
+    if (r.returncode == 0) != ok:
+        raise AssertionError(f"{args}: {r.returncode}\n{r.stdout}\n{r.stderr}")
+    return r.stdout + r.stderr
+
+
+def by_hand(p: Project, say: str = "a\n", ok: bool = True, who: str = "alex", *more: str) -> str:
+    """`sign` as a person: at a terminal, typing the answers. Commits the decision."""
+    code, out = terminal(p, signer(p, who), "sign", CID, *more, say=say)
+    if (code == 0) != ok:
+        raise AssertionError(f"sign: {code}\n{out}")
+    commit(p, "decision")
+    return out
+
+
+class Signing(unittest.TestCase):
     def setUp(self) -> None:
-        self.p = Project()
-        p = self.p
-        p.run("init")
-        set_gate_mode(p, "terminal")
-        p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
+        self.p = ready(signed_to_ask)
 
     def tearDown(self) -> None:
         self.p.cleanup()
 
-    def test_refused_without_terminal(self) -> None:
-        r = self.p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Alex", ok=False)
-        self.assertEqual(r.returncode, 3)
-        self.assertIn("interactive terminal", r.stderr)
-        self.assertIn("accredit session-expiry --verdict approved", r.stderr)
-        self.assertIsNone(self.p.state()["accreditation"])
+    def nothing(self) -> None:
+        self.assertIsNone(self.p.state()["approval"])
+        self.assertFalse(list(self.p.change().glob("approvals/*")))
+        self.assertTrue((self.p.change() / "pending.json").is_file())
 
-    def test_accepted_from_terminal(self) -> None:
-        import pty
-        master, slave = pty.openpty()
-        os.write(master, b"Alex Chen\n")
-        r = subprocess.run([SPECMAKER, "accredit", "session-expiry", "--verdict", "approved"],
-                           cwd=self.p.tmp, stdin=slave, capture_output=True, text=True, timeout=30, check=False)
-        os.close(slave)
-        os.close(master)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        acc = self.p.state()["accreditation"]
-        self.assertEqual((acc["by"], acc["via"]), ("Alex Chen", "terminal"))
+    def test_a_person_signs_and_the_record_shows_the_name_only(self) -> None:
+        out = by_hand(self.p)
+        self.assertIn("You sign as Alex Doe (alex@example.com).", out)
+        a = self.p.state()["approval"]
+        self.assertEqual((a["status"], a["by"], a["source"]), ("approved", "Alex Doe", "approvals/001-design.json"))
+        self.assertFalse((self.p.change() / "pending.json").exists())
+        run(self.p, "verify", "--require-signed")
+        self.assertIn("hardware-backed", run(self.p, "verify", "--require-hardware", ok=False))
+        run(self.p, "phase", CID, "sprint")
+        head = self.p.record().read_text().split("## 1.")[0]
+        self.assertIn("Alex Doe", head)
+        self.assertNotIn("@", head)
 
-    def test_typed_name_must_match(self) -> None:
-        import pty
-        master, slave = pty.openpty()
-        os.write(master, b"Someone Else\n")
-        r = subprocess.run([SPECMAKER, "accredit", "session-expiry", "--verdict", "approved",
-                            "--by", "Alex Chen"], cwd=self.p.tmp, stdin=slave, capture_output=True, text=True, timeout=30, check=False)
-        os.close(slave)
-        os.close(master)
-        self.assertEqual(r.returncode, 3)
-        self.assertIsNone(self.p.state()["accreditation"])
+    def test_an_agent_cannot_sign(self) -> None:
+        self.assertIn("in a terminal of their own", run(self.p, "sign", CID, ok=False))
+        self.assertIn("without --approve", run(self.p, "sign", CID, "--approve", "--by", "Alex", ok=False))
+        self.nothing()
+
+    def test_wrong_key_and_wrong_name_are_refused(self) -> None:
+        self.assertIn("not the key of an approver", by_hand(self.p, ok=False, who="rogue"))
+        self.assertIn("is not the approver that", by_hand(self.p, "a\n", False, "alex", "--by", "mallory@example.com"))
+        self.nothing()
+
+    def test_cancel_and_reject(self) -> None:
+        self.assertIn("cancelled", by_hand(self.p, "c\n", ok=False))
+        self.nothing()
+        by_hand(self.p, "r\nplan\nToo many stories\n")
+        s = json.loads((self.p.change() / "approvals/001-design.json").read_text())
+        self.assertEqual((s["verdict"], s["wrong"], s["reason"]), ("rejected", "plan", "Too many stories"))
+        self.assertEqual(self.p.state()["phase"], "scrum")
+        run(self.p, "verify", "--require-signed")
+        self.assertIn("not approved", run(self.p, "phase", CID, "sprint", ok=False))
+
+    def test_a_failed_signature_leaves_nothing(self) -> None:
+        key = self.p.tmp / ".git/keys/alex"
+        key.write_text("no key\n")                              # the public half still says whose it is
+        self.assertIn("nothing was signed", by_hand(self.p, ok=False))
+        self.nothing()
+
+    def test_sign_checks_everything_again(self) -> None:
+        self.p.record().write_text(self.p.record().read_text() + "\nmore\n")
+        self.assertIn("edited after its last review", by_hand(self.p, ok=False))
+        self.nothing()
+        self.p.sh("git checkout -q HEAD~1 -- docs 2>/dev/null || git checkout -q HEAD~1 -- docs/design/decisions")
+        self.p.write("src/x.py", "x\n")
+        self.assertIn("isn't committed: src/x.py", by_hand_no_commit(self.p))
+
+    def test_a_key_that_ended_signs_nothing_and_old_decisions_hold(self) -> None:
+        by_hand(self.p)
+        run(self.p, "approvers", "end", "--principal", "alex@example.com", "--date", "2026-01-01")
+        self.assertIn("ended 2026-01-01", run(self.p, "approvers", "list"))
+        run(self.p, "verify", "--require-signed")
+        run(self.p, "set", CID, "appetite", "2")
+        run(self.p, "ask", CID, "design")
+        self.assertIn("ended on 2026-01-01", by_hand(self.p, ok=False))
+
+    def test_the_approver_list(self) -> None:
+        f = self.p.tmp / ".git/keys/allowed"
+        pub = (self.p.tmp / ".git/keys/alex.pub").read_text().split()[1]
+        self.assertEqual(parse_signers(f), [Approver("alex@example.com", "ssh-ed25519", pub, "Alex Doe")])
+        add = ("approvers", "add", "--key", str(self.p.tmp / ".git/keys/alex.pub"), "--principal", "alex@example.com")
+        for bad in ("alex@example.com", 'A "B"', " "):
+            self.assertIn("--name is the name", run(self.p, *add, "--name", bad, ok=False))
+        run(self.p, *add, "--name", "Alexandra Doe")            # a new name replaces the line
+        self.assertEqual([x.name for x in parse_signers(f)], ["Alexandra Doe"])
+        run(self.p, *add[:5], "ax@example.com", "--name", "Alex")
+        self.assertIn("belongs to several approvers", by_hand(self.p, ok=False))
+        by_hand(self.p, "a\n", True, "alex", "--by", "ax@example.com")
+        self.assertIn("has no passphrase", run(self.p, "doctor"))
+        self.assertIn("a person, not the agent, protects it", run(self.p, "approvers", "check"))
+
+    def test_mode(self) -> None:
+        self.assertIn("ask " + CID + " mode unsigned", run(self.p, "set", CID, "mode", "unsigned", ok=False))
+        self.assertIn("stricter one applies", run(self.p, "ask", CID, "mode", "unsigned", "--reason", "trial", ok=False))
+        set_gate_mode(self.p, "unsigned")
+        self.assertIn("decisions: signed", run(self.p, "status", CID))          # editing the file loosens nothing
+        run(self.p, "ask", CID, "mode", "unsigned", "--reason", "trial")
+        commit(self.p)
+        by_hand(self.p)
+        self.assertIn("decisions: unsigned", run(self.p, "status", CID))
+        run(self.p, "ask", CID, "design")
+        commit(self.p)
+        run(self.p, "sign", CID, "--approve", "--by", "Alex")
+        run(self.p, "verify")
+        self.assertIn("is not signed", run(self.p, "verify", "--require-signed", ok=False))
+        self.p.edit(lambda st: st.update(mode="signed"))
+        self.assertIn("002-design.json: it is not signed", run(self.p, "verify", ok=False))
 
 
-class SignedGates(unittest.TestCase):
-    """Signed human gates: SSH signatures bound to what was approved; forgeries are detected."""
+def by_hand_no_commit(p: Project) -> str:
+    return terminal(p, signer(p), "sign", CID, say="a\n")[1]
+
+
+class Forgeries(unittest.TestCase):
+    """Whatever is edited after a signature is found."""
 
     def setUp(self) -> None:
-        self.p = p = Project()
-        keys = p.tmp.parent / (p.tmp.name + "-keys")
-        keys.mkdir()
-        self.keys = keys
-        for name in ("alex", "rogue"):
-            subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", str(keys / name)], check=True)
-        self.signers = keys / "allowed_signers"
-        self.env = {**os.environ, "SPECMAKER_ALLOWED_SIGNERS": str(self.signers),
-                    "SPECMAKER_SIGNING_KEY": str(keys / "alex")}
-        p.run("init")
-        set_gates(p)
+        self.p = ready(signed_sprint)
 
     def tearDown(self) -> None:
         self.p.cleanup()
-        shutil.rmtree(self.keys, ignore_errors=True)
 
-    def s(self, *args: str, ok: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
-        r = subprocess.run([SPECMAKER, *args], cwd=self.p.tmp, capture_output=True, text=True,
-                           env=env or self.env, check=False)
-        self.assertEqual(r.returncode == 0, ok, f"{args}\n{r.stdout}\n{r.stderr}")
-        return r
+    def bad(self, *expect: str) -> None:
+        out = run(self.p, "verify", ok=False)
+        for text in expect:
+            self.assertIn(text, out)
+        self.assertNotIn("Traceback", out)
 
-    def to_accredit(self) -> None:
-        p = self.p
-        self.s("approvers", "add", "--principal", "alex@example.com", "--key", str(self.keys / "alex.pub"))
-        self.s("new", "session-expiry")
-        design(p)
-        self.s("phase", "session-expiry", "accredit")
-        reviews(p)
+    def test_the_sprint_statement_has_what_the_design_asks(self) -> None:
+        run(self.p, "verify", "--require-signed")
+        s = json.loads((self.p.change() / "approvals/002-sprint.json").read_text())
+        self.assertEqual(s["sprint"]["code_read"], ["S1 (M)"])
+        self.assertEqual(s["sprint"]["scenarios"], {"AUTH-01.1": "passed", "AUTH-01.2": "passed"})
+        self.assertEqual(sorted(s["code"]), ["src/session.py", "tests/test_session.py"])
+        self.assertEqual(sorted(s["code"]["src/session.py"]), ["id", "mode", "sha256"])
+        self.assertEqual(set(s["files"]), {"sprints/sprint-01.md", "reviews/sprint-01-gates.json", "reviews/sprint-01-trace.md",
+                                          "reviews/sprint-01-verification.md"})
+        self.assertEqual((s["seq"], s["line"], s["name"], s["by"]), (2, "1.0", "Alex Doe", "alex@example.com"))
+        first = json.loads((self.p.change() / "approvals/001-design.json").read_text())
+        self.assertTrue({"reviews/design-r1.json", "reviews/design-r1-changes.md", "reviews/design-r1-accreditation.md",
+                         "reviews/accredit-r1-critic.md"} <= set(first["files"]))
+        self.assertTrue(any("results.xml" in g for g in first["design"]["gates"]))
 
-    def test_accreditation_binds_base_and_requirements(self) -> None:
-        self.to_accredit()
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        self.s("verify")
-        f = self.p.change() / "change.json"
-        clean = f.read_text()
-        for field, signed in (("base", "base_digest"), ("req_hashes", "req_digest")):
-            st = json.loads(clean)
-            st["accreditation"][field] = {"AUTH-01": "0" * 64}          # e.g. to hide base drift before archive
-            f.write_text(json.dumps(st))
-            self.assertIn(signed, self.s("verify", ok=False).stdout)
-        f.write_text(clean)
-        self.s("verify")
+    def test_every_field_of_change_json_that_a_statement_holds(self) -> None:
+        other = {"mode": "100644", "id": "0" * 40, "sha256": None}
+        good = self.p.state()
+        for name, change in {
+                "lock": lambda st: st["approval"]["lock"].update(record="0" * 64),
+                "base": lambda st: st["approval"]["base"].update(x="y"),
+                "requirements": lambda st: st["approval"]["requirements"].update({"AUTH-01": "0"}),
+                "plan": lambda st: st["approval"].update(plan="0"),
+                "early": lambda st: st["approval"]["early"].update(x=other),
+                "appetite": lambda st: st["approval"].update(appetite=9),
+                "by": lambda st: st["approval"].update(by="Someone"),
+                "track": lambda st: st.update(track="lite"),
+                "skip_specs": lambda st: st.update(skip_specs=True),
+                "kind": lambda st: st.update(kind="docs"),
+                "the approval of the design is gone": lambda st: st.update(approval=None),
+                "only a lite change is agreed": lambda st: st["approval"].update(status="agreed"),
+                "starting point differs": lambda st: st["point"].update(on_main=True),
+                "run": lambda st: st["sprints"]["1"].update(run=2),
+                "stories": lambda st: st["sprints"]["1"].update(stories=[]),
+                "its last statement is": lambda st: st["sprints"]["1"].update(statement=None),
+                "its last statement doesn't exist": lambda st: st["sprints"].update({"2": st["sprints"]["1"]}),
+                "without a signed statement": lambda st: st.update(mode="unsigned"),
+                "names no decided request": lambda st: st["amendments"].append(
+                    {"at": "x", "origin": "sprint", "to": "propose", "reason": "x", "requirements": {}}),
+                "which is no valid statement": lambda st: st["rewinds"].append(
+                    {"to": "head", "sprint": None, "by": "x", "at": "x", "backup": "x", "statement": "approvals/002-sprint.json"}),
+        }.items():
+            with self.subTest(name):
+                self.p.edit(lambda st, change=change: (st.clear(), st.update(json.loads(json.dumps(good))), change(st)))
+                self.bad(name)
 
-    def test_signed_flow_and_ci_verify(self) -> None:
-        self.to_accredit()
-        out = self.s("approvers", "check").stdout
-        self.assertIn("a person, not the agent, protects it: sudo", out)
-        self.assertIn("USER-WRITABLE", out)
-        self.assertIn("software key", out)
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        st = self.p.state()
-        self.assertEqual(st["accreditation"]["via"], "signed")
-        appr = self.p.change() / st["accreditation"]["context"]["approval"]["file"]
-        self.assertTrue(appr.is_file() and Path(str(appr) + ".sig").is_file())
-        self.s("verify", "--require-signed")
-        self.assertIn("hardware", self.s("verify", "--require-hardware", ok=False).stdout)
-        self.s("phase", "session-expiry", "scrum")
+    def test_evidence_and_ledger_never_change(self) -> None:
+        for name in ("reviews/accredit-r1-critic.md", "reviews/sprint-01-gates.json", "sprints/sprint-01.md"):
+            with self.subTest(name):
+                f = self.p.change() / name
+                good = f.read_bytes()
+                f.write_bytes(good + b"\n")
+                self.bad(f"{name} was changed after")
+                f.unlink()
+                self.bad(f"{name} was deleted after")
+                f.write_bytes(good)
+        run(self.p, "ledger", CID, "one")
+        run(self.p, "verify")
+        by = self.p.change() / "ledger.md"
+        run(self.p, "set", CID, "appetite", "2")
+        run(self.p, "ask", CID, "design")
+        commit(self.p)
+        by_hand(self.p)
+        by.write_text(by.read_text().replace(": one", ": two"))
+        self.bad("ledger.md was edited above what approvals/003-design.json covers")
 
-    def test_an_old_appetite_change_cannot_be_replayed(self) -> None:
-        self.to_accredit()
-        who = ("--by", "alex@example.com")
-        self.s("accredit", "session-expiry", "--verdict", "approved", *who)
-        self.s("set", "session-expiry", "appetite", "9", *who)
-        self.s("set", "session-expiry", "appetite", "2", *who)
-        self.s("verify", "--require-signed")
-        f = self.p.change() / "change.json"
-        st = json.loads(f.read_text())
-        st["appetite_changes"].append(dict(st["appetite_changes"][0]))
-        st["appetite"] = 9
-        f.write_text(json.dumps(st))
-        self.assertIn("appetite change #3 reuses or precedes", self.s("verify", ok=False).stdout)
-
-    def test_unknown_principal_and_wrong_key_are_refused(self) -> None:
-        self.to_accredit()
-        r = self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "mallory@example.com", ok=False)
-        self.assertIn("not an approver", r.stderr)
-        rogue = {**self.env, "SPECMAKER_SIGNING_KEY": str(self.keys / "rogue")}
-        r = self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com", ok=False, env=rogue)
-        self.assertIn("does not verify", r.stderr)
-        self.assertIsNone(self.p.state()["accreditation"])
-        self.assertEqual(list((self.p.change() / "approvals").glob("*.json")), [])   # nothing left behind
-
-    def test_forgeries_are_detected(self) -> None:
-        p = self.p
-        self.to_accredit()
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        cj = p.change() / "change.json"
-        good = cj.read_text()
-        # 1. edit the recorded verdict / lock in change.json
-        st = json.loads(good)
-        st["accreditation"]["lock"]["record"] = "0" * 64
-        cj.write_text(json.dumps(st))
-        self.assertIn("differs from what was signed", self.s("verify", ok=False).stdout)
-        cj.write_text(good)
-        # 2. edit the signed statement itself
-        stmt = p.change() / st["accreditation"]["context"]["approval"]["file"]
-        original = stmt.read_text()
-        stmt.write_text(original.replace('"approved"', '"conditional"', 1))
-        self.assertIn("does not verify", self.s("verify", ok=False).stdout)
-        self.assertIn("APPROVAL PROBLEM", self.s("status").stdout)
-        self.s("phase", "session-expiry", "scrum", ok=False)
-        stmt.write_text(original)
-        # 3. fake a sprint sign-off with no signature
-        st = json.loads(good)
-        st["sprints"] = {"1": {"status": "signed-off", "by": "alex@example.com", "via": "terminal"}}
-        cj.write_text(json.dumps(st))
-        self.assertIn("is not signed", self.s("verify", ok=False).stdout)
-        cj.write_text(good)
-        self.s("verify", "--require-signed")
-
-    def test_ci_rejects_unsigned_history_and_loosening_needs_signature(self) -> None:
-        p = self.p
-        set_gate_mode(p, "chat")
-        self.s("new", "x")
-        self.s("cr", "add", "x", "--title", "t", "--by", "pm")
-        self.s("cr", "decide", "x", "CR-001", "--outcome", "reject", "--reason", "r", "--by", "Ravi")
-        self.s("verify", "x")                                        # local default: chat records are fine
-        self.assertIn("is not signed", self.s("verify", "x", "--require-signed", ok=False).stdout)   # CI policy
-        # a signed change cannot be loosened without a signature
-        set_gate_mode(p, "signed")
-        self.s("approvers", "add", "--principal", "alex@example.com", "--key", str(self.keys / "alex.pub"))
-        self.s("new", "y")
-        set_gate_mode(p, "chat")
-        self.assertEqual(json.loads(self.s("status", "y", "--json").stdout)["human_gates"], "signed")
-        self.s("set", "y", "human_gates", "chat", ok=False)
-        self.s("set", "y", "human_gates", "chat", "--by", "alex@example.com")
-        self.assertEqual(json.loads(self.s("status", "y", "--json").stdout)["human_gates"], "chat")
-
-
-class SignedAttacks(SignedGates):
-    """Regression tests for the attacks found by the independent review of signed gates (2026-11-25)."""
-
-    def edit_state(self, fn) -> None:
-        cj = self.p.change() / "change.json"
-        st = json.loads(cj.read_text())
-        fn(st)
-        cj.write_text(json.dumps(st))
-
-    def fails(self, *args: str, expect: str) -> None:
-        r = self.s(*args, ok=False)
-        self.assertIn(expect, r.stdout + r.stderr)
-
-    def to_signed_off(self) -> None:
-        p = self.p
-        self.to_accredit()
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        self.s("phase", "session-expiry", "scrum")
-        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
-        self.s("approve-plan", "session-expiry", "--by", "alex@example.com")
-        self.s("phase", "session-expiry", "sprint")
-        p.write("src/app.py", "print('hi')\n")
-        p.sh("git add -A && git commit -qm base")
-        self.s("sprint-start", "session-expiry", "1")
-        p.write("specmaker/changes/session-expiry/sprints/sprint-01.md", SPRINT)
-        p.write("src/session.py", "x = 1\n")
-        p.write("tests/test_session.py", "# covers: AUTH-01.1\n# covers: AUTH-01.2\n")
-        bl = p.change() / "backlog.md"
-        bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1").replace("- [ ] T1.2", "- [x] T1.2"))
-        p.sh("git add -A && git commit -qm build")
-        self.s("gates", "session-expiry", "1")
-        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", VERIFIED)
-        self.s("signoff", "session-expiry", "1", "--by", "alex@example.com")
-        self.s("verify", "--require-signed")
-
-    def test_accepted_departures_are_bound_by_the_signature(self) -> None:
-        with_dev = SPRINT.replace("## Deviations\n", "## Deviations\n- [x] `src/x.py` - agreed with Alex\n")
-        with unittest.mock.patch.object(sys.modules[__name__], "SPRINT", with_dev):
-            self.to_signed_off()
-        self.edit_state(lambda st: st["sprints"]["1"].pop("deviations"))
-        self.fails("verify", "--require-signed", expect="differs from what was signed (deviations)")
-
-    def test_code_reading_is_bound_by_the_signature(self) -> None:
-        self.to_signed_off()
-        self.assertEqual(self.p.state()["sprints"]["1"]["code_read"], ["S1 (M)"])
-        self.edit_state(lambda st: st["sprints"]["1"].pop("code_read"))
-        self.fails("verify", "--require-signed", expect="differs from what was signed (code_read)")
-
-    def test_removing_the_plan_guard_is_caught(self) -> None:
-        self.to_signed_off()
-        self.edit_state(lambda st: st.pop("plan_guard"))
-        self.fails("verify", "--require-signed", expect="differs from what was signed (plan_guard)")
-
-    def test_deleting_the_lock_is_caught(self) -> None:
-        self.to_accredit()
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        record = self.p.record()
-        record.write_text(record.read_text() + "\nchanged after approval\n")
-        self.edit_state(lambda st: st["accreditation"].pop("lock"))
-        self.fails("verify", "--require-signed", expect="lock")
-        self.s("phase", "session-expiry", "scrum", ok=False)
-
-    def test_restoring_an_old_signoff_after_rewind_is_caught(self) -> None:
-        self.to_signed_off()
-        self.s("rewind", "session-expiry", "--to", "sprint:1", "--by", "alex@example.com")
-        self.s("sprint-start", "session-expiry", "1")
-        self.assertEqual(self.p.state()["sprints"]["1"]["run"], 2)          # run counter: 1 -> 2, no skip
-        def restore(st):
-            old = [h for h in st["sprints"]["1"]["history"] if h.get("status") == "signed-off"][-1]
-            st["sprints"]["1"] = {**old, "history": st["sprints"]["1"]["history"]}
-        self.edit_state(restore)
-        self.fails("verify", "--require-signed", expect="rewound after this sign-off")
-        self.edit_state(lambda st: st.__setitem__("rewinds", []))
-        self.fails("verify", "--require-signed", expect="not referenced by any decision record")
-
-    def test_foreign_or_misplaced_statements_are_caught(self) -> None:
-        self.to_accredit()
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        self.edit_state(lambda st: st["accreditation"]["context"]["approval"].__setitem__(
-            "file", "approvals/../../other/approvals/001-accredit.json"))
-        self.fails("verify", expect="must reference approvals/NNN-accredit.json")
-        # a statement from another change, copied in as the next statement
-        self.s("new", "other")
-        stmt = next((self.p.change() / "approvals").glob("001-*.json"))
-        dest = self.p.change("other") / "approvals"
-        dest.mkdir()
-        shutil.copy(stmt, dest / stmt.name)
-        shutil.copy(str(stmt) + ".sig", str(dest / stmt.name) + ".sig")
-        self.fails("verify", "other", expect="change identity does not verify")
-
-    def test_forged_wording_only_flag_is_caught(self) -> None:
-        self.to_signed_off()
-        self.s("cr", "add", "session-expiry", "--title", "t", "--by", "PM")
-        self.s("cr", "decide", "session-expiry", "CR-001", "--outcome", "amend", "--reason", "r", "--by", "alex@example.com")
-        self.s("amend", "session-expiry", "--cr", "CR-001", "--reason", "real change")
-        self.edit_state(lambda st: st["amendments"][-1].__setitem__("wording_only", True))
-        self.fails("verify", "--require-signed", expect="amendment #1 approval")
-
-    def test_archived_changes_and_unknown_ids(self) -> None:
-        self.to_accredit()
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        self.edit_state(lambda st: st["accreditation"].__setitem__("context", {}))     # forge: drop the signature
-        arch = self.p.tmp / "specmaker/archive/2026-01-01-session-expiry"
-        shutil.move(str(self.p.change()), str(arch))
-        self.fails("verify", "--require-signed", expect="is not signed")
-        self.fails("verify", "no-such-change", expect="no active or archived change")
-
-    def test_request_status_must_follow_the_decision(self) -> None:
-        self.to_accredit()
-        self.s("cr", "add", "session-expiry", "--title", "a", "--by", "PM")
-        self.s("cr", "add", "session-expiry", "--title", "b", "--by", "PM")
-        self.s("cr", "decide", "session-expiry", "CR-001", "--outcome", "reject", "--reason", "r", "--by", "alex@example.com")
-        def forge(st):
-            st["requests"]["CR-001"]["status"] = "applied"
-            st["requests"]["CR-002"]["status"] = "rejected"
-        self.edit_state(forge)
-        r = self.s("verify", ok=False).stdout
-        self.assertIn("CR-001 is 'applied'", r)
-        self.assertIn("CR-002 is 'rejected' without a recorded decision", r)
-
-    def test_impersonation_and_malformed_records(self) -> None:
-        self.to_accredit()
-        self.s("approvers", "add", "--principal", "bob@example.com", "--key", str(self.keys / "rogue.pub"))
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        stmt = next((self.p.change() / "approvals").glob("001-*.json"))
-        Path(str(stmt) + ".sig").unlink()
-        subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", str(self.keys / "rogue"), "-n", "specmaker", str(stmt)],
-                       check=True, capture_output=True)
-        self.edit_state(lambda st: st["accreditation"]["context"]["approval"].__setitem__("principal", "bob@example.com"))
-        self.fails("verify", expect="does not verify")
-        self.edit_state(lambda st: st["accreditation"]["context"].__setitem__("approval", "garbage"))
-        r = self.s("verify", ok=False)
-        self.assertNotIn("Traceback", r.stderr)
-        self.assertNotIn("Traceback", self.s("status").stderr)
-
-    def test_statement_gaps_and_append_only_base(self) -> None:
-        self.to_signed_off()
-        self.p.sh("git add -A && git commit -qm signed")
-        stmt = min((self.p.change() / "approvals").glob("*.json"))
-        stmt.write_text(stmt.read_text().replace("approved", "rejected", 1))
-        self.fails("verify", "--base", "HEAD", expect="was modified since HEAD")
+    def test_statements_are_fixed_in_their_place(self) -> None:
+        folder = self.p.change() / "approvals"
+        first = folder / "001-design.json"
+        good = first.read_text()
+        first.write_text(good.replace('"Alex Doe"', '"Eve"'))
+        self.bad("001-design.json: its signature doesn't verify", "002-sprint.json: its link to the previous statement is wrong")
+        self.assertIn("APPROVAL PROBLEM", run(self.p, "status"))
+        self.assertIn("doesn't verify", run(self.p, "phase", CID, "retro", ok=False))
+        self.assertIn("was modified since HEAD", run(self.p, "verify", "--base", "HEAD", ok=False))
+        first.write_text("{}")
+        self.bad("001-design.json: format")
+        first.write_text(good)
+        run(self.p, "verify")
+        (folder / "002-sprint.json.sig").unlink()
+        self.bad("002-sprint.json: its signature doesn't verify")
         self.p.sh("git checkout -q -- .")
-        last = min((self.p.change() / "approvals").glob("*.json"))
-        last.unlink()
-        Path(str(last) + ".sig").unlink()
-        self.fails("verify", expect="without gaps")
+        (folder / "notes.txt").write_text("x")
+        self.bad("unexpected file approvals/notes.txt")
+        (folder / "notes.txt").unlink()
+        for x in ("001-design.json", "001-design.json.sig"):
+            (folder / x).unlink()
+        self.bad("001 is missing")
+
+    def test_another_key_or_change_or_repository(self) -> None:
+        folder = self.p.change() / "approvals"
+        (folder / "002-sprint.json.sig").unlink()
+        subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", str(self.p.tmp / ".git/keys/rogue"), "-n", "specmaker",
+                        str(folder / "002-sprint.json")], check=True, capture_output=True)
+        self.bad("002-sprint.json: its signature doesn't verify")
+        self.p.sh("git checkout -q -- .")
+        run(self.p, "new", "other", "--track", "lite")
+        shutil.copytree(folder, self.p.change("other") / "approvals")
+        self.assertIn("001-design.json: its change is wrong", run(self.p, "verify", "other", ok=False))
+        self.p.sh("rm -rf specmaker/changes/other && git checkout -q --orphan fresh && git commit -qm fresh")
+        self.bad("its repository is wrong")
+
+    def test_without_a_list_of_approvers_nothing_holds(self) -> None:
+        (self.p.tmp / ".git/keys/allowed").rename(self.p.tmp / ".git/keys/gone")
+        self.bad("there is no list of approvers")
+
+    def test_archived_changes_count_too(self) -> None:
+        run(self.p, "phase", CID, "retro")
+        self.p.write(f"{C}/retro.md", "# R\n")
+        commit(self.p)
+        run(self.p, "archive", CID)
+        run(self.p, "verify", "--require-signed")
+        f = next((self.p.tmp / "specmaker/archive").glob(f"*-{CID}")) / "reviews/sprint-01-gates.json"
+        f.write_text("{}")
+        self.bad("archived session-expiry", "sprint-01-gates.json was changed")
+        self.assertIn("no active or archived change", run(self.p, "verify", "nope", ok=False))
 
 
-class SignedPlanApproval(SignedGates):
-    def test_signed_plan_approval_and_forgery(self) -> None:
-        self.to_accredit()
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com")
-        self.s("phase", "session-expiry", "scrum")
-        self.p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
-        self.s("approve-plan", "session-expiry", "--by", "alex@example.com")
-        self.assertTrue(list((self.p.change() / "approvals").glob("*-plan.json")))
-        self.s("verify", "--require-signed")
-        cj = self.p.change() / "change.json"
-        st = json.loads(cj.read_text())
-        st["plan_approvals"][-1]["backlog_digest"] = "0" * 64
-        cj.write_text(json.dumps(st))
-        self.assertIn("plan approval #1: the record differs", self.s("verify", ok=False).stdout)
+class Unsigned(unittest.TestCase):
+    def setUp(self) -> None:
+        self.p = ready(unsigned_design)
 
-    def test_plan_signed_with_the_verdict(self) -> None:
-        """One signed statement binds the design lock and the plan; both records must match it."""
-        self.to_accredit()
-        self.p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com", "--with-plan")
-        stmts = sorted(f.name for f in (self.p.change() / "approvals").glob("*.json"))
-        self.assertEqual(stmts, ["001-accredit.json"])
-        body = json.loads((self.p.change() / "approvals/001-accredit.json").read_text())
-        self.assertEqual(body["payload"]["sprints"], {"1": ["S1"]})
-        self.s("verify", "--require-signed")
-        self.s("phase", "session-expiry", "scrum")
-        self.s("phase", "session-expiry", "sprint")
-        cj = self.p.change() / "change.json"
-        st = json.loads(cj.read_text())
-        st["plan_approvals"][-1]["sprints"] = {"1": ["S1"], "2": ["S9"]}
-        cj.write_text(json.dumps(st))
-        self.assertIn("plan approval #1: the record differs", self.s("verify", ok=False).stdout)
+    def tearDown(self) -> None:
+        self.p.cleanup()
 
-    def test_an_old_plan_record_cannot_be_replayed(self) -> None:
-        """A copy of the plan approved with the verdict, appended after a newer approve-plan, does not count."""
-        self.to_accredit()
-        bl = self.p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
-        self.s("accredit", "session-expiry", "--verdict", "approved", "--by", "alex@example.com", "--with-plan")
-        self.s("phase", "session-expiry", "scrum")
-        self.s("phase", "session-expiry", "sprint")
-        bl.write_text(BACKLOG.replace("- **Points**: 3", "- **Points**: 5").replace("| 3 |", "| 5 |"))
-        self.s("approve-plan", "session-expiry", "--by", "alex@example.com")
-        self.s("verify", "--require-signed")
-        cj = self.p.change() / "change.json"
-        st = json.loads(cj.read_text())
-        st["plan_approvals"].append(dict(st["plan_approvals"][0]))
-        cj.write_text(json.dumps(st))
-        bl.write_text(BACKLOG)
-        self.assertIn("plan approval #3 reuses or precedes an earlier plan approval's statement",
-                      self.s("verify", ok=False).stdout)
+    def test_answers_come_from_the_chat(self) -> None:
+        p = self.p
+        self.assertIn("--approve or --reject", p.run("sign", CID, "--by", "Ravi", ok=False).stderr)
+        self.assertIn("nothing waits", p.run("sign", CID, "--approve", "--by", "Ravi", ok=False).stderr)
+        p.run("sprint-start", CID, "1")
+        built(p)
+        p.run("ask", CID, "sprint", "1")
+        commit(p)
+        self.assertIn("read the code of S1 (M)", p.run("sign", CID, "--approve", "--by", "Ravi", ok=False).stderr)
+        self.assertIn("--wrong code|design", p.run("sign", CID, "--reject", "no", "--by", "Ravi", ok=False).stderr)
+        self.assertIn("unsigned, so nothing proves", p.run("status", CID).stdout)
+
+    def test_nothing_goes_on_before_the_decision_is_committed(self) -> None:
+        p = self.p
+        p.run("cr", "add", CID, "--title", "t", "--by", "PM")
+        p.run("ask", CID, "request", "CR-001", "--outcome", "reject", "--reason", "no")
+        p.run("sign", CID, "--approve", "--by", "Ravi")
+        for args in (("sprint-start", CID, "1"), ("ask", CID, "design"), ("phase", CID, "retro")):
+            r = p.run(*args, ok=False)
+            self.assertIn("commit", r.stdout + r.stderr, args)
+        self.assertIn("Commit the last decision", p.run("status", CID).stdout)
+        commit(p)
+        p.run("sprint-start", CID, "1")
+
+    def test_the_mode_can_get_stricter_only_before_the_first_decision(self) -> None:
+        p = self.p
+        self.assertIn("write 'Human gates: signed' into project.md", p.run("set", CID, "mode", "signed", ok=False).stderr)
+        p.run("new", "other")
+        p.run("set", "other", "mode", "signed")
+        self.assertEqual(p.state("other")["mode"], "signed")
+        set_gate_mode(p, "signed")
+        p.run("verify")                                         # what was decided before stays valid
+        self.assertIn("in a terminal", p.run("sign", CID, ok=False).stderr)
+
+    def test_a_statement_of_another_line_or_with_an_unknown_field(self) -> None:
+        f = self.p.change() / "approvals/001-design.json"
+        good = json.loads(f.read_text())
+        for change, why in (({"line": "2.0"}, "belongs to version line 2.0"), ({"extra": 1}, "extra"), ({"seq": "1"}, "seq"),
+                            ({"design": None}, "needs design")):
+            f.write_text(json.dumps({**good, **change}))
+            self.assertIn(why, self.p.run("verify", ok=False).stdout)
+
+
+def unsigned_design(p: Project) -> None:
+    start(p)
+    p.run("new", CID)
+    approved(p)
+
+
+class Requests(unittest.TestCase):
+    def test_the_status_follows_the_decision(self) -> None:
+        p = ready(unsigned_design)
+        self.addCleanup(p.cleanup)
+        for t in ("a", "b"):
+            p.run("cr", "add", CID, "--title", t, "--by", "PM")
+        sign(p, "request", "CR-001", "--outcome", "reject", "--reason", "r")
+        p.run("verify")
+        good = p.state()
+        for change, why in (
+                (lambda st: st["requests"]["CR-001"].update(status="applied"), "CR-001 is 'applied', which doesn't follow"),
+                (lambda st: st["requests"]["CR-002"].update(status="rejected"), "CR-002 is 'rejected', and no statement decides that"),
+                (lambda st: st["requests"]["CR-001"]["decision"].update(outcome="amend"), "the decision on CR-001 differs"),
+                (lambda st: st["requests"].pop("CR-001"), "CR-001 is gone")):
+            p.edit(lambda st, change=change: (st.clear(), st.update(json.loads(json.dumps(good))), change(st)))
+            self.assertIn(why, p.run("verify", ok=False).stdout)
 
 
 if __name__ == "__main__":

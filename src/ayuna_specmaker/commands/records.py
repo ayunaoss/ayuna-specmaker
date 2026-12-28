@@ -14,7 +14,6 @@ from ..model.blocks import COMPONENTS
 from ..model.master import load_master
 from ..model.oldrecords import check_old
 from ..roadmap import ROADMAP_FILE, check_roadmap, living_roadmap, milestone_of, roadmap_progress
-from ..sizing import sized
 from ..specs import Requirement, load_living
 from ..system.check import check_living_system, check_system
 from ..system.contracts import contract_users
@@ -49,7 +48,7 @@ def cmd_export(a: argparse.Namespace) -> int:
     sprint_of = {sid: n for n, ids in b.plan.items() for sid in ids}
     rows = []
     top = ""   # the parent of a story that has none in the backlog
-    if sized(c) and not b.epics and not b.features:   # the epic is the roadmap milestone, the feature is the change
+    if not b.epics and not b.features:   # the epic is the roadmap milestone, the feature is the change
         blank = {k: "" for k in ("points", "priority", "sprint", "covers", "depends", "status")}
         ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), c.feature)
         if ms:
@@ -202,7 +201,7 @@ def cmd_system(a: argparse.Namespace) -> int:
                      "supports": c.supports, "uses": c.uses,
                      "contracts": [{"name": n, "path": cp, "users": contract_users(m, f"{c.name}/{n}")}
                                    for n, cp in c.contracts],
-                     "gates": [{"name": g, "command": cmd} for g, cmd in c.gates]} for c in m.comps.values()}}, indent=2))
+                     "gates": [{"name": g, "command": cmd, "results": r} for g, cmd, r in c.gates]} for c in m.comps.values()}}, indent=2))
         return 0
     for c in m.comps.values():
         print(f"{c.name}  ({c.kind or '?'}, {c.path or '?'})")

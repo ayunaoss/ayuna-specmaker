@@ -6,14 +6,55 @@ from __future__ import annotations
 
 import argparse
 
-from .approvals import CR_OUTCOMES, LEDGER_KINDS
+from .commands.approvers import cmd_approvers
 from .commands.archive import cmd_archive
-from .commands.changes import cmd_amend, cmd_cr, cmd_impact, cmd_rewind
-from .commands.lifecycle import cmd_accredit, cmd_check, cmd_list, cmd_new, cmd_phase, cmd_set, cmd_status
+from .commands.ask import cmd_ask
+from .commands.attempt import cmd_attempt
+from .commands.changes import cmd_amend, cmd_cr, cmd_impact
+from .commands.lifecycle import cmd_list, cmd_new, cmd_phase, cmd_set
 from .commands.records import cmd_coverage, cmd_export, cmd_ledger, cmd_roadmap, cmd_spec, cmd_system, cmd_trace
-from .commands.setup import cmd_approvers, cmd_doctor, cmd_init, cmd_verify
-from .commands.sprint import cmd_approve_plan, cmd_attempt, cmd_gates, cmd_signoff, cmd_sprint_start
+from .commands.setup import cmd_doctor, cmd_init, cmd_verify
+from .commands.sign import cmd_sign
+from .commands.sprint import cmd_gates, cmd_sprint_start
+from .commands.status import cmd_check, cmd_status
+from .model.ledger import KINDS as LEDGER_KINDS
+from .requests import OUTCOMES
 from .util import DEFAULT_ROOT, PHASES, TRACKS, VERSION
+
+
+def _accept(s: argparse.ArgumentParser, what: str) -> None:
+    s.add_argument("--accept", nargs=2, action="append", metavar=("TYPE:NAME", "REASON"), help=f"the user accepts it: {what}")
+
+
+def _ask_parsers(sub: argparse._SubParsersAction) -> None:
+    ask = sub.add_parser("ask", help="check something and leave it for a person to sign")
+    ask.add_argument("id")
+    kinds = ask.add_subparsers(dest="action", required=True)
+
+    def kind(name: str, text: str, accepts: str = "") -> argparse.ArgumentParser:
+        s = kinds.add_parser(name, help=text)
+        s.add_argument("--reason")
+        if accepts:
+            _accept(s, accepts)
+        s.set_defaults(fn=cmd_ask)
+        return s
+    s = kind("design", "the design, the plan and the appetite", "weaker:<item>")
+    s.add_argument("--wording-only", action="store_true", help="a wording fix of an approved design: no signed sprint runs again")
+    s = kind("sprint", "a finished sprint", "gap:<scenario>, finding:<G1>, unchanged:<story>")
+    s.add_argument("sprint", type=int, metavar="N")
+    s = kind("request", "a decision on change requests")
+    s.add_argument("requests", nargs="+", metavar="CR-NNN")
+    s.add_argument("--outcome", required=True, choices=OUTCOMES)
+    s.add_argument("--class", dest="cls", type=int, choices=[0, 1, 2, 3])
+    s = kind("rewind", "take back code, after a backup")
+    s.add_argument("--to", required=True, metavar="head|sprint:N|change")
+    s.add_argument("--cr", dest="requests", nargs=1, metavar="CR-NNN", help="the change request it serves")
+    s = kind("amend", "one more amendment than the limit allows")
+    s.add_argument("--over-budget", action="store_true", required=True)
+    s = kind("mode", "loosen the mode")
+    s.add_argument("to", choices=["unsigned"])
+    kind("baseline", "a new starting point, when the old one is gone from Git")
+    kind("drop", "end a change that was signed or agreed", "unchanged:<file>")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("id")
     s.add_argument("--title")
     s.add_argument("--track", choices=TRACKS, default="full")
+    s.add_argument("--kind", choices=["code", "docs"], default="code", help="docs: a change of the design that builds nothing")
     s.add_argument("--appetite", type=int, metavar="SPRINTS",
                    help="the most sprints this change is worth (default: 3 on the full track, 1 on lite)")
     s.add_argument("--again", action="store_true", help="start a dropped feature again, as <id>-2")
@@ -44,39 +86,39 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("check", help="check a change: record system design backlog sprint:N all")
     s.add_argument("id")
     s.add_argument("what", nargs="*")
+    s.add_argument("--prepare-review", action="store_true", help="with `design`: keep this version, list what changed, and name the reviewers")
+    s.add_argument("--wording-only", action="store_true", help="with --prepare-review: a wording fix of an approved design")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_check)
-    s = sub.add_parser("set", help="set skip_specs | docs_only | title | track | depends_on (comma list) | human_gates | appetite (sprints)")
+    s = sub.add_parser("set", help="set title | track | kind | preset | appetite (sprints) | depends_on (comma list) | skip_specs | mode")
     s.add_argument("id")
     s.add_argument("key")
     s.add_argument("value")
-    s.add_argument("--by", help="approver when loosening human_gates, or changing the appetite after the design is approved (chat mode name, signed mode principal)")
     s.set_defaults(fn=cmd_set)
     s = sub.add_parser("phase", help="advance to the next phase if its entry gate passes")
     s.add_argument("id")
     s.add_argument("target", choices=PHASES)
+    s.add_argument("--agreed", metavar="WORDS", help="lite, to sprint: the user agreed to the design and the plan in chat, in these words")
+    _accept(s, "early-code:all, and with --agreed also weaker:<item>")
     s.set_defaults(fn=cmd_phase)
-    s = sub.add_parser("accredit", help="record the HUMAN verdict and lock the design")
-    s.add_argument("id")
-    s.add_argument("--verdict", required=True, choices=["approved", "conditional", "rejected"])
-    s.add_argument("--by", help="name of the human approver (required in chat mode; checked against the typed name in terminal mode)")
-    s.add_argument("--condition", action="append", help="condition for a conditional verdict (repeatable)")
-    s.add_argument("--with-plan", action="store_true",
-                   help="approve backlog.md and its sprint plan in the same decision (implied by project.md "
-                        "'Plan approval timing: with-verdict')")
-    s.set_defaults(fn=cmd_accredit)
-    s = sub.add_parser("amend", help="reopen an accredited design (clears the lock)")
+    s = sub.add_parser("amend", help="reopen an approved design, for an accepted request or after a rejection")
     s.add_argument("id")
     s.add_argument("--reason", required=True)
     s.add_argument("--cr", help="change request(s) decided as 'amend' that this amendment applies, comma-separated")
     s.add_argument("--to", choices=["propose", "ideate"], default="propose",
                    help="phase to return to: ideate when goals, scope or approach change, else propose")
-    s.add_argument("--over-budget", metavar="REASON", help="HUMAN gate: exceed the project.md amendment budget, with a reason")
-    s.add_argument("--wording-only", action="store_true",
-                   help="HUMAN gate: meaning-neutral wording fix; signed-off sprints are not reopened, IDs must not change")
-    s.add_argument("--by", help="name of the human approving a gated amendment (chat mode)")
     s.set_defaults(fn=cmd_amend)
-    s = sub.add_parser("cr", help="change requests: add | list | decide")
+    _ask_parsers(sub)
+    s = sub.add_parser("sign", help="a PERSON approves or rejects what was asked")
+    s.add_argument("id")
+    s.add_argument("--by", help="signed: which approver, when a key has several names; unsigned: the user's name")
+    x = s.add_mutually_exclusive_group()
+    x.add_argument("--approve", action="store_true", help="unsigned mode only, after the user answered in chat")
+    x.add_argument("--reject", metavar="REASON", help="unsigned mode only, after the user answered in chat")
+    s.add_argument("--wrong", choices=["design", "plan", "code"], help="with --reject: what is wrong")
+    s.add_argument("--code-read", action="store_true", help="with --approve: the user read the code of the M and L stories")
+    s.set_defaults(fn=cmd_sign)
+    s = sub.add_parser("cr", help="change requests: add | list")
     crsub = s.add_subparsers(dest="cr_action", required=True)
     x = crsub.add_parser("add", help="record a request (it is parked until triage)")
     x.add_argument("id")
@@ -89,44 +131,16 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("id")
     x.add_argument("--json", action="store_true")
     x.set_defaults(fn=cmd_cr)
-    x = crsub.add_parser("decide", help="HUMAN decision on parked request(s)")
-    x.add_argument("id")
-    x.add_argument("crs", nargs="*")
-    x.add_argument("--outcome", required=True, choices=CR_OUTCOMES)
-    x.add_argument("--reason")
-    x.add_argument("--class", dest="cls", type=int, choices=[0, 1, 2, 3])
-    x.add_argument("--by", help="name of the human deciding (chat mode)")
-    x.set_defaults(fn=cmd_cr)
     s = sub.add_parser("impact", help="changed requirements -> scenarios, stories, files, tests, sprints")
     s.add_argument("id")
     s.add_argument("--reqs", help="requirement IDs to analyse (default: changes since the last approval)")
     s.add_argument("--out", help="write markdown here (relative to the change dir)")
     s.set_defaults(fn=cmd_impact)
-    s = sub.add_parser("rewind", help="HUMAN gate: discard implementation work back to head, sprint, sprint:N or change start")
-    s.add_argument("id")
-    s.add_argument("--to", required=True, help="head | sprint | sprint:N | change")
-    s.add_argument("--cr", help="change request this rewind serves")
-    s.add_argument("--by", help="name of the human approving (chat mode)")
-    s.set_defaults(fn=cmd_rewind)
     s = sub.add_parser("sprint-start", help="activate sprint N")
     s.add_argument("id")
     s.add_argument("n", type=int)
-    s.add_argument("--accept-prior", metavar="REASON",
-                   help="HUMAN gate: accept code changed outside specmaker/ since the last checkpoint")
-    s.add_argument("--by", help="approver for --accept-prior (chat mode name, signed mode principal)")
+    _accept(s, "early-code:all")
     s.set_defaults(fn=cmd_sprint_start)
-    s = sub.add_parser("approve-plan", help="HUMAN gate: approve the backlog tree and sprint plan before implementation")
-    s.add_argument("id")
-    s.add_argument("--by", help="approver (chat mode name, signed mode principal)")
-    s.set_defaults(fn=cmd_approve_plan)
-    s = sub.add_parser("signoff", help="record the HUMAN sign-off of sprint N")
-    s.add_argument("id")
-    s.add_argument("n", type=int)
-    s.add_argument("--by", help="name of the human signing off (required in chat mode)")
-    s.add_argument("--accept-gaps", metavar="REASON", help="allow scenarios without tests, with a recorded reason")
-    s.add_argument("--accept-findings", metavar="REASON",
-                   help="accept the verifier's open Major findings, with a recorded reason")
-    s.set_defaults(fn=cmd_signoff)
     s = sub.add_parser("gates", help="run the gates that apply to sprint N (project.md Quality Gates, or per component with a system map) and record evidence")
     s.add_argument("id")
     s.add_argument("n", type=int)
@@ -159,22 +173,26 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("id")
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--dropped", metavar="REASON",
-                   help="end a change that will not be built: a draft is deleted; once a person decided something on it, it stays on record (HUMAN gate)")
-    s.add_argument("--accept", nargs=2, action="append", metavar=("unchanged:FILE", "REASON"),
-                   help="with --dropped: a person accepts a file that differs from what it was without the change")
-    s.add_argument("--by", help="name of the human dropping a change that is no mere draft (chat mode)")
+                   help="delete a draft that nobody signed or agreed (else: `ask <id> drop`), or mark an old record as dropped")
+    _accept(s, "early-code:all")
     s.set_defaults(fn=cmd_archive)
     s = sub.add_parser("coverage", help="scenario -> test coverage across the master design")
     s.add_argument("--capability", help="limit to one capability path (and its children)")
     s.add_argument("--out", help="write markdown to this path")
     s.add_argument("--strict", action="store_true", help="exit 1 when any scenario has no test")
     s.set_defaults(fn=cmd_coverage)
-    s = sub.add_parser("approvers", help="manage and check the allowed signers for signed human gates")
+    s = sub.add_parser("approvers", help="manage and check the allowed signers for signed decisions")
     asub = s.add_subparsers(dest="approvers_action", required=True)
     x = asub.add_parser("add", help="register an approver's SSH public key")
-    x.add_argument("--principal", required=True, help="approver identity used with --by, e.g. alex@example.com")
+    x.add_argument("--principal", required=True, help="who signs, e.g. alex@example.com")
+    x.add_argument("--name", required=True, help="the name that the design shows, e.g. \"Alex Doe\"")
     x.add_argument("--key", required=True, help="public key file (*.pub); hardware-backed sk keys recommended")
     x.add_argument("--file", help="allowed signers file to write (default: the one in use, else ~/.config/specmaker/)")
+    x.set_defaults(fn=cmd_approvers)
+    x = asub.add_parser("end", help="a lost key, or a person who left: it signs nothing any more, and old decisions still verify")
+    x.add_argument("--principal", required=True)
+    x.add_argument("--date", help="the first day without it, YYYY-MM-DD (default: today)")
+    x.add_argument("--file", help="allowed signers file to change")
     x.set_defaults(fn=cmd_approvers)
     for name, hlp in (("list", "show approvers and their key types"),
                       ("check", "show OpenSSH version, the signers file in use and whether it is protected")):

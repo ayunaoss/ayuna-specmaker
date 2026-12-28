@@ -15,9 +15,19 @@ from typing import ClassVar
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
+    NO_TOPICS,
     PACKAGE,
     REPO,
     SPECMAKER,
+    Project,
+    commit,
+    on_page,
+    record,
+    requirement,
+    reviews,
+    sign,
+    start,
+    write_area,
 )
 
 from ayuna_specmaker import roadmap
@@ -79,8 +89,8 @@ class Walkthroughs(unittest.TestCase):
             want = [ln for ln in norm(block).splitlines() if ln.strip() and ln.strip() != "..."]
             self.assertTrue(want[0].startswith("$ S "), f"output blocks start with the command: {want[0]}")
             found = False
-            for start in (i for i, ln in enumerate(lines) if ln == want[0]):
-                rest = iter(lines[start + 1:])
+            for first in (i for i, ln in enumerate(lines) if ln == want[0]):
+                rest = iter(lines[first + 1:])
                 if all(any(ln == w for ln in rest) for w in want[1:]):
                     found = True
                     break
@@ -123,7 +133,7 @@ class DocsInSync(unittest.TestCase):
             helps = [[cmd]]
             sub = subprocess.run([SPECMAKER, cmd, "-h"], capture_output=True, text=True, check=False).stdout
             m = re.search(r"\{([a-z,\-]+)\}", sub)
-            if m and cmd in ("cr", "approvers"):
+            if m and cmd in ("ask", "cr", "approvers"):
                 helps = [[cmd, x] for x in m.group(1).split(",")]
             for h in helps:
                 out = subprocess.run([SPECMAKER, *h, "-h"], capture_output=True, text=True, check=False).stdout
@@ -138,11 +148,12 @@ class PhaseLoad(unittest.TestCase):
     shared files it is told to read first. Like the word budgets, a ceiling is a REVIEW TRIGGER: trim or move
     detail into on-demand references first; raise the number here, with a reason, only if the text is needed."""
 
-    PHASE_BYTES = 27_500          # about 6,500 tokens; the heaviest phase is propose
+    PHASE_BYTES = 28_200          # about 6,500 tokens; the heaviest phase is propose
                                   # +100 for who runs the signers-file commands; +200 for the sprint's stop rule;
                                   # +300 for the sprint's --wait and the code a person reads before signing
                                   # +2,800 for record-format.md: one format in place of five templates (HLD, LLD, ADR, spec, map)
                                   # that a phase read on top of this
+                                  # +700 for ask and sign in the conventions, and the limits of lite in propose
     DESCRIPTIONS_BYTES = 5_500    # all seven descriptions together, always loaded
 
     def first_reads(self, text: str) -> list:
@@ -172,45 +183,34 @@ class PhaseLoad(unittest.TestCase):
 
 
 class LiteRecords(unittest.TestCase):
-    """The lite track keeps accreditation and retro but with short records: the templates, the skills that
-    name them and the docs must agree, and a lite change must run the whole cycle with those records."""
+    """The lite track has a short retro. Its template, the skill that names it and the docs must agree, and a
+    docs-only change must run the whole cycle with it."""
 
-    ACC = REPO / "skills/specmaker-accredit/assets/templates"
     RETRO = REPO / "skills/specmaker-retro/assets/templates"
 
-    def test_lite_templates_are_named_and_short(self) -> None:
-        for skill, name, tmpl in (("specmaker-accredit", "accreditation-lite.md", self.ACC),
-                                  ("specmaker-retro", "retro-lite.md", self.RETRO)):
-            text = (tmpl / name).read_text()
-            self.assertIn(name, (REPO / "skills" / skill / "SKILL.md").read_text())
-            self.assertLess(len(text.splitlines()), 20, name)
-            self.assertLess(len(text), len((tmpl / name.replace("-lite", "")).read_text()) * 7 // 10, name)
-            self.assertIn(name.replace(".md", ""), (REPO / "docs/how-to.md").read_text())
-        lite = (self.ACC / "accreditation-lite.md").read_text()
-        full = (self.ACC / "accreditation.md").read_text()
-        for field in ("- Verdict:", "- By:", "- Date:", "- Conditions:"):
-            self.assertIn(field, lite)
-            self.assertIn(field, full)   # the recorded decision has the same shape on both tracks
+    def test_lite_template_is_named_and_short(self) -> None:
+        text = (self.RETRO / "retro-lite.md").read_text()
+        self.assertIn("retro-lite.md", (REPO / "skills/specmaker-retro/SKILL.md").read_text())
+        self.assertLess(len(text.splitlines()), 20)
+        self.assertLess(len(text), len((self.RETRO / "retro.md").read_text()) * 7 // 10)
+        self.assertIn("retro-lite", (REPO / "docs/how-to.md").read_text())
 
-    def test_lite_change_runs_the_whole_cycle_with_the_short_records(self) -> None:
-        from support import NO_TOPICS, REPORT_PASS, Project, chat_gates, on_page, record, requirement, write_area
+    def test_docs_change_runs_the_whole_cycle_with_the_short_record(self) -> None:
         p = Project()
         try:
-            p.run("init")
-            chat_gates(p)
+            start(p)
             write_area(p, "docs/one", "ONE")
+            commit(p)
             cid = "tweak"
-            p.run("new", cid, "--track", "lite")
-            p.run("set", cid, "docs_only", "true")
-            c = f"specmaker/changes/{cid}/"
+            p.run("new", cid, "--track", "lite", "--kind", "docs")
             record(p, cid, {8: NO_TOPICS + on_page("docs/one", requirement("ONE-02"))})
             p.run("phase", cid, "accredit")
-            p.write(c + "reviews/accredit-r1-readiness.md", REPORT_PASS)
-            p.write(c + "accreditation.md", (self.ACC / "accreditation-lite.md").read_text().replace("<!-- change-id -->", cid))
-            p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
+            reviews(p, cid)
+            sign(p, "design", cid=cid)
             p.run("phase", cid, "retro")
             p.run("archive", cid, ok=False)   # no retro.md yet: the short record is still required
-            p.write(c + "retro.md", (self.RETRO / "retro-lite.md").read_text().replace("<!-- change-id -->", cid))
+            p.write(f"specmaker/changes/{cid}/retro.md",
+                    (self.RETRO / "retro-lite.md").read_text().replace("<!-- change-id -->", cid))
             p.run("archive", cid)
             self.assertIn("ONE-02", (p.tmp / "docs/design/areas/docs/one.md").read_text())
         finally:
@@ -236,7 +236,7 @@ class UninstallDocs(unittest.TestCase):
         self.assertIn("### 1f. Uninstall", howto)
         self.assertIn("docs/how-to.md#1f-uninstall", readme)
         # the places the docs say stay on disk are the ones the code uses
-        approvals_src = (PACKAGE / "approvals.py").read_text()
+        approvals_src = (PACKAGE / "approvals/signers.py").read_text()
         for path in ("/etc/specmaker/allowed_signers", "specmaker", "allowed_signers", "SPECMAKER_ALLOWED_SIGNERS"):
             self.assertIn(path, approvals_src)
         self.assertIn("~/.cache/specmaker", section)
@@ -251,7 +251,8 @@ class Brevity(unittest.TestCase):
     remaining text is needed, raise the budget here, in the same change, with a comment saying why.
     Never delete a rule, a check or a needed explanation just to pass this test."""
 
-    BUDGET: ClassVar = {"specmaker": 875,          # core skill: a route map; recipes live in references/recipes.md;
+    BUDGET: ClassVar = {"specmaker": 920,          # core skill: a route map; recipes live in references/recipes.md;
+              # +45: ask and sign, and what the lite track is not for, which triage has to know
               # +25: the map of docs/design/ and who writes it
               # +85: impact and challenge are written down in ideate, and sections 6 to 8 wait for it
               "specmaker-ideate": 1135,
@@ -260,7 +261,8 @@ class Brevity(unittest.TestCase):
               # +5: tasks stay inside the approved File Boundary
               # +60: sizes, capacity, the appetite, and what older changes keep, which the planning agent has to respect (detail in sizing.md)
               # +20: capacity has to allow for code people write, which only the planning agent can ask about
-              "specmaker-scrum": 1255,
+              # +90: the one decision on design, plan and appetite is taken here, by signature or, on lite, in chat
+              "specmaker-scrum": 1345,
               # consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
               # +20 for declaring contract changes, which propose alone can do;
               # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
@@ -272,7 +274,8 @@ class Brevity(unittest.TestCase):
               # +60 for the stop rule: it only works if the agent that keeps failing has it in view
               # +50: stopping the clock when a turn ends, and handing a person the diffs they must read before signing;
               # both happen at a moment when the agent would not go back to sizing.md
-              "specmaker-sprint": 1275,
+              # +40: what the user accepts goes in by name, and what follows a rejection
+              "specmaker-sprint": 1315,
               # +15: wrong sizes and stops are retro facts
               # +25: what archive does to the master, and that nobody merges its pages by hand
               "specmaker-retro": 1095,
@@ -281,9 +284,10 @@ class Brevity(unittest.TestCase):
               # (conditional verdicts, docs-only changes)
               "specmaker-accredit": 1175}
     DEFAULT = 1050                         # each phase skill
-    CONVENTIONS = 980                      # read by every phase; +10 for "what was approved, and nothing else",
+    CONVENTIONS = 1045                     # read by every phase; +10 for "what was approved, and nothing else",
                                            # +45 for the master (only archive changes it), the record and the drop gate,
                                            # +10 for the appetite gate, +15 for who runs `approvers add` and the sudo commands it prints (never the agent)
+                                           # +65 for ask and sign with all their options, the commit of each decision, and the go-ahead on lite
 
     def test_word_budgets(self) -> None:
         over = []
@@ -309,15 +313,17 @@ class CodeLayout(unittest.TestCase):
     CORE = PACKAGE
     MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
     # lower layers never import higher ones
-    LAYERS: ClassVar = ["markdown", "util", "workspace", "files",
-              "model.blocks", "model.record", "model.master", "specs", "system.map", "system.delta", "system.contracts",
-              "gates", "sizing", "approvals", "model.header", "model.oldrecords", "model.attempts", "model.design_files",
-              "checks.master", "checks.changes", "git.states", "git.compare", "git.without",
-              "roadmap", "system.check", "documents", "unknowns", "backlog", "trace", "requests", "checks.record", "phases",
-              "commands.archive", "commands.lifecycle", "commands.changes", "commands.records", "doctor", "commands.setup",
-              "commands.sprint", "cli",
-              # not used by a command yet (design-1.0.md, stage 5)
-              "evidence.results"]
+    LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "workspace", "files", "model.ledger",
+              "model.record", "model.design_files", "model.header", "model.master", "model.oldrecords",
+              "model.attempts", "specs", "git.states", "git.compare", "git.restore", "git.without", "approvals.mode",
+              "approvals.signers", "approvals.signature", "approvals.statement", "evidence.code", "evidence.results",
+              "system.map", "system.delta", "system.contracts", "system.check", "gates", "sizing", "checks.master",
+              "checks.changes", "checks.record", "checks.verifier", "documents", "roadmap", "doctor", "unknowns",
+              "model.versions", "backlog", "checks.reviews", "checks.lite", "requests", "approvals.verify", "checks.sprint",
+              "phases", "trace", "asks.common", "checks.closing", "asks.decisions", "asks.design", "asks.agreed",
+              "asks.rewind", "asks.sprint", "commands.approvers", "commands.attempt", "commands.changes",
+              "commands.finish", "asks.drop", "commands.archive", "commands.ask", "commands.lifecycle",
+              "commands.records", "commands.setup", "commands.sign", "commands.sprint", "commands.status", "cli"]
 
     def modules(self) -> dict:
         return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f

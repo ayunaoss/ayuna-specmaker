@@ -3,7 +3,6 @@
 Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -12,15 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports u
 from support import (
     BACKLOG,
     FULL,
-    NO_TOPICS,
     Project,
-    chat_gates,
     design,
-    docs_only_to_retro,
-    on_page,
     record,
-    requirement,
     reviews,
+    sign,
+    start,
 )
 
 C = "specmaker/changes/session-expiry/"
@@ -75,8 +71,7 @@ SPIKE_BACKLOG = """\
 class Register(unittest.TestCase):
     def setUp(self) -> None:
         self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
+        start(p, branch="")
         p.run("new", "session-expiry")
         design(p)
 
@@ -87,21 +82,9 @@ class Register(unittest.TestCase):
         return self.p.run("check", "session-expiry", "design", ok=ok).stdout
 
     def test_new_full_change_needs_a_register(self) -> None:
-        self.assertTrue(self.p.state()["unknowns_register"])
         record(self.p, sections={4: "### Risks\nClock skew.\n"})
         self.assertIn("needs '### Unknowns'", self.design_check(ok=False))
         self.p.run("phase", "session-expiry", "accredit", ok=False)
-
-    def test_existing_change_is_not_affected(self) -> None:
-        """A change created before the register existed has no flag: it passes exactly as before."""
-        cj = self.p.change() / "change.json"
-        st = json.loads(cj.read_text())
-        del st["unknowns_register"]
-        cj.write_text(json.dumps(st))
-        record(self.p, sections=unknowns("We will see."))
-        out = self.design_check()
-        self.assertNotIn("lists no", out)
-        self.p.run("phase", "session-expiry", "accredit")
 
     def test_lite_change_may_skip_the_register(self) -> None:
         p = self.p
@@ -161,7 +144,9 @@ class Register(unittest.TestCase):
         p.write(C + "probes/U1-store-ttl.md", "# Probe U1\n\n## Answer\n\nYes.\n")
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
+        p.run("phase", "session-expiry", "scrum")
+        p.write(C + "backlog.md", BACKLOG)
+        sign(p, "design")
         p.write(C + "probes/U1-store-ttl.md", "# Probe U1\n\n## Answer\n\nNo.\n")
         self.assertIn("probes/U1-store-ttl.md (modified)", p.run("status", "session-expiry").stdout)
 
@@ -169,8 +154,7 @@ class Register(unittest.TestCase):
 class SpikesFirst(unittest.TestCase):
     def setUp(self) -> None:
         self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
+        start(p, branch="")
         p.run("new", "session-expiry")
         design(p, rows(SPIKE_ROW))
         p.run("phase", "session-expiry", "accredit")
@@ -197,88 +181,9 @@ class SpikesFirst(unittest.TestCase):
         self.assertIn("which the design's Unknowns register does not list",
                       self.backlog(SPIKE_BACKLOG.replace("- **Resolves**: U1", "- **Resolves**: U1, U9"), ok=False))
 
-    def test_old_backlogs_without_a_register_are_unchanged(self) -> None:
+    def test_a_backlog_without_spikes_needs_none(self) -> None:
         record(self.p, sections=unknowns("None - all read."))
         self.backlog(BACKLOG, ok=True)
-
-
-class PlanWithVerdict(unittest.TestCase):
-    def setUp(self) -> None:
-        self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
-        p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
-
-    def tearDown(self) -> None:
-        self.p.cleanup()
-
-    def test_one_decision_covers_design_and_plan(self) -> None:
-        p = self.p
-        out = p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi", "--with-plan", ok=False).stdout
-        self.assertIn("plan: backlog.md: missing (the plan is approved with this verdict", out)
-        self.assertIsNone(p.state()["accreditation"])
-        p.write(C + "backlog.md", BACKLOG)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi", "--with-plan")
-        st = p.state()
-        self.assertTrue(st["plan_approvals"][-1]["with_accreditation"])
-        p.run("phase", "session-expiry", "scrum")
-        self.assertIn("The plan was approved with the design verdict and is unchanged", p.run("status", "session-expiry").stdout)
-        p.run("phase", "session-expiry", "sprint")          # no approve-plan needed
-        p.run("verify")
-        # a plan edited afterwards is approved again, separately
-        p.write(C + "backlog.md", BACKLOG.replace("- **Points**: 3", "- **Points**: 5"))
-        self.assertIn("approve-plan", p.run("sprint-start", "session-expiry", "1", ok=False).stderr)
-
-    def test_setting_implies_the_plan_and_rejection_takes_none(self) -> None:
-        p = self.p
-        pm = p.tmp / "specmaker/project.md"
-        text = pm.read_text()
-        self.assertIn("- Plan approval timing: separate", text)   # template default
-        pm.write_text(text.replace("- Plan approval timing: separate", "- Plan approval timing: with-verdict"))
-        self.assertIn("--with-plan", p.run("status", "session-expiry").stdout)
-        r = p.run("accredit", "session-expiry", "--verdict", "rejected", "--by", "Ravi", "--with-plan", ok=False)
-        self.assertIn("a rejected design has no plan to approve", r.stderr)
-        p.write(C + "backlog.md", BACKLOG)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        self.assertTrue(p.state()["plan_approvals"][-1]["with_accreditation"])
-
-
-class PlanWithVerdictLimits(unittest.TestCase):
-    def setUp(self) -> None:
-        self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
-        pm = p.tmp / "specmaker/project.md"
-        pm.write_text(pm.read_text().replace("- Plan approval timing: separate", "- Plan approval timing: with-verdict"))
-
-    def tearDown(self) -> None:
-        self.p.cleanup()
-
-    def test_conditional_verdict_takes_the_plan_separately(self) -> None:
-        p = self.p
-        p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
-        p.write(C + "backlog.md", BACKLOG)
-        r = p.run("accredit", "session-expiry", "--verdict", "conditional", "--condition", "add audit log",
-                  "--by", "Ravi", "--with-plan", ok=False)
-        self.assertIn("conditions must become stories first", r.stderr)
-        p.run("accredit", "session-expiry", "--verdict", "conditional", "--condition", "add audit log", "--by", "Ravi")
-        self.assertFalse(p.state().get("plan_approvals"))
-        p.run("phase", "session-expiry", "scrum")
-        self.assertNotIn("approved with the design verdict", p.run("status", "session-expiry").stdout)
-        p.run("phase", "session-expiry", "sprint", ok=False)
-
-    def test_docs_only_change_needs_no_backlog(self) -> None:
-        """The adopt flow: a docs-only baseline is accredited with no backlog, even where every change needs a plan."""
-        pm = self.p.tmp / "specmaker/project.md"
-        pm.write_text(pm.read_text().replace("- Plan approval: full", "- Plan approval: all"))
-        docs_only_to_retro(self.p, "baseline", NO_TOPICS + on_page("identity/session", requirement("AUTH-01"), new=True))
-        self.assertFalse(self.p.state("baseline").get("plan_approvals"))
 
 
 class Escaped(unittest.TestCase):

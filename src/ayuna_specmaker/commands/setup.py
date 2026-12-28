@@ -1,4 +1,4 @@
-"""Commands: init, approvers, verify, doctor."""
+"""Commands: init, verify, doctor."""
 
 from __future__ import annotations
 
@@ -6,24 +6,14 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
 import uuid
 from pathlib import Path
 
-from ..approvals import (
-    MIN_OPENSSH,
-    SIG_NAMESPACE,
-    check_approvals,
-    decision_records,
-    openssh_version,
-    parse_signers,
-    project_gate_mode,
-    require_openssh,
-    signers_candidates,
-    signers_file,
-    writable_by_me,
-)
+from ..approvals.mode import project_mode
+from ..approvals.signers import MIN_OPENSSH, openssh_version, require_openssh, signers_file
+from ..approvals.statement import chain
+from ..approvals.verify import check_approvals
 from ..doctor import (
     CANARY_RE,
     INSTRUCTION_FILES,
@@ -80,12 +70,12 @@ def cmd_init(a: argparse.Namespace) -> int:
         print("next: fill in project.md again (stack, rules, gates), with the master as the starting proposal")
     if not a.no_agents_md:
         print(write_agents_block(ws))
-    if project_gate_mode(ws) == "signed":
+    if project_mode(ws) == "signed":
         if openssh_version() is None or (openssh_version() or (0, 0)) < MIN_OPENSSH:
             print("WARNING: human gates are 'signed' and need OpenSSH 8.1+ (ssh-keygen -Y); install openssh-client")
         if signers_file() is None:
             print("next: each approver registers a key once:  approvers add --principal <you@example.com> "
-                  "--key ~/.ssh/id_ed25519_sk.pub")
+                  "--name \"<Your Name>\" --key ~/.ssh/id_ed25519_sk.pub")
     print(f"workspace ready at {ws.root}")
     return 0
 
@@ -138,55 +128,6 @@ def start_again(ws: Workspace) -> None:
               f"or start it again (`new {cid} --again`)")
 
 
-def cmd_approvers(a: argparse.Namespace) -> int:
-    v = openssh_version()
-    if a.approvers_action == "add":
-        require_openssh()
-        pub = Path(a.key).expanduser()
-        if not pub.is_file():
-            die(f"{pub} does not exist")
-        parts = read(pub).split()
-        if not pub.name.endswith(".pub") or len(parts) < 2 or not parts[0].startswith(("ssh-", "sk-", "ecdsa-")):
-            die("--key must be a public key file (*.pub), never the private key")
-        if not re.fullmatch(r"[^\s,\"]+", a.principal):
-            die("--principal must be a single token without spaces or commas, e.g. alex@example.com")
-        target = Path(a.file).expanduser() if a.file else (signers_file() or signers_candidates()[-1])
-        line = f'{a.principal} namespaces="{SIG_NAMESPACE}" {parts[0]} {parts[1]}'
-        existing = read(target) if target.is_file() else ""
-        if line in existing:
-            print(f"already present in {target}")
-            return 0
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("a", encoding="utf-8") as fh:
-                fh.write(("" if not existing or existing.endswith("\n") else "\n") + line + "\n")
-        except PermissionError:
-            die(f"{target} is not writable by you (good: it is protected). A person, not the agent, adds the line "
-                f"as an administrator:\n\n"
-                f"    echo '{line}' | sudo tee -a {target}")
-        print(f"added {a.principal} ({parts[0]}) to {target}")
-        if writable_by_me(target):
-            print("This file is writable by your user, so an agent running as you could add its own key. A person, "
-                  "not the agent, protects it:\n"
-                  f"    sudo install -d -m 755 /etc/specmaker && sudo install -m 644 {target} /etc/specmaker/allowed_signers\n"
-                  "and keep the authoritative copy in CI (verify --require-signed).")
-        return 0
-    sf = Path(a.file).expanduser() if a.file else signers_file()
-    print(f"OpenSSH: {'.'.join(map(str, v)) if v else 'not found'} (need {MIN_OPENSSH[0]}.{MIN_OPENSSH[1]}+)")
-    print("search order: " + ", ".join(str(p) for p in signers_candidates()))
-    if sf is None or not sf.is_file():
-        print("allowed signers: none found")
-        return 1 if a.approvers_action == "check" else 0
-    w = writable_by_me(sf)
-    print(f"allowed signers: {sf}  [{'USER-WRITABLE (' + ', '.join(w[:2]) + ')' if w else 'PROTECTED'}]")
-    for principal, ktype, _ in parse_signers(sf):
-        print(f"  {principal:32s} {ktype:28s} {'hardware-backed' if ktype.startswith('sk-') else 'software key'}")
-    if a.approvers_action == "check" and w:
-        print("a person, not the agent, protects it: sudo install -d -m 755 /etc/specmaker && "
-              f"sudo install -m 644 {sf} /etc/specmaker/allowed_signers  (then remove the user copy)")
-    return 0
-
-
 def cmd_verify(a: argparse.Namespace) -> int:
     """Verify signed human decisions of active and archived changes (for CI). Exit 1 on any problem."""
     if a.allowed_signers:
@@ -217,9 +158,9 @@ def cmd_verify(a: argparse.Namespace) -> int:
     for c in changes:
         rep = check_approvals(c, require_signed=a.require_signed, require_hardware=a.require_hardware)
         for d in lock_drift(c):
-            rep.err("lock", f"design changed after accreditation: {d}")
+            rep.err("lock", f"design changed after it was approved: {d}")
         where = "archived " if c.dir.parent == ws.archive else ""
-        print(rep.render(f"{where}{c.id}: {len(decision_records(c))} human decision(s)"))
+        print(rep.render(f"{where}{c.id}: {len(chain(c))} human decision(s)"))
         failed |= not rep.ok
     return 1 if failed else 0
 

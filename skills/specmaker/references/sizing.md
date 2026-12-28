@@ -3,8 +3,7 @@
 Agents write code quickly; people review it slowly. So specmaker sizes work by
 the **human effort to review and verify it**, whatever the agent's speed, and
 sets four limits. The numbers are starting points: adjust them from retros. The
-script enforces them for changes created by version 0.5.0 or later. Older
-changes keep their points, epics and checks.
+script enforces them.
 
 ## Where the levels live
 
@@ -38,14 +37,14 @@ backlog may still group its stories under `## E1` and `### F1` headings.
 
 ## What the review is
 
-| Size | Before sign-off, a person |
+| Size | Before signing, a person |
 |---|---|
 | XS, S | checks the evidence: gates, trace, verifier report, deviations and demo |
 | M, L | does the same, and **reads the story's diff** |
 
-The reader is the person signing off, or someone they name. `check <id>
-sprint:N` prints a `git diff` command for each M and L story, and signing
-confirms that their code was read. The diff starts before the change's first
+The reader is the person who signs. `ask <id> sprint N` prints a `git diff` command
+for each M and L story, and `sign` asks for each one whether its code was read; it can't
+be approved otherwise. The diff starts before the change's first
 code, so it may repeat code read in an earlier sprint. A story counts with the
 larger of its size now and when the sprint started. An agent's
 review does not count as this reading.
@@ -54,8 +53,8 @@ review does not count as this reading.
 
 | Limit | Default | Set in | When it is reached |
 |---|---|---|---|
-| Appetite: sprints per change | 3 on the full track, 1 on lite | `new --appetite N`, `set <id> appetite N` | The plan is refused. Cut it, or a person raises the appetite. Once the design is approved, changing it is a human gate |
-| Capacity: points per sprint | 8 (for example one L and one M) | `project.md` → `Sprint capacity`; `backlog.md` may state less | The plan is refused: move or split stories |
+| Appetite: sprints per change | 3 on the full track, 1 on lite | `new --appetite N`, `set <id> appetite N` | The plan is refused. Cut it, or the user raises the appetite. After the approval, a new one is signed: `ask <id> design` |
+| Capacity: points per sprint | 8 (for example one L and one M) | `project.md` → `Sprint capacity`; `backlog.md` may state less. On lite: 5 | The plan is refused: move or split stories |
 | Failed attempts at one problem | 3 | `project.md` → `Max failed attempts` | The agent stops and asks |
 | Hours of work on one story | 6 | `project.md` → `Max hours per story` | The agent stops and asks |
 
@@ -85,14 +84,13 @@ specmaker attempt <id> S3 --wait "<what you need, and from whom>"
   a smaller story, a change to the design), and end your turn.
 - Only after the user answers:
   `attempt <id> S3 --resume "<what they decided>"`. The counts start again, and
-  the ledger keeps the decision. Sign-off is refused while anything is stopped.
+  the ledger keeps the decision. `ask sprint` refuses while anything is stopped.
 
 ## Issue trackers
 
 `export` gives every story both a `size` and its `points`, so either can be
 mapped. When the backlog has no epic or feature headings, it adds the roadmap
-milestone as the Epic and the change as the Feature (changes created by 0.5.0
-or later).
+milestone as the Epic and the change as the Feature.
 
 | Tracker | Points go to | Size goes to |
 |---|---|---|

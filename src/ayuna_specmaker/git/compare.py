@@ -5,6 +5,7 @@ None stands for a file that doesn't exist: "deleted" in a signature."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from typing import NamedTuple
 
@@ -24,10 +25,13 @@ class Start(NamedTuple):
 
 
 class Signed(NamedTuple):
-    """A signature that covers code: the path of its statement, and the files."""
+    """A signature that covers code: the path of its statement, the files, when it was given, and whether it only put
+    older content back (a rewind or a drop)."""
 
     statement: str
     code: Code
+    at: str = ""
+    put_back: bool = False
 
 
 def is_code(repo: Repo, path: str) -> bool:
@@ -79,12 +83,19 @@ def _main_now(repo: Repo, start: Start) -> str:
     return start.commit if start.on_main and repo.is_ancestor(meets, start.commit) else meets
 
 
+def others_since(repo: Repo, start: Start) -> str:
+    """The commit after which a signature of another change explains a file. On a branch that is where it meets main
+    now; on main, or when the work moved between the two, the start."""
+    start = start._replace(sprint_on_main=None)
+    return start.commit if start.on_main or repo.on_main() else _main_now(repo, start)
+
+
 def expected(repo: Repo, start: Start, signed: Iterable[Signed]) -> Files:
     """What each file would be without the sprint: as on main where main changed it, else as at the start."""
     try:
         before = repo.files(start.commit)
     except NoComparison as e:
-        raise NoComparison(f"the starting point is gone ({e}): fetch the full history, or record a new one") from e
+        raise NoComparison(f"the starting point is gone ({e}): fetch the full history, or record a new one with `ask <id> baseline`") from e
     main, signed = repo.files(_main_now(repo, start)), list(signed)
     pending = not_on(repo, repo.files(repo.meets_main()), signed)
     held = {f for f, content in start.ahead.items() if any(f in s.code and s.code[f] == content for s in pending)}
@@ -114,10 +125,19 @@ def early_code(repo: Repo, start: Start, signed: Iterable[Signed]) -> list[str]:
     since the start, others' unsigned work can't be told apart, so it is listed too, and a person decides."""
     signed = list(signed)
     if repo.on_main() == start.on_main:
-        return own_files(repo, start, signed)
+        return [f for f in own_files(repo, start, signed) if f not in _signed_before_baseline(repo, start, signed)]
     now, last = repo.files("HEAD"), latest(signed)
     at_start = {**repo.files(start.commit), **start.ahead}
     return [f for f in differ(repo, now, at_start) if f not in last or last[f] != now.get(f)]
+
+
+def _signed_before_baseline(repo: Repo, start: Start, signed: list[Signed]) -> set[str]:
+    """A new starting point lists no earlier signatures (`ahead` is empty), so signed files count as the sprint's own.
+    They still aren't unsigned while they have the signed content. A file that main changed since is not one of them:
+    the signed content would replace a teammate's work."""
+    now, before, main = repo.files("HEAD"), repo.files(start.commit), repo.files(_main_now(repo, start))
+    pending = latest(not_on(repo, repo.files(repo.meets_main()), signed))
+    return {f for f, content in pending.items() if f not in start.ahead and now.get(f) == content and main.get(f) == before.get(f)}
 
 
 def latest(signed: Iterable[Signed]) -> Code:
@@ -143,13 +163,39 @@ def unsigned_in_pull_request(repo: Repo, signed: Iterable[Signed], base: str) ->
                    *(f for f, content in new.items() if now.get(f) != content)})
 
 
-def altered_on_main(repo: Repo, signed: Iterable[Signed]) -> list[str]:
+def last_signed(signed: Iterable[Signed]) -> dict[str, Signed]:
+    """File -> the last signature that covers it."""
+    return {f: s for s in signed for f in s.code}
+
+
+def changed_after(repo: Repo, s: Signed, files: Iterable[str]) -> dict[str, set[str]]:
+    """File -> the commits that gave it other content after this statement was committed. When it has the signed
+    content again, somebody brought it back, and the signature doesn't explain that."""
+    folder, statement = repo.ws.root.relative_to(repo.ws.project).as_posix(), repo.files("HEAD").get(s.statement)
+    commits = repo.run("log", "--no-patch", "--format=%H", f"--find-object={statement.id}", "HEAD", "--",
+                       f":(literal){folder}").split() if statement else []
+    out: dict[str, set[str]] = {}
+    if not commits:
+        return out
+    # the full history also shows what a merge left out; the ancestry path leaves out what was done beside the signature
+    # until a merge brings it in, and then the merge itself is listed
+    later = repo.run("log", "--full-history", "--ancestry-path", "--diff-merges=first-parent", "-z", "--format=%x01%H", "--raw", "--no-abbrev",
+                     "--no-renames", "--relative", f"{commits[-1]}..HEAD", "--", *(f":(literal){f}" for f in files))
+    for part in re.split(r"\x01(?=[0-9a-f]{40})", later)[1:]:
+        commit = re.match(r"[0-9a-f]+", part)[0]
+        for blob, f in re.findall(r":\d+ \d+ \w+ (\w+) \w+\0([^\0]+)\0", part):
+            if (blob if blob.strip("0") else "") != (x.id if (x := s.code[f]) else ""):
+                out.setdefault(f, set()).add(commit)
+    return out
+
+
+def altered_on_main(repo: Repo, signed: Iterable[Signed], ours: set[str] | None = None) -> list[str]:
     """Rules 1 and 2 again, for what is on main already: files that the commit which brought a signature there changed
     without one, or with other content. Later edits on main don't count. Needs the signatures of all changes, because
-    one commit can bring several; one that isn't on main is left out."""
+    one commit can bring several; one that isn't on main is left out. `ours`: only what came with these statements."""
     folder = repo.ws.root.relative_to(repo.ws.project).as_posix()
     main = repo.meets_main() if repo.on_main() else repo.main()
-    head, arrived = repo.files("HEAD"), dict[str, Code]()
+    head, arrived, wanted = repo.files("HEAD"), dict[str, Code](), set[str]()
     for s in signed:
         statement = head.get(s.statement)
         # by content, because archiving moves it
@@ -157,8 +203,9 @@ def altered_on_main(repo: Repo, signed: Iterable[Signed]) -> list[str]:
                            f"--find-object={statement.id}", main, "--", f":(literal){folder}").split() if statement else []
         if commits:
             arrived.setdefault(commits[-1], {}).update(s.code)
+            wanted |= {commits[-1]} if ours is None or s.statement in ours else set()
     found: set[str] = set()
-    for commit, code in arrived.items():
+    for commit, code in ((k, v) for k, v in arrived.items() if k in wanted):
         then = repo.files(commit)
         parent = repo.ask("rev-parse", "--verify", "--quiet", f"{commit}^1")
         found |= {f for f, content in code.items() if then.get(f) != content}

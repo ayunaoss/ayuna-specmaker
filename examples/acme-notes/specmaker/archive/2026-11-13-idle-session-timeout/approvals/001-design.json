@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "line": "1.0",
+  "release": "0.5.0",
+  "seq": 1,
+  "prev": null,
+  "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
+  "change": "idle-session-timeout",
+  "change_uid": "eccf471ea9f54237acb67a8bb7c2e4ab",
+  "epic": null,
+  "feature": "idle-session-timeout",
+  "settings": {
+    "track": "full",
+    "kind": "code",
+    "preset": "quick",
+    "mode": "unsigned",
+    "skip_specs": false,
+    "appetite": 3
+  },
+  "ledger": {
+    "size": 1106,
+    "sha256": "86758429ef94c6a939e33d5f8090f844c63bb6300a92574e47a05890be46b667"
+  },
+  "action": "design",
+  "verdict": "approved",
+  "wrong": null,
+  "reason": "",
+  "what": "the design and plan of idle-session-timeout",
+  "by": "",
+  "name": "Alex Chen",
+  "at": "2026-11-06T18:20:00+05:30",
+  "agents": [],
+  "accepted": [],
+  "files": {
+    "reviews/accredit-r1-comprehension.md": "e4caf89463a1a10a7827acb0c4b6ddc0018f51428f47bee5622039920054c7d8",
+    "reviews/accredit-r1-consistency.md": "ab6ee304491846babdde2f3e379c018880ac375e677fdac121a739fb40c8d705",
+    "reviews/accredit-r1-readiness.md": "e645dd3d67a474b0c7f2c8a3f87929642476a09cbe543c46fe51f039f8f45f6a",
+    "reviews/accredit-r1-security.md": "8c500028f987a9b38b34936d4e58f9d1889c8e523c70e05c2bc6bb6dadce7d83",
+    "reviews/design-r1-accreditation.md": "c3baf085cd32243a6ee670956abb01c417d3459d0d4b89af06c738f632703f9f",
+    "reviews/design-r1-changes.md": "2d8d82716729b9d7d8b131bab752c53c7d353591f5011bd20eda6e5866055436",
+    "reviews/design-r1.json": "02845604a47417d28bcf2d291b79e099fb8d56ea454ce00b2891c3419b8ba3ab"
+  },
+  "design": {
+    "amendments": 0,
+    "reviewed": [
+      "c5b7696cf26b578c"
+    ],
+    "lock": {
+      "record": "fdc2d5272df57ba404db0abcc2eff2bc096bdc7ac78a2c355ab88d3ad32976af"
+    },
+    "base": {
+      "areas/identity/session.md#SESS-02": "7e3a068821e0cb4585158f1fe764ed7ab8fb8b852112f9671418552f07f29cac",
+      "areas/identity/session.md#session": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10",
+      "areas/identity/session.md#sessionstore": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
+    },
+    "requirements": {
+      "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
+      "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
+    },
+    "plan": "132d8ce92049a1d63bdc2daf15156c8d5130985711d4ff45ede8a67d80091d41",
+    "sprints": {
+      "1": [
+        "S3",
+        "S1"
+      ],
+      "2": [
+        "S2"
+      ]
+    },
+    "sizes": {
+      "S3": "XS",
+      "S1": "M",
+      "S2": "S"
+    },
+    "gates": [
+      "project.md/unit tests: `PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`",
+      "project.md/byte-compile: `python3 -m compileall -q src`"
+    ],
+    "early": {},
+    "changed": [
+      "design",
+      "plan",
+      "appetite"
+    ],
+    "wording_only": false
+  },
+  "sprint": null,
+  "request": null,
+  "rewind": null,
+  "amendment": null,
+  "mode": null,
+  "record": null,
+  "code": null,
+  "start": {
+    "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+    "on_main": false,
+    "sprint_on_main": null,
+    "ahead": {}
+  }
+}

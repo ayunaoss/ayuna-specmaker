@@ -1,0 +1,115 @@
+{
+  "format": 1,
+  "line": "1.0",
+  "release": "0.5.0",
+  "seq": 2,
+  "prev": "3e1e298874be5fd4589758e4fb286d6160768d74d6a8d60d88a26940a29c9282",
+  "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
+  "change": "idle-session-timeout",
+  "change_uid": "eccf471ea9f54237acb67a8bb7c2e4ab",
+  "epic": null,
+  "feature": "idle-session-timeout",
+  "settings": {
+    "track": "full",
+    "kind": "code",
+    "preset": "quick",
+    "mode": "unsigned",
+    "skip_specs": false,
+    "appetite": 3
+  },
+  "ledger": {
+    "size": 1106,
+    "sha256": "86758429ef94c6a939e33d5f8090f844c63bb6300a92574e47a05890be46b667"
+  },
+  "action": "sprint",
+  "verdict": "approved",
+  "wrong": null,
+  "reason": "",
+  "what": "sprint 1 of idle-session-timeout",
+  "by": "",
+  "name": "Alex Chen",
+  "at": "2026-11-10T17:45:00+05:30",
+  "agents": [],
+  "accepted": [],
+  "files": {
+    "reviews/sprint-01-gates.json": "54ccf43365caef4b12fcb4df45a41b8de318356f83370a324481363a455298ab",
+    "reviews/sprint-01-trace.md": "be478065bfce9fe026f60659536caeb5f12b1d0132e7e121352eeba96185b4fa",
+    "reviews/sprint-01-verification.md": "4e2948bcaf1fe3e76210c8e0503d3ffdcc5232950abb055cdc591ad0ce38c794",
+    "sprints/sprint-01.md": "52b0b037e754c4e7251e3e16d427985fcce2282fdcf3fcb13ea011ad96760109"
+  },
+  "design": null,
+  "sprint": {
+    "n": 1,
+    "run": 1,
+    "began": {
+      "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+      "on_main": false,
+      "sprint_on_main": false,
+      "ahead": {}
+    },
+    "stories": [
+      "S3",
+      "S1"
+    ],
+    "deviations": [
+      "`FakeClock.advance(**kw)` takes timedelta keywords instead of minutes only - local test-helper choice, no design impact."
+    ],
+    "code_read": [
+      "S1 (M)"
+    ],
+    "requirements": {
+      "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff"
+    },
+    "scenarios": {
+      "SESS-02.1": "passed",
+      "SESS-02.2": "passed",
+      "SESS-02.3": "passed"
+    },
+    "departures": [],
+    "early": {}
+  },
+  "request": null,
+  "rewind": null,
+  "amendment": null,
+  "mode": null,
+  "record": null,
+  "code": {
+    "src/notes/clock.py": {
+      "mode": "100644",
+      "id": "af26eb3978cab041e6ddfdfc7e1a7926b0d6cd6d",
+      "sha256": "0b41c96f70a7d2a778ba60ccbd39c49dc17497fe6c3503a2e7c0e3c57b354bf0"
+    },
+    "src/notes/session.py": {
+      "mode": "100644",
+      "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
+      "sha256": "134da0927c5ecada64d6668fe515b3245281a186f223f133e02c01d3f68b9129"
+    },
+    "tests/test_session.py": {
+      "mode": "100644",
+      "id": "d6bf000bbd821cbf46e0fa8959afb0a875f4b2ba",
+      "sha256": "5ab9e147f8aa02d2fe80e37c4e51078f2423492c1fd8587acd1f914a06676422"
+    }
+  },
+  "start": {
+    "commit": "1a8269bcacb6bb3e8c5dc8faed61a928d3fef441",
+    "on_main": false,
+    "sprint_on_main": null,
+    "ahead": {
+      "src/notes/clock.py": {
+        "mode": "100644",
+        "id": "af26eb3978cab041e6ddfdfc7e1a7926b0d6cd6d",
+        "sha256": null
+      },
+      "src/notes/session.py": {
+        "mode": "100644",
+        "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
+        "sha256": null
+      },
+      "tests/test_session.py": {
+        "mode": "100644",
+        "id": "d6bf000bbd821cbf46e0fa8959afb0a875f4b2ba",
+        "sha256": null
+      }
+    }
+  }
+}

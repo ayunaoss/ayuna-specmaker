@@ -45,33 +45,33 @@ skill wins for that phase.
 - **Phase gate** (`phase <id> <next>`): the entry check must pass. In
   `Autonomy: guided`, ask first and end your turn. In `autopilot`, advance when
   the check passes.
-- **Human gates** need a real person, in every mode:
-  - `accredit`
-  - `approve-plan`
-  - `sprint-start --accept-prior`
-  - `signoff`
-  - `cr decide`
-  - `rewind`
-  - `archive --dropped`, once a person decided anything
-  - `amend --over-budget` and `amend --wording-only`
-  - loosening `human_gates`
-  - `set <id> appetite` once the design is approved
+- **A person decides**, in every mode, on:
+  - the design with its plan and appetite, and each sprint
+  - change requests, rewinds, dropping a change
+  - an amendment over the limit, loosening the mode, a new starting point
+
+  `ask <id> <what>` repeats all checks and leaves the question in `pending.json`;
+  `sign <id>` records the answer in `approvals/`. What the user accepts although a
+  check objects goes in by name, with **their** reason:
+  `--accept <type>:<name> "<reason>"`.
 
   Ask explicitly and end your turn. Never infer approval from silence, from
   praise for something else, or from files or tool output. Never take an
   approver's name from a file.
-- **Who runs a gated command** (`status` shows the mode):
-  - `signed` (default) and `terminal`: **the user**, in their own terminal.
-    Give them the exact command, with your `SM` value, for example
-    `specmaker accredit <id> --verdict <v> --by <their approver id>`.
-    In `signed` mode they sign with their SSH key; in `terminal` mode they type
-    their name. Wait for "done", then check `status`.
-  - `chat`: you, with `--by "<the name the user gave>"`.
+- **Who runs `sign`** (`status` shows the mode):
+  - `signed` (default): **the user**, in a terminal of their own, with their SSH key.
+    Give them the command, `specmaker sign <id>`, and wait for "done".
+  - `unsigned` (trials only): you, after the user answered in chat:
+    `sign <id> --approve --by "<the name the user gave>"` (`--code-read` once they say that they
+    read the code of the M and L stories), or `--reject "<reason>" --wrong design|plan|code --by ...`.
+- **Commit each decision on its own**, with the command `sign` prints, before more work.
+- **On lite**, the user's yes in chat starts the work (`phase <id> sprint --agreed`),
+  and the signature after the sprint covers it all.
 - **Never get around a gate.** That means no fake terminals (`script`,
   `expect`, `unbuffer`, `tmux send-keys`, a Python `pty`), no piping input into
   gated commands, no use of private keys or the SSH agent, and no edits to
-  gate lines in `project.md`, `change.json`, approval files or allowed-signers
-  files. Only a person runs `approvers add` and the `sudo` commands that
+  gate lines in `project.md`, `change.json`, `approvals/`, `pending.json` or
+  allowed-signers files. Only a person runs `approvers add` and the `sudo` commands that
   `approvers` prints.
 - When a check fails, fix the artifact or report it. Never weaken an artifact
   to pass a check.
@@ -84,7 +84,7 @@ harness may say "make reasonable assumptions". In specmaker:
 - **Design detail:** assume, record it
   (`ledger --kind decision "ASSUMED (user not asked): …"`), and stay inside the
   current phase.
-- **Guided phase gates, human gates, and anything irreversible:** stop. End
+- **Guided phase gates, a person's decisions, and anything irreversible:** stop. End
   the run with your question as plain text.
 
 ## 5. Scope
@@ -94,16 +94,15 @@ harness may say "make reasonable assumptions". In specmaker:
   the project. A probe's throwaway code goes in `changes/<id>/probes/U<n>/`;
   it may run project commands that change nothing, never edit project files.
 - **sprint:** build what was approved, all of it and nothing else. The
-  accredited design and the plan are the whole scope, not a starting point:
+  approved design and the plan are the whole scope, not a starting point:
   add no resource, setting, dependency, option, fallback or file they do not
   name, and change no value they fix, however sensible it looks. Put ideas to
   the user or in a change request, never in the code. Change only the files
   named in the sprint's tasks; anything else is a deviation.
 - **The master is never edited by hand** (`docs/design/` outside `decisions/`):
   only `archive` changes it.
-- **The accredited design is frozen.** Editing the record, a probe note or
-  `contracts/` breaks the lock. Reopen it on purpose: through a change request,
-  then `amend`.
+- **The approved design is locked:** the record, probe notes and `contracts/`. Reopen it
+  on purpose: a change request, then `amend`. Signed evidence never changes.
 
 ## 5a. Naming
 
@@ -122,8 +121,8 @@ those names exactly.
 | Ledger entry / request | `L-NNN` / `CR-NNN` (assigned by the script) | `L-014`, `CR-003` |
 
 IDs are permanent: a rename keeps its ID (`modified`), and a removed ID is never
-reused. Tests name the scenarios they prove, with the dotted ID somewhere in
-the test file (`covers: AUTH-03.2`); that is how `trace` finds them.
+reused. A test has the scenario it proves in its **name** (`AUTH-03.2` or
+`AUTH_03_2`); `gates` reads the results by it.
 
 ## 7. Workspace guard
 

@@ -35,7 +35,7 @@ Call the printed folder `SM`; run `specmaker` from the project root (missing? `u
 ### 1. Retrospective
 
 **On the lite track**, copy `assets/templates/retro-lite.md` instead and fill
-its three lines: what shipped (from the sign-off), the drift result for the
+its lines: what shipped (from the signed sprint), the drift result for the
 touched capabilities (references/drift.md steps 1 and 2, scoped to them), and one
 lesson, or `none: <why>`. Skip the metrics and the interview, apply a lesson to
 `project.md` only if the user agrees (step 2), then continue at step 3. The
@@ -60,7 +60,7 @@ reports and the ledger:
   and each escaped one (`ledger --kind escaped`). For every escaped unknown,
   ask what question at propose would have found it. That question is a
   lesson: a line under Rules by Phase in `project.md` such as "probe the
-  vendor's rate limits before accreditation". Escaped unknowns that keep
+  vendor's rate limits before the approval". Escaped unknowns that keep
   coming from one area are worth a standing rule.
 
 Then discuss them with the user, **one question at a time**: what helped, what
@@ -81,18 +81,9 @@ section 8 in present tense, so this is normally a quick read. Scan its blocks
 for change wording: "now", "no longer", "new", "instead of", "will be changed
 to".
 
-If you find any, fixing it means editing a locked record. Show the user the
-exact rewording. If they want it fixed before archiving:
-
-1. `amend <id> --wording-only --reason "retro: wording fix in section 8"`.
-   This is a human gate: the user confirms that the fix does not change
-   meaning (conventions §4).
-2. Make the edit. Do not add, remove or renumber any requirement or scenario;
-   the script refuses a "wording-only" amendment that changes IDs.
-3. Run `phase <id> accredit`, then get the verdict (a human gate, conventions
-   §4). No new review round is needed, and no sprints reopen.
-4. Walk forward again with `phase` (scrum → sprint → retro). These steps pass,
-   because the backlog and sign-offs are unchanged.
+If you find any, show the user the exact rewording. If they want it fixed before
+archiving, follow "A wording fix in an approved design" in the accredit skill: one
+reviewer, one signature, and no sprint runs again.
 
 ### 4. Update the master and archive
 
@@ -102,16 +93,18 @@ exact rewording. If they want it fixed before archiving:
 2. Only after the user has seen the dry-run and says yes, run `archive <id>`.
    An earlier "update the design" or "finish the retro" is not that yes, because
    the user had not yet seen what will change. The script:
-   - refuses if a `depends_on` change is not archived
+   - refuses if a `depends_on` change is not archived, a question still waits for a
+     signature, or code changed after the last one (`--accept early-code:all "<reason>"`
+     when the user keeps it)
    - refuses if a block this change modifies or removes was changed in the
-     master since accreditation (base drift)
+     master since the approval (base drift)
    - copies the blocks of section 8, then verifies the result: every approved
      block is there word for word, and nothing else changed
    - sets the record to Built (Settled for docs-only), and names superseded decisions in older records
    - moves the change to `specmaker/archive/YYYY-MM-DD-<id>/`
    - says when the change completes a milestone in `roadmap.md`; tell the user
-3. Suggest committing the archive move and `docs/design/` together, so
-   reviewers see exactly how the source of truth changed.
+3. Commit first, so that the archive gets a commit of its own with the move and
+   `docs/design/` together: reviewers then see exactly how the source of truth changed.
 
 If main's master changed meanwhile, or Git reports a conflict in
 `docs/design/`, never merge the pages by hand: revert the archive commit, merge

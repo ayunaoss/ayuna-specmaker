@@ -13,14 +13,16 @@ structure:
 
 Every command output below comes from a real run on a copy of
 [`examples/acme-notes`](../examples/acme-notes), trimmed where marked `...`.
-`S` stands for the `specmaker` command. To run unattended, the recording used `Human gates: chat`, and a stub stood in for
-`buf`. In practice Alex signs each human gate, as in the first walkthrough.
+`S` stands for the `specmaker` command. The recording ran with
+`Human gates: unsigned`, so that it needed nobody, and a stub stood in for `buf`. In
+practice Alex signs, as the first walkthrough explains.
 
-Each change below takes the **lite track**, so it skips ideate. Some
+All but one of the changes below take the **lite track**, so they skip ideate. Some
 of them add a capability or a component, a signal for the full track. Here each
 one is small, its design is clear before work starts, and it leaves no open
 data or infrastructure question, so lite fits (see
-[skip, lite or full](walkthrough-tracks.md)). The phases are the same as in the
+[skip, lite or full](walkthrough-tracks.md)). The one that breaks a contract, in
+Step 9, has to take the full track. The phases are the same as in the
 first walkthrough, so this story covers only what is new.
 
 ---
@@ -99,7 +101,7 @@ Change: added
 - Depends on: none
 ```
 
-After a quick review and Alex's approval, `archive` writes the page:
+After a quick review, Alex signs once, and `archive` writes the page:
 
 ```text
 $ S archive describe-parts
@@ -141,7 +143,7 @@ Change: added
 - Contracts:
   - api: `libs/notes-core/notes_core/__init__.py`
 - Gates:
-  - test: `python3 -m unittest discover -s tests`
+  - test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
 
 ### Component: notes-api
 Change: modified
@@ -201,23 +203,25 @@ would make `archive` enforce it.
 
 ## Step 5: the sprint runs the right gates
 
-After accreditation and plan approval, sprint 1 writes the library, its test
-and the one import in the API. `gates` works out what the changed files touch:
+After the reviews and Alex's go-ahead for the design and the plan, sprint 1 writes
+the library, its test and the one import in the API. `gates` works out what the changed files touch:
 
 ```text
 $ S gates extract-notes-core 1
 note: components in scope: notes-api, notes-core
 note: project.md gates run too: no gates of their own: notes-api
---> unit tests: PYTHONPATH=src python3 -m unittest discover -s tests
+--> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
     PASS
 --> byte-compile: python3 -m compileall -q src
     PASS
---> notes-core/test: python3 -m unittest discover -s tests (in libs/notes-core)
+--> notes-core/test: python3 -m pytest -q --junitxml=build/tests.xml tests (in libs/notes-core)
     PASS
 PASS - recorded in reviews/sprint-01-gates.json
+...
 ```
 
-- `notes-core` runs its own gate, **in its own folder**.
+- `notes-core` runs its own gate, **in its own folder**. The part after the arrow
+  names the results file. That is how `gates` knows that `NOTE-01.1` has a passing test.
 - `notes-api` changed too but has no gates of its own, so the project-wide
   gates from `project.md` run as well. No component goes unchecked.
 
@@ -237,7 +241,7 @@ $ S impact extract-notes-core
 
 ## Step 6: the archive completes milestone 1
 
-After sign-off and the retro, `archive` updates the master and reports the
+After Alex's signature and the retro, `archive` updates the master and reports the
 milestone:
 
 ```text
@@ -317,8 +321,16 @@ reviewed edit:
 - Changes: search-contracts, search-service, search-paging, reindex-tool
 ```
 
-The first backlog edits the proto, but the record declares no change of the
-contract.
+Changing a contract always takes the full track, so this change starts in ideate:
+
+```text
+$ S new search-paging --track full --appetite 1
+created specmaker/changes/search-paging/ (track=full, phase=ideate)
+...
+```
+
+On lite, the go-ahead would have been refused with "lite isn't enough". The first
+backlog edits the proto, but the record declares no change of the contract.
 The backlog check stops it:
 
 ```text
@@ -357,21 +369,40 @@ $ S impact search-paging
 ...
 - Contracts changed:
   - search-proto/search (breaking, D1): used by search-service
+```
 
+On the full track Alex decides twice. The first decision covers the design, the
+plan and the appetite together:
+
+```text
+$ S ask search-paging design
+== ask design: PASS (0 error(s), 0 warning(s))
+To decide: the design and plan of search-paging
+...
+  changes in areas/notes/search.md: modified search api
+...
+  sprint 1: S1 (M, 2 file(s), 1 contract(s)) Page search results
+  appetite: at most 1 sprint(s)
+...
+```
+
+The second one comes after the sprint, with the code and the evidence:
+
+```text
 $ S gates search-paging 1
 note: components in scope: search-proto, search-service
 --> search-proto/lint: buf lint (in proto)
     PASS
 --> search-proto/breaking: buf breaking --against '../.git#branch=main,subdir=proto' (in proto)
     PASS
---> search-service/test: python3 -m unittest discover -s tests (in apps/search)
+--> search-service/test: python3 -m pytest -q --junitxml=build/tests.xml tests (in apps/search)
     PASS
 PASS - recorded in reviews/sprint-01-gates.json
 ```
 
 All three of these were caught while the change was still being planned,
 before anyone wrote code. Without a declaration, the same edit would also fail
-at sprint sign-off.
+when the sprint is asked for approval.
 
 ## Step 10: a tool that supports search, and milestone 2 is done
 
@@ -387,7 +418,7 @@ Change: added
 - Supports: search-service
 - Uses: search-service/http
 - Gates:
-  - test: `python3 -m unittest discover -s tests`
+  - test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
 ```
 
 - `Supports` brings the tool into `impact`, and its gates into the sprint,
@@ -443,7 +474,7 @@ PASS  roadmap       roadmap.md: current milestone m3-admin
 ```
 
 Nobody ever edited `docs/design/components.md` by hand. Every component arrived
-through a change, was reviewed and locked with that change's design, and was
+through a change, was reviewed and approved with that change's design, and was
 written by `archive`. So the map, the other pages and the code moved together. The roadmap needed only two edits, the plan in Step 1 and the added
 change in Step 9; its progress came from the changes themselves.
 

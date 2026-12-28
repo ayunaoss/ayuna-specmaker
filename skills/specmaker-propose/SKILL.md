@@ -62,7 +62,7 @@ it before writing anything.
 Read `$SM/references/unknowns.md`. Complete section 4 before the sections that
 depend on it: add what the code and the section plan raise, and recommend a
 class for each. Settle the resolve and probe rows now: an unknown settled before
-the lock costs an edit; one found after it costs an amendment and reopened
+the approval costs an edit; one found after it costs an amendment and reopened
 sprints. Prefer a probe to a spike whenever an agent can answer it in an hour.
 
 ### 2. Decisions (section 6)
@@ -77,8 +77,10 @@ Read [decision-guide.md](references/decision-guide.md) for the topics
   they agree.
 - Settle decisions before the sections that depend on them, so the design is
   reasoned, not rationalised.
-- Answer the lines about new dependencies or services, and about login, secrets,
-  personal data or payments.
+- The user answers the lines about new dependencies or services, and about login,
+  secrets, personal data or payments. They decide on the `security` reviewer and,
+  with a costly decision, a contract change, a removed requirement or a spike,
+  whether lite is enough. If not: `set <id> track full`.
 
 ### 3. Changes to the design (section 8)
 
@@ -148,13 +150,12 @@ warnings with the user.
 
 Give the user the record's path and TL;DR, and ask whether the design is
 ready for review. On a yes, run `phase <id> accredit` and hand over to
-`specmaker-accredit`. Tell the user that it runs fresh-context reviewers, then
-asks them for a verdict.
+`specmaker-accredit`. Tell the user that fresh-context reviewers read it next, and
+that they decide on the design and the plan together after that.
 
 ## When re-entered after `amend`
 
 Read the change requests being applied (`cr list` and `requests/CR-NNN.md`),
-the ledger since the last accreditation, and any review reports that caused
-the amendment. Change only what they require,
-and list the changed sections in the ledger (`--kind note`), so accredit
-re-reviews only those.
+the ledger since the last approval, and any rejection or review report that
+caused the amendment. Change only what they require. The script lists what
+changed for the reviewers.

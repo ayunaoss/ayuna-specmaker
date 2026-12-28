@@ -28,17 +28,6 @@ def left_over(repo: Repo, first: Start | None, steps: Sequence[Step] = (), other
     return sorted({f for f in differ(repo, now, want) if f not in signed or signed[f] != now.get(f)} | unclear)
 
 
-def merged_steps(repo: Repo, sprints: Iterable[tuple[str, str, str, dict]]) -> list[Step]:
-    """Steps of sprints that were built on a branch, given as (path of its record, commit where the sprint began,
-    commit where the branch met main when its gates ran, the sprint's own files with their content). The record
-    stands in for the signed statement: main has it once the work is merged."""
-    out = []
-    for path, began, met, own in sprints:
-        start = Start(began if repo.ask("cat-file", "-e", f"{began}^{{commit}}") is not None else met, {})
-        out.append(Step(start, Signed(path, {f: Content(*c) if c else None for f, c in own.items()}), Start(met, {})))
-    return out
-
-
 def without(repo: Repo, first: Start | None, steps: Sequence[Step]) -> tuple[Files, set[str]]:
     """(the files without the change, those that can't be told)."""
     here = repo.on_main()

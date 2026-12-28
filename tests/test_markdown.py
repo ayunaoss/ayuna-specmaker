@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 import support
 
-from ayuna_specmaker.approvals import project_gate_mode
+from ayuna_specmaker.approvals.mode import project_mode
 from ayuna_specmaker.backlog import parse_backlog
 from ayuna_specmaker.gates import quality_gates
 from ayuna_specmaker.markdown import outline, scan, sections, strip_comments, unclosed
@@ -80,10 +80,10 @@ class Reading(unittest.TestCase):
                          f"- <!-- owner,\nask --> see <!--\n{old}-->", f"\ufeff<!--\n{old}-->",
                          f"Until May <!-- we used:\n{old}-->"):
                 (ws.root / "project.md").write_text(text)
-                self.assertEqual(project_gate_mode(ws), "signed", text)
+                self.assertEqual(project_mode(ws), "signed", text)
                 self.assertIsNone(project_setting(ws, "Sprint capacity"), text)
             (ws.root / "project.md").write_text(f"{unclear}\n{old}")       # real rules, but not read reliably
-            self.assertEqual(project_gate_mode(ws), "signed")
+            self.assertEqual(project_mode(ws), "signed")
             self.assertEqual(project_setting(ws, "Sprint capacity"), "99")
 
     def test_reading_goes_on_after_an_unclear_comment(self) -> None:

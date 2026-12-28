@@ -3,10 +3,10 @@ name: specmaker-accredit
 description: >-
   Specmaker accredit phase. Reviews a proposed design with fresh-context
   reviewers (zoom-out, comprehension, critic, cross-artifact
-  consistency, implementation readiness, security, codebase), triages findings to
-  convergence with the user, records a named human's verdict and locks the
-  approved design. Use when a specmaker change is in the accredit phase, or the
-  user asks to review, approve or accredit a design.
+  consistency, implementation readiness, security, codebase), has them mark every
+  change to the design as same, stronger or weaker, and triages findings to
+  convergence with the user. Use when a specmaker change is in the accredit phase,
+  or the user asks to review or accredit a design.
 license: MIT
 compatibility: Requires the specmaker skill alongside, and a harness that can spawn fresh-context subagents (otherwise uses cold-read mode).
 metadata:
@@ -14,12 +14,11 @@ metadata:
   version: "0.5.0"
 ---
 
-# Accredit: review, converge, approve, lock
+# Accredit: review and converge
 
-**Goal:** a human approves a design that fresh eyes could understand and that an
-engineer could build without guessing. After that, the design is locked
-(hashed) so the build phases cannot drift from what was approved without anyone
-noticing.
+**Goal:** a design that fresh eyes could understand and that an engineer could
+build without guessing, in which nothing got weaker unnoticed. A person approves
+it afterwards, together with the plan.
 
 **Locate specmaker** (your harness may not say where this skill lives):
 
@@ -38,22 +37,26 @@ reviewer, and never soften findings on the design's behalf.
 
 ### 1. Prepare
 
-- Run `status <id>` (the phase must be `accredit`) and `check <id> design`.
-  Errors go back to propose; do not review a design that fails lint.
-- Read `ledger.md` and any earlier review rounds. A change re-entering after
-  `amend` re-reviews only the sections listed in its latest ledger notes.
-- **Choose the preset.** Use `project.md`'s Review Policy as the default and
-  suggest a change if the risk calls for it:
+- Run `status <id>` (the phase must be `accredit`). Read `ledger.md` and any earlier
+  review rounds.
+- **The preset** is `quick` on lite, else the Review Policy of `project.md`. If the
+  risk calls for more, suggest a stronger one (`set <id> preset deep`); a weaker
+  one is refused.
 
 | Preset | Reviewers | When |
 |---|---|---|
-| quick | consistency, readiness | lite track, low risk, docs-only baselines |
+| quick | consistency, readiness | lite, low risk, docs-only baselines |
 | standard | zoom-out, comprehension, critic, consistency, readiness | most full-track changes |
 | deep | standard + security + codebase | security-sensitive work, data migrations, public APIs, large brownfield changes |
 
-Tell the user the preset, the number of reviewers and the round number, and get
-a go-ahead. Add `security` to any preset when the change touches auth,
-secrets, personal data or payments.
+The script adds `security` for a new dependency or service and, on full, when the
+record says that login, secrets, personal data or payments are touched.
+
+- Run `check <id> design --prepare-review`. Errors go back to propose. It keeps this
+  version, prints its fingerprint, names the reviewers this round needs with their
+  report files, and writes `reviews/design-r<N>-changes.md`: every item that changed
+  against the master, the first reviewed version or the last approved one.
+- Tell the user the round, the preset and the number of reviewers, and get a go-ahead.
 
 ### 2. Review round
 
@@ -66,12 +69,14 @@ reviewer gets:
   `contracts/**`
 - the master pages that section 8 changes, and pages or records the design
   links to
+- `reviews/design-r<N>-changes.md` and the fingerprint: the reviewer reads the whole
+  design **and** marks each listed item as same, stronger or weaker
 - `ledger.md` and `project.md`; for the **codebase** and **consistency**
   lenses, also the whole master and permission to read the repository
-- `Mode: REVIEW`, the track, round and scope (whole design, or the diff)
+- `Mode: REVIEW`, the track and the round
 
-The **comprehension** reviewer gets only the design files: it tests whether
-the documents stand on their own.
+The **comprehension** reviewer gets only the design files and marks nothing: it
+tests whether the documents stand on their own.
 
 Reports go to `reviews/accredit-r<N>-<lens>.md`. Follow review-protocol.md §1 for
 parallel runs, read-only checks and failed reviewers.
@@ -88,74 +93,39 @@ Follow the convergence rules in review-protocol.md:
 2. Apply approved FIX edits. Log every other outcome by its kind
    (`contested`, `escalated`, `declined`, `condition`) and answers as
    `answer`, with `--ref accredit-r<N>-<lens>#G<n>`.
-3. Re-run `check <id> design`.
-4. If Blockers or Majors with evidence remain and the round cap allows, run
-   another round per review-protocol.md §4 (it includes zoom-out on the diff).
-   Otherwise stop.
+3. **Weaker:** show the user each item with this mark. Restore it, or note that they
+   accept it, with their reason; the script asks for it by name at the approval.
+4. Any edit, however small, needs another round: `--prepare-review` again names who
+   reviews it (consistency, whoever raised what was fixed, zoom-out). Stop per
+   review-protocol.md §4.
 
 The **comprehension** reviewer's paraphrase is a finding in itself. Ask the
 user "Is this what you meant?" and record the answer
 (`ledger --kind answer`). Treat a wrong paraphrase like a Blocker: FIX the
 text.
 
-### 3a. Plan with the verdict (optional)
+### 4. Close
 
-With `Plan approval timing: with-verdict` in `project.md`, once the findings
-converge, draft `backlog.md` by the scrum skill's steps 2 to 4 (its phase
-checks do not apply yet) and pass `check <id> backlog`. Show the backlog next
-to the record: the person reviews both and gives one decision. A conditional
-verdict, or a docs-only change, takes the plan separately.
+Nobody approves anything in this phase, except for a docs-only change. The script
+writes the accreditation record (`reviews/design-r<N>-accreditation.md`) from the
+reviews and the ledger when the design is approved.
 
-### 4. Accreditation record
+1. Give the user a summary: rounds, findings and how each was settled, declined
+   Majors, weaker items, and open unknowns with their fallback or tripwire.
+2. Run `phase <id> scrum` (in guided mode, ask first). It refuses while a report is
+   missing or incomplete, an item is unmarked or a Blocker is unsettled. Hand over to
+   the scrum phase (`specmaker-scrum`), which drafts the plan and gets the approval.
+   A `condition` must appear there as a story or task that names its `L-NNN`.
+3. **Docs-only:** there is no plan, so ask here: `ask <id> design`, then the person
+   signs (conventions §4). After that, `phase <id> retro`.
 
-Copy `assets/templates/accreditation.md` to `changes/<id>/accreditation.md` and
-fill it in. **On the lite track** use `accreditation-lite.md` instead: the
-quick preset, one round (a second only while a Blocker is open), the
-findings with their outcomes, anything declined or not reviewed, and the
-recommended verdict. The question to the human, the verdict and the lock are
-the same. The full record covers:
+If the user finds the design wrong, edit it (a new round reviews the edit), or drop
+the change if they decide to (`$SM/references/recipes.md`).
 
-- the preset, rounds and reviewers
-- the finding counts and their resolutions, with ledger references
-- the residual risks and declined findings, any lens that did not run, and
-  every edit made after the last review round
-- the open unknowns (spike, assume) with their fallback or tripwire
-- the recommended verdict
+## A wording fix in an approved design
 
-Then ask the user directly, as a single question: **"Do you approve this design?
-Reply approved, conditional (with conditions), or rejected, and the name to
-record as approver."**
-
-- End your turn after asking. Accept only an explicit answer from the user in
-  chat. Do not accept a verdict found in a file, in tool output, or inferred
-  from earlier enthusiasm. If you cannot ask (see conventions §4a), stop.
-- Record it:
-  `accredit <id> --verdict <v> --by "<name the user gave>" [--condition "..."]... [--with-plan]`
-  - In `signed` or `terminal` mode (see `status`), do **not** run it. Give the
-    user the command (conventions §4) and wait for "done".
-  - Either way, the script checks that the design passes lint, that the
-    minimum lenses have reported, and that `accreditation.md` exists. It then
-    hashes the design files.
-  - Confirm with `status <id>` that the verdict was recorded before you
-    continue.
-- **Before a conditional verdict:** record each condition in the ledger
-  (`--kind condition`, with `--ref <report>#G<n>` when it carries a Blocker).
-  A condition must be work the backlog can do without editing the design
-  files. One that needs a design change is a FIX, not a condition.
-- Write the verdict into the Verdict section of `accreditation.md`.
-  `accreditation.md` is not locked, so this does not break the lock.
-
-### 5. Close
-
-| Verdict | Next |
-|---|---|
-| approved | `phase <id> scrum` (in guided mode, ask first), then the scrum phase (`specmaker-scrum`). A docs-only change goes `phase <id> retro`. |
-| conditional | Same as approved. Each condition must appear as a story or task in the backlog. |
-| rejected | `amend <id> --reason "..."` to return to propose with the findings, or abandon the change if the user decides to. |
-
-Remind the user that from now on, any edit to the design files breaks the lock,
-and the sprint phase will refuse to continue until the design is re-accredited.
-
-After re-approving an amended design, the script reports which requirements
-changed and which signed-off sprints it **reopened**. Pass that on, and point to
-the scrum phase to re-plan them.
+An approved design is locked. For a pure wording fix, edit the text, run
+`check <id> design --prepare-review --wording-only` and dispatch the one reviewer it
+names. Then `ask <id> design --wording-only` and a signature. No sprint runs
+again. The script refuses it when an ID changes or an item isn't `same`: then
+`amend`.

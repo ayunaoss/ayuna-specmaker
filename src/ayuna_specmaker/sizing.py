@@ -1,7 +1,4 @@
-"""Delivery limits: story sizes and their points, sprint capacity, a change's appetite, and the stop rule.
-
-A change created by this version records `sizing: true` and an appetite in change.json. Only such a change is held
-to these limits; older changes keep points, and the checks they started with."""
+"""Delivery limits: story sizes and their points, sprint capacity, a change's appetite, and the stop rule."""
 
 from __future__ import annotations
 
@@ -12,7 +9,6 @@ from .markdown import strip_comments
 from .util import now
 from .workspace import Change, Workspace, project_setting
 
-FLAG = "sizing"
 # Size is the human effort to review and verify a story. Points are the same thing for trackers and capacity sums.
 SIZE_POINTS = {"XS": 1, "S": 2, "M": 3, "L": 5, "XL": 8}
 POINTS_SIZE = {1: "XS", 2: "S", 3: "M", 5: "L", 8: "XL", 13: "XL"}
@@ -20,11 +16,8 @@ DEFAULT_APPETITE = {"full": 3, "lite": 1}   # sprints
 DEFAULT_CAPACITY = 8                        # points per sprint: one L and one M
 MAX_ATTEMPTS = 3
 MAX_HOURS = 6
+MAX_AMENDMENTS = 3
 READ_CODE = ("M", "L")   # at sign-off a person has read the diff of these; for smaller stories the evidence is enough
-
-
-def sized(c: Change) -> bool:
-    return bool(c.state.get(FLAG))
 
 
 def whole_number(text: str | None) -> int | None:
@@ -44,6 +37,10 @@ def max_attempts(ws: Workspace) -> int:
 
 def max_hours(ws: Workspace) -> int:
     return limit(ws, "Max hours per story", MAX_HOURS)
+
+
+def max_amendments(ws: Workspace) -> int:
+    return limit(ws, "Max amendments per change", MAX_AMENDMENTS)
 
 
 def sprint_capacity(c: Change, backlog_text: str) -> tuple[int, str]:
@@ -98,9 +95,8 @@ def start_wait(work: dict, what: str) -> None:
 
 def end_wait(work: dict) -> None:
     """Work on the story goes on: the wait no longer counts, and the clock runs again."""
-    if "waiting" in work:
-        work["waited"] = round(hours_waited(work), 3)
-        del work["waiting"]
+    if work.get("waiting"):
+        work.update(waited=round(hours_waited(work), 3), waiting=None)
 
 
 def pause_finished(sprint: dict, finished: list[str]) -> None:

@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 import shlex
 
 from .documents import outside_boundary
-from .files import SCENARIO_ID_RE, guarded, skip_path, task_paths
+from .files import SCENARIO_ID_RE, skip_path, task_paths
 from .markdown import OPEN_BLOCK, scan, strip_comments, unclosed
 from .sizing import (
     POINTS_SIZE,
     READ_CODE,
     SIZE_POINTS,
     larger_size,
-    sized,
-    sizes_at_start,
     smallest_plausible_size,
     sprint_capacity,
 )
@@ -23,10 +20,9 @@ from .specs import delta_scenarios, removed_reqs
 from .system.contracts import breaking_users, contracts_in, undeclared_contracts
 from .system.delta import change_unowned, effective_system
 from .system.map import living_system, owner_of
-from .unknowns import FLAG as UNKNOWNS_FLAG
 from .unknowns import design_unknowns
 from .util import ID_RE, Report, find_cycle, read
-from .workspace import Change, project_setting
+from .workspace import Change
 
 EPIC_RE = re.compile(r"^##\s+(E\d+)\s*[-:—–]\s*(.+?)\s*$")
 FEAT_RE = re.compile(r"^###\s+(F\d+)\s*[-:—–]\s*(.+?)\s*$")
@@ -190,15 +186,15 @@ def check_limits(change: Change, b: Backlog, text: str) -> Report:
     cap, problem = sprint_capacity(change, text)
     if problem:
         rep.err("backlog.md", problem)
-    sprints = change.state.get("sprints", {})
+    sprints = change.state["sprints"]
     for n in sorted(b.plan):
         load = sprint_load(b, n)
         if load > cap and sprints.get(str(n), {}).get("status") != "signed-off":
             rep.err("backlog.md", f"sprint {n} holds {load} points, and its capacity is {cap}: move or split stories")
-    appetite = change.state.get("appetite")
-    if isinstance(appetite, int) and len(b.plan) > appetite:
+    appetite = change.state["appetite"]
+    if len(b.plan) > appetite:
         rep.err("backlog.md", f"the plan has {len(b.plan)} sprints, and the agreed appetite is {appetite}: cut the plan, "
-                f"or ask the user whether the change is worth more (a person runs `set {change.id} appetite {len(b.plan)}`)")
+                f"or ask the user whether the change is worth more (`set {change.id} appetite {len(b.plan)}`)")
     for s in b.stories.values():
         files, contracts = footprint(change, s)
         least = smallest_plausible_size(files, contracts)
@@ -215,30 +211,18 @@ def footprint(change: Change, s: Story) -> tuple[int, int]:
 
 
 def stories_to_read(c: Change, b: Backlog, n: int, deviated: list[str]) -> list[tuple[str, str]]:
-    """[("S1 (M)", git command)]: the stories of sprint n whose code a person reads before signing it off.
+    """[("S1 (M)", git command)]: the stories of sprint n whose code a person reads before signing it.
 
     The size counts as the larger of now and when the sprint started. The diff runs from before the change's first
-    code: a rerun, a moved story or accepted prior code must not hide code that nobody has read.
-    `deviated`: files changed outside the tasks, shown with every story. Tolerates hand-edited state."""
-    if not sized(c):
-        return []
-    sprints = c.state.get("sprints", {})
-    first = sprints.get("1", {})
-    past, prior = first.get("history"), c.state.get("accepted_prior")
-    first = next((h for h in past if isinstance(h, dict)), first) if isinstance(past, list) else first
-    base = first.get("base_sha")
-    for ap in prior if isinstance(prior, list) else []:
-        if isinstance(ap, dict) and str(ap.get("at")) <= str(first.get("started")):
-            base = ap.get("checkpoint") or base   # written before the first sprint, and accepted
-            break
-    began = sizes_at_start(sprints.get(str(n), {}))
-    out = []
+    code: a rerun or a moved story must not hide code that nobody has read.
+    `deviated`: files changed outside the tasks, shown with every story."""
+    began, out = (c.state["sprints"].get(str(n)) or {}).get("sizes", {}), []
     for sid in b.plan.get(n, []):
         s = b.stories.get(sid)
         size = larger_size(s.size, began.get(sid, "")) if s else ""
-        if size in READ_CODE:
+        if s and size in READ_CODE:
             files = " ".join(shlex.quote(x) for x in sorted(set(task_paths(s) + deviated)))
-            out.append((f"{sid} ({size})", f"git diff {base or '<base>'} -- {files}"))
+            out.append((f"{sid} ({size})", f"git diff {c.state['first_commit'] or '<base>'} -- {files}"))
     return out
 
 
@@ -251,22 +235,11 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
     b, prep = parse_backlog(read(f))
     for e in prep.errors:
         rep.err("backlog.md", e)
-    full = change.track == "full" and not sized(change)   # else the roadmap milestone is the epic, the change the feature
     if not b.stories:
         rep.err("backlog.md", "no stories found ('#### S1 - <story>')")
-    if full:
-        if not b.epics:
-            rep.err("backlog.md", "full track needs at least one epic ('## E1 - <epic>')")
-        for fid, (_, eid) in b.features.items():
-            if not eid:
-                rep.err("backlog.md", f"feature {fid} is not under an epic")
-    # the tree must be complete: no empty epic or feature (on any track)
+    # the roadmap milestone is the epic and the change the feature; where a plan has its own, none may be empty
     for eid, title in b.epics.items():
-        has_feature = any(e == eid for _, e in b.features.values())
-        has_story = any(st.epic == eid for st in b.stories.values())
-        if full and not has_feature:
-            rep.err("backlog.md", f"epic {eid} ({title}) has no features")
-        elif not has_story:
+        if not any(st.epic == eid for st in b.stories.values()):
             rep.err("backlog.md", f"epic {eid} ({title}) has no stories")
     for fid, (title, _) in b.features.items():
         if not any(st.feature == fid for st in b.stories.values()):
@@ -278,17 +251,7 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
     wont_only: dict[str, list[str]] = {}
     for s in b.stories.values():
         where = f"backlog.md:{s.line} {s.id}"
-        if full and not s.feature:
-            rep.err(where, "story is not under a feature")
-        pts = s.fields.get("points", "")
-        if sized(change):
-            check_size(rep, where, s, s.fields.get("priority", "").lower() not in ("won't", "wont"))
-        elif not pts:
-            rep.err(where, "missing **Points**")
-        elif not (pts.isdigit() and int(pts) in FIB):
-            rep.err(where, f"points '{pts}' must be one of 1,2,3,5,8,13")
-        elif int(pts) == 13:
-            rep.warn(where, "13 points: consider splitting the story")
+        check_size(rep, where, s, s.fields.get("priority", "").lower() not in ("won't", "wont"))
         pri = s.fields.get("priority", "").lower()
         if pri and pri not in PRIORITIES:
             rep.warn(where, f"priority '{pri}' is not MoSCoW (Must/Should/Could/Won't)")
@@ -361,19 +324,16 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
                 if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
                     rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
         rep.extend(check_spikes(change, b, where_planned))
-        if sized(change):
-            rep.extend(check_limits(change, b, read(f)))
-    guard = guarded(change)
-    if guard:
-        for s in b.stories.values():
-            if s.fields.get("priority", "").lower() in ("won't", "wont"):
-                continue
-            for p in outside_boundary(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)]):
-                rep.err("backlog.md", f"{s.id}: '{p}' is not in the approved File boundary (section 7 of the record); plan only the "
-                        f"files listed there, or change the design (`amend` once it is approved)")
+        rep.extend(check_limits(change, b, read(f)))
+    for s in b.stories.values():
+        if s.fields.get("priority", "").lower() in ("won't", "wont"):
+            continue
+        for p in outside_boundary(change, [x for x in task_paths(s) if not skip_path(x, change.ws)]):
+            rep.err("backlog.md", f"{s.id}: '{p}' is not in the approved File boundary (section 7 of the record); plan only the "
+                    f"files listed there, or change the design (`amend` once it is approved)")
     merged = True
     for sid, s in b.stories.items():
-        stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)], False)
+        stray = change_unowned(change, [x for x in task_paths(s) if not skip_path(x, change.ws)], False)
         if stray is None:
             rep.err("backlog.md", f"task files not checked against the system map: it does not merge with "
                     f"this change (`check {change.id} system`)")
@@ -384,7 +344,7 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
                     f"to section 8 of {change.id}'s record, or list the path under 'Shared paths' in components.md")
     if merged:
         for sid, s in b.stories.items():
-            for key in undeclared_contracts(change, [x for x in task_paths(s) if not skip_path(x, change.ws, guard)]):
+            for key in undeclared_contracts(change, [x for x in task_paths(s) if not skip_path(x, change.ws)]):
                 rep.err("backlog.md", f"{sid} changes contract '{key}', which the record does not declare: `amend` "
                         f"the design with '- {key}: compatible' or 'breaking (D<n>)' under Contracts in section 7")
     broken = breaking_users(change) if merged else {}
@@ -404,11 +364,10 @@ def check_spikes(change: Change, b: Backlog, where_planned: dict[str, int]) -> R
     """Unknowns of class spike are learned first: each has a spike story with **Resolves**, and the stories
     that build what it affects depend on that spike and run in a later sprint."""
     rep = Report()
-    fail = rep.err if change.state.get(UNKNOWNS_FLAG) else rep.warn   # older changes only get warnings
     register = {u.id: u for u in design_unknowns(change)}
     resolved_by: dict[str, list[str]] = {}
     # a story whose sprint is already signed off cannot be re-planned: it is history, not a plan
-    sprints = change.state.get("sprints", {})
+    sprints = change.state["sprints"]
     done_sprints = {int(n) for n, s in sprints.items() if s.get("status") == "signed-off"}
     for s in b.stories.values():
         where = f"backlog.md:{s.line} {s.id}"
@@ -416,11 +375,11 @@ def check_spikes(change: Change, b: Backlog, where_planned: dict[str, int]) -> R
         for uid in s.resolves:
             u = register.get(uid)
             if s.fields.get("type", "story").lower() != "spike":
-                fail(where, f"**Resolves** {uid}, but only a story of **Type**: spike resolves an unknown")
+                rep.err(where, f"**Resolves** {uid}, but only a story of **Type**: spike resolves an unknown")
             if u is None:
-                fail(where, f"**Resolves** {uid}, which the design's Unknowns register does not list")
+                rep.err(where, f"**Resolves** {uid}, which the design's Unknowns register does not list")
             elif u.cls != "spike":
-                fail(where, f"**Resolves** {uid}, whose class is '{u.cls}'; only class spike is left to a sprint "
+                rep.err(where, f"**Resolves** {uid}, whose class is '{u.cls}'; only class spike is left to a sprint "
                      f"(a probe or resolve unknown is answered before accreditation). A spike's row keeps class "
                      f"spike after it runs: write its outcome in the answer column")
             elif not wont:
@@ -431,7 +390,7 @@ def check_spikes(change: Change, b: Backlog, where_planned: dict[str, int]) -> R
             continue
         spikes = resolved_by.get(uid, [])
         if not spikes:
-            fail("backlog.md", f"unknown {uid} is left to a spike, but no spike story lists '**Resolves**: {uid}'")
+            rep.err("backlog.md", f"unknown {uid} is left to a spike, but no spike story lists '**Resolves**: {uid}'")
             continue
         when = min((where_planned[x] for x in spikes if x in where_planned), default=None)
         if when is not None and first is not None and when != first:
@@ -445,48 +404,9 @@ def check_spikes(change: Change, b: Backlog, where_planned: dict[str, int]) -> R
             if not hit or where_planned.get(s.id) in done_sprints:
                 continue
             if not set(spikes) & set(s.depends):
-                fail("backlog.md", f"{s.id} builds {', '.join(hit)}, which unknown {uid} affects: add "
+                rep.err("backlog.md", f"{s.id} builds {', '.join(hit)}, which unknown {uid} affects: add "
                         f"'**Depends**: {spikes[0]}' so it waits for the spike")
             if when is not None and s.id in where_planned and where_planned[s.id] <= when:
-                fail("backlog.md", f"{s.id} (sprint {where_planned[s.id]}) builds {', '.join(hit)}, which "
+                rep.err("backlog.md", f"{s.id} (sprint {where_planned[s.id]}) builds {', '.join(hit)}, which "
                         f"unknown {uid} affects; plan it after the spike's sprint {when}")
     return rep
-
-
-def plan_required(c: Change) -> bool:
-    """project.md `Plan approval: full|all|off`. full (default): required on the full track only;
-    all: every change; off: never. An unreadable value falls back to the default."""
-    words = re.findall(r"[a-z]+", (project_setting(c.ws, "Plan approval") or "full").lower())
-    v = words[0] if words else "full"
-    if v in ("off", "no", "false", "never"):
-        return False
-    if v in ("all", "always", "required", "yes", "on"):
-        return True
-    return c.track == "full"  # "full", or anything unreadable: the safe default
-
-
-def plan_with_verdict(c: Change) -> bool:
-    """project.md `Plan approval timing: separate|with-verdict`. with-verdict: the person who gives the design
-    verdict approves the backlog in the same decision, so one signature covers both. Default: separate."""
-    v = (project_setting(c.ws, "Plan approval timing") or "separate").strip().lower()
-    return v == "with-verdict"
-
-
-def plan_digest(c: Change) -> str | None:
-    """Digest of backlog.md with task ticks ignored: progress is not a plan change."""
-    f = c.p("backlog.md")
-    if not f.is_file():
-        return None
-    text = re.sub(r"(?m)^(\s*[-*]\s+)\[[xX~]\]", r"\1[ ]", read(f))
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-def plan_approval_problem(c: Change) -> str | None:
-    if not plan_required(c):
-        return None
-    approvals = c.state.get("plan_approvals", [])
-    if not approvals:
-        return "the backlog and sprint plan are not approved: a person runs `approve-plan <id>`"
-    if approvals[-1].get("backlog_digest") != plan_digest(c):
-        return "the backlog changed since the plan was approved: a person runs `approve-plan <id>` again"
-    return None

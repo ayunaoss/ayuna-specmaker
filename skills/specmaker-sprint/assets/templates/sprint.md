@@ -18,28 +18,21 @@
 ## Deviations
 
 <!-- Files changed outside task file lists, and design questions raised during the build. Ask the user first.
-     Each bullet is shown to the person signing off and becomes part of what they sign.
+     Each bullet is shown to the person who signs and becomes part of what they sign.
      Bullets only, each opening with the path in backticks or the decision. Leave the section empty if there are none.
 - [x] `path` or decision - reason (resolved; L-NNN)
-- [ ] open question - waiting on <who>        (blocks sign-off until resolved) -->
+- [ ] open question - waiting on <who>        (the sprint can't be signed until resolved) -->
 
 ## Verification
 
-<!-- Filled in before sign-off. -->
-- Gates: [reviews/sprint-NN-gates.json](../reviews/) - <!-- PASS/FAIL at commit SHA -->
-- Trace: [reviews/sprint-NN-trace.md](../reviews/) - <!-- n/n scenarios with tests -->
+<!-- Filled in and committed before `ask <id> sprint N`. This file never changes after the signature,
+     which is kept in approvals/. -->
+- Gates: [reviews/sprint-NN-gates.json](../reviews/) - <!-- PASS/FAIL -->
+- Trace: <!-- n/n scenarios with a passing test -->
 - Verifier: [reviews/sprint-NN-verification.md](../reviews/) - <!-- verdict -->
 - Manually verified scenarios: <!-- ID - how - by whom, or "none" -->
-- Code read by a person: <!-- each M and L story - by whom, or "no M or L story" -->
 - Known issues carried forward: <!-- or "none" -->
 
 ## Demo
 
 <!-- Commands or steps a person can follow to see the sprint goal working. -->
-
-## Sign-off
-
-<!-- Filled in after `specmaker signoff` records the human decision. -->
-- Signed off by:
-- Date:
-- Accepted gaps:

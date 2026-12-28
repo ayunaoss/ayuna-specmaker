@@ -10,6 +10,7 @@ from __future__ import annotations
 import fnmatch
 import re
 
+from ..evidence.results import gate_command
 from ..markdown import scan, strip_comments
 from ..model.blocks import COMPONENTS, Block, Page, capability
 from ..model.master import Master, load_master
@@ -25,7 +26,7 @@ COMP_RE = re.compile(r"^###\s+Component:\s*`?([^`]*?)`?\s*$")
 COMP_FIELD_RE = re.compile(r"^[-*]\s+\**(Kind|Path|Capabilities|Depends on|Supports|Uses|Contracts|Gates)\**\s*:\s*(.*?)\s*$", re.IGNORECASE)
 NONE_VALUES = {"", "-", "—", "–", "none", "n/a"}
 GLOB_CHARS = "*?["
-NESTED_FIELDS = {"gates": "<name>: `<command>`", "contracts": "<name>: `<path>`"}
+NESTED_FIELDS = {"gates": "<name>: `<command>` -> `<results.xml>`", "contracts": "<name>: `<path>`"}
 CONTRACT_KEY_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -33,7 +34,7 @@ class Component:
     def __init__(self, name: str) -> None:
         self.name = name
         self.fields: dict[str, str] = {}
-        self.gates: list[tuple[str, str]] = []
+        self.gates: list[tuple[str, str, str]] = []  # (name, command, results file or "")
         self.contracts: list[tuple[str, str]] = []   # (name, path)
 
     def items(self, key: str) -> list[str]:
@@ -138,13 +139,15 @@ def read_component(b: Block) -> tuple[Component | None, Report]:
                 rep.err(at, f"list {field} as nested bullets under '- {m.group(1)}:', "
                             f"e.g. '    - {NESTED_FIELDS[field]}'")
         elif re.match(r"^\s+[-*]\s+", line) and field in NESTED_FIELDS:
-            g = GATE_RE.match(line)
-            if not g:
+            g = NESTED_RE.match(line)
+            gate = gate_command(g.group(2)) if g and field == "gates" else None
+            path = re.fullmatch(r"`([^`]+)`", g.group(2)) if g and field == "contracts" else None
+            if not g or not (gate or path):
                 rep.err(at, f"{field[:-1]} in '{c.name}' must read '    - {NESTED_FIELDS[field]}'")
-            elif field == "gates":
-                c.gates.append((g.group(1).strip(), g.group(2).strip()))
-            else:
-                c.contracts.append((g.group(1).strip(), norm_path(g.group(2))))
+            elif gate:
+                c.gates.append((g.group(1).strip(), *gate))
+            elif path:
+                c.contracts.append((g.group(1).strip(), norm_path(path.group(1))))
         elif re.match(r"^[-*]\s+", line):
             field = ""
             rep.warn(at, f"'{line.strip()[:50]}' in component '{c.name}' is not a component field "
@@ -179,7 +182,7 @@ def lint_component(c: Component, rep: Report, where: str) -> None:
     if c.supports and kind and kind not in SUPPORT_KINDS:
         rep.err(where, f"{kind} '{c.name}' cannot have Supports: only tools and scripts support other components "
                 f"(a code dependency goes under Depends on)")
-    names = [g for g, _ in c.gates]
+    names = [g[0] for g in c.gates]
     for g in sorted({g for g in names if names.count(g) > 1}):
         rep.err(where, f"component '{c.name}' has more than one gate named '{g}'; give each gate its own name")
     names = [n for n, _ in c.contracts]
@@ -385,4 +388,4 @@ def system_dependents(m: SystemMap, names: set) -> tuple[list[str], list[str]]:
     return sorted(deps), sorted(sup)
 
 
-GATE_RE = re.compile(r"^\s*[-*]\s+\**([A-Za-z][\w .-]*?)\**\s*:\s*`([^`]+)`\s*$")
+NESTED_RE = re.compile(r"^\s*[-*]\s+\**([A-Za-z][\w .-]*?)\**\s*:\s*(`.*`)\s*$")

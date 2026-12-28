@@ -6,7 +6,7 @@ There are three answers:
 | Track | For | Signals |
 |---|---|---|
 | **Skip** | Just do it, with no change folder | A typo, an obvious small fix, a dependency bump, no behaviour change |
-| **Lite** | A short change: `new <id> --track lite` | One capability, a few days, no new infrastructure, a clear design |
+| **Lite** | A short change: `new <id> --track lite` | One capability, one sprint of at most 5 points, no new infrastructure, a clear design |
 | **Full** | All six phases: `new <id> --track full` | A new capability or system, data or infrastructure decisions, real uncertainty |
 
 The agent recommends one in a sentence or two, and you can overrule it.
@@ -23,7 +23,8 @@ archived. Three requests arrive, and each takes a different track. Every
 command output comes from a real run on a copy of
 [`examples/acme-notes`](../examples/acme-notes), trimmed where marked `...`,
 and the test suite replays that run. `S` stands for the
-`specmaker` command. To run unattended, the recording used `Human gates: chat`; in practice Alex signs each human gate.
+`specmaker` command. The recording ran with `Human gates: unsigned`, so that it needed
+nobody; in practice Alex signs.
 
 ## What each track runs
 
@@ -32,23 +33,27 @@ and the test suite replays that run. `S` stands for the
 | Change folder | none | yes | yes |
 | First phase | - | propose | ideate |
 | Decision record | - | the same eight sections, short: problem, goals, non-goals, approach in a sentence or two, tests, file boundary | eight sections with all their fields; 1 to 5 are settled first |
-| Unknowns register (resolve, probe, spike, assume) | - | `none` with the reason, or the table | the table, or why there are none; probes answered before the verdict |
+| Unknowns register (resolve, probe, spike, assume) | - | `none` with the reason, or the table; no spikes | the table, or why there are none; probes answered before the approval |
 | Changes to the master, requirements with IDs | - (it may not change described behaviour) | yes; structure and interfaces are answered, other topics when they change | yes; all six topics are answered |
 | Decisions | - | what, why and who decided; `none` with the reason | also consequences and what they supersede |
-| A decision that is costly to reverse | - | compares options, and reaches the master | the same |
-| Reviews before the verdict | - | readiness required; the `quick` preset adds consistency | consistency and readiness required; the `standard` preset has 5 reviewers |
-| Human verdict, then the design is locked | - | yes | yes |
+| Fresh reviewers of the design | - | consistency and readiness | the project's preset: 2, 5 or 7 |
+| `security` reviewer | - | for a new dependency or service | also when login, secrets, personal data or payments are touched |
 | Backlog | - | a flat list of stories | stories, grouped only when there are many |
-| Appetite (the most sprints it is worth) | - | 1 by default | 3 by default |
-| Plan approval before the sprint | - | not by default | yes, a human gate; with `Plan approval timing: with-verdict`, part of the design verdict |
+| Appetite (the most sprints it is worth) | - | 1 | 3 by default |
+| Go-ahead for the design and the plan | - | the user says yes in chat, and the script records the words | a signature |
 | Every task names its files | - | yes | yes |
-| Sprints: gates, verifier, trace, human sign-off | - | yes | yes |
-| Accreditation record and retro | - | short forms (`accreditation-lite.md`, `retro-lite.md`) | full forms |
+| Gates, test evidence, trace and a fresh verifier for each sprint | - | yes | yes |
+| Signatures | none | **1**, after the sprint; it covers the design too | **1**, and one for each sprint |
+| Retro | - | short form (`retro-lite.md`) | full form |
 | Archive updates the master | - | yes | yes |
 
-Plan approval follows `Plan approval:` in `project.md`: `full` (the default)
-asks for it on the full track only, `all` on every change, `off` never. The
-review presets come from its Review Policy.
+**Lite has limits, and the script checks them.** It refuses the go-ahead, and names
+`set <id> track full`, when the change:
+
+- needs more than one sprint of 5 points, or a spike
+- has a decision that is costly to reverse
+- changes a contract, or removes a requirement
+- touches login, secrets, personal data or payments
 
 ---
 
@@ -74,7 +79,7 @@ no active changes. Start one with `specmaker new <id>`.
 ```
 
 The agent adds the test command to `README.md` and commits it. No change
-folder, no review, no sign-off. A README describes no behaviour, so no page
+folder, no review, no signature. A README describes no behaviour, so no page
 of the master can be wrong afterwards.
 
 ## 2. Looks like a skip, is lite: the reason code
@@ -104,6 +109,7 @@ $ S spec SESS-02
 $ S new idle-reason-code --track lite
 created specmaker/changes/idle-reason-code/ (track=lite, phase=propose)
 record: docs/design/decisions/idle-reason-code.md
+...
 ```
 
 A lite change has no ideate phase. It starts at propose, with a short record. The
@@ -125,16 +131,20 @@ $ S check idle-reason-code design
 == design: PASS (0 error(s), 0 warning(s))
 ```
 
-The lite track needs only the readiness reviewer before the verdict; the
-project's `quick` preset adds consistency. A person still decides, and the
-design is then locked:
+Two fresh reviewers read the design. The script names them, and lists what the
+change alters in the master, so that nothing gets weaker unnoticed:
 
 ```text
-$ S accredit idle-reason-code --verdict approved --by Alex
-== accreditation preconditions: PASS (0 error(s), 0 warning(s))
-idle-reason-code: verdict APPROVED recorded for Alex (via chat)
-locked 1 design file(s). Any later edit breaks the lock and requires `amend`.
+$ S check idle-reason-code design --prepare-review
+== design: PASS (0 error(s), 0 warning(s))
+round 1, version 2496742554a2afc6: 3 item(s) to mark
+list: specmaker/changes/idle-reason-code/reviews/design-r1-changes.md
+  reviewer consistency -> reviews/accredit-r1-consistency.md
+  reviewer readiness -> reviews/accredit-r1-readiness.md
 ```
+
+Each reviewer marks every item on the list as same, stronger or weaker. One
+"weaker" would hold the change until the item is restored or Alex accepts it by name.
 
 The backlog is a flat list of stories. Its first
 draft covered only SESS-02.3, the scenario that changed:
@@ -148,12 +158,20 @@ $ S check idle-reason-code backlog
 
 A modified requirement replaces the whole requirement, so every one of its
 scenarios must still be proven, on the lite track too. The story now covers
-SESS-02.1, SESS-02.2 and SESS-02.3; their tests already exist. With
-`Plan approval: full` (the default), a lite plan needs no separate approval:
+SESS-02.1, SESS-02.2 and SESS-02.3; their tests already exist.
+
+> **Agent:** The design and the plan are ready, and both reviewers passed them: one story, two
+> files, one sprint. Shall I build it?
+>
+> **Alex:** Yes, both look right. Build it.
+
+On lite, that answer is the go-ahead. The script checks everything again, locks the
+design, and puts Alex's words into the ledger:
 
 ```text
-$ S phase idle-reason-code sprint
+$ S phase idle-reason-code sprint --agreed "Yes, both look right. Build it."
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
+agreed in chat, not signed (L-001): the signature after the sprint confirms it
 idle-reason-code: phase scrum -> sprint
 next: Start sprint 1: `sprint-start idle-reason-code 1` (skill: specmaker-sprint).
 ```
@@ -166,24 +184,25 @@ Before the sprint starts, someone fixes a misleading comment in
 
 ```text
 $ S sprint-start idle-reason-code 1
-specmaker: code outside specmaker/ changed since the last checkpoint (design approval, 880c25ed9e), before implementation was allowed to start:
-  src/notes/clock.py
-Revert it (or commit/stash unrelated work elsewhere), or a person accepts it: `sprint-start idle-reason-code 1 --accept-prior "<reason>"` (a human gate).
+specmaker: this code was changed, and no signature covers it:
+    src/notes/clock.py
+  Revert it, or the user accepts it: `sprint-start idle-reason-code 1 --accept early-code:all "<their words>"`
 ```
 
 specmaker can't tell a harmless comment from code written ahead of an approved
-plan, so it asks a person. Alex looks at the diff and accepts it, with the
+plan, so the user decides. Alex looks at the diff and accepts it, with the
 reason on record:
 
 ```text
-$ S sprint-start idle-reason-code 1 --accept-prior "comment-only fix in clock.py, no behaviour change" --by Alex
+$ S sprint-start idle-reason-code 1 --accept early-code:all "a comment in clock.py, no change of behaviour"
 idle-reason-code: sprint 1 active with S1
+...
 ```
 
-The same check runs at every `sprint-start`. Between a design's approval (or a
-sprint's sign-off) and the next `sprint-start`, code may not change unless a
-person accepts it. A skip fix lands most smoothly while no change is waiting
-for its next sprint. Otherwise, expect this question.
+The same check runs at every `sprint-start`: code that changed since the last
+signature, and that no design covers, needs a word from the user. Alex will see the
+file again when signing. A skip fix lands most smoothly while no change is waiting
+for its next sprint, or on a branch of its own. Otherwise, expect this question.
 
 ## 4. The lite change finishes like any other
 
@@ -192,15 +211,35 @@ counts as much as on the full track:
 
 ```text
 $ S gates idle-reason-code 1
---> unit tests: PYTHONPATH=src python3 -m unittest discover -s tests
+--> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
     PASS
 --> byte-compile: python3 -m compileall -q src
     PASS
 PASS - recorded in reviews/sprint-01-gates.json
+Code: 310589821d4516e6   (the verifier writes this line into its report: - Code: 310589821d4516e6)
+```
 
-$ S signoff idle-reason-code 1 --by Alex
-== sign-off sprint 1: PASS (0 error(s), 0 warning(s))
-idle-reason-code: sprint 1 signed off by Alex (via chat)
+A fresh verifier compares the code with the design. Its report names the code it
+looked at, so a later edit needs a new report. Then the agent asks, and Alex signs
+**once**, for the design and the sprint together:
+
+```text
+$ S ask idle-reason-code sprint 1
+== ask sprint: PASS (0 error(s), 0 warning(s))
+To decide: sprint 1 of idle-reason-code, and with it the design
+  agreed in chat on 2026-12-28, and nobody signed it yet
+...
+  changes in areas/identity/session.md: modified SESS-02
+...
+  changed files: 2
+  code that was there before this sprint: src/notes/clock.py
+...
+
+$ S sign idle-reason-code --approve --by Alex
+...
+sprint 1 of idle-reason-code, and with it the design: approved by Alex
+1 design file(s) are locked; a later edit needs `amend`
+...
 
 $ S archive idle-reason-code
 modified areas/identity/session.md: Requirement: [SESS-02] Session validity
@@ -222,6 +261,7 @@ permission questions nobody has answered yet. That is the full track:
 $ S new share-notes --track full
 created specmaker/changes/share-notes/ (track=full, phase=ideate)
 record: docs/design/decisions/share-notes.md
+...
 
 $ S status share-notes
 # share-notes - Share notes
@@ -251,28 +291,30 @@ $ S check share-notes backlog
 ...
 ```
 
-Before its first sprint, a person also approves the plan (`approve-plan`).
+Before the first sprint, Alex signs the design and the plan together.
 [The unknowns walkthrough](walkthrough-unknowns.md) follows this change to the
-archive: a probe answered before the lock, a spike planned first, and one
+archive: a probe answered before the approval, a spike planned first, and one
 unknown nobody listed. [The first walkthrough](walkthrough.md) tells an earlier
 full-track change from start to end.
 
 ## 6. Started on the wrong track
 
-A track can change until the design is accredited. Here, a change started as
+A track can change until the design is approved. Here, a change started as
 lite turns out to need the full track:
 
 ```text
 $ S new note-templates --track lite
 created specmaker/changes/note-templates/ (track=lite, phase=propose)
+...
 
 $ S set note-templates track full
+appetite: now 3 sprint(s), the full track's default; `set note-templates appetite <sprints>` changes it
 note-templates: phase propose -> ideate, because the full track opens with sections 1 to 5 (skill: specmaker-ideate)
 note-templates: track = full
 
 $ S status note-templates
 # note-templates - Note templates
-  track full, phase IDEATE, human gates: chat
+  track full, phase IDEATE, decisions: unsigned
 ...
   next: Settle sections 1 to 5 of the record with the user (skill: specmaker-ideate), then `phase note-templates propose`.
 ```
@@ -282,20 +324,21 @@ conversation, so the change goes back to ideate. What its record says already
 stays, and is reviewed again. A change that finished ideate before stays in
 propose. Going the other way, a full
 change still in ideate moves to propose, because the lite track has no ideate
-phase. After accreditation the track is fixed; `amend` reopens the design
-first.
+phase. Once the design is approved or agreed, the track is fixed; `amend` reopens
+the design first.
 
 ## Choosing, in short
 
 - **Check the master before calling anything a skip.** `S spec <ID>`
   shows the requirement in one command. If the request contradicts it, it's
   lite at least.
-- **Lite is lighter in design, not in evidence.** It drops the ideate phase
-  and the plan approval. It keeps IDs, a human verdict, gates, a verifier and a
-  sign-off.
+- **Lite is lighter in design, not in evidence.** It drops the ideate phase and one
+  signature. It keeps IDs, fresh reviewers, gates, test evidence, a verifier and a
+  person who signs the result.
 - **A modified requirement brings all its scenarios.** The backlog proves the
   whole requirement again, not only the scenario that changed.
 - **Full is for uncertainty.** New capabilities, data, permissions and
   infrastructure get the conversation, the full record and the wider review.
 - **Skip fixes and running changes meet at `sprint-start`.** Code that changed
-  since the last checkpoint needs a person's `--accept-prior`, or a revert.
+  since the last signature needs the user's word (`--accept early-code:all`), or a
+  revert.

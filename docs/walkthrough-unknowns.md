@@ -15,16 +15,17 @@ surprises from reopening finished work:
 
 Every command output below comes from a real run on a copy of
 [`examples/acme-notes`](../examples/acme-notes), and the test suite replays
-that run. `S` stands for the `specmaker` command. Human gates were in chat mode so the run could be unattended; in practice Alex signs each one.
+that run. `S` stands for the `specmaker` command. The run was `unsigned`, so that it needed nobody; in practice Alex
+signs each decision with an SSH key.
 
 ## Why this matters
 
 | An unknown settled… | Costs |
 |---|---|
 | in ideate or propose | an edit to a draft |
-| by a probe before accreditation | an hour of agent time and an edit |
+| by a probe before the design is approved | an hour of agent time and an edit |
 | by a spike in sprint 1, before the stories that depend on it | a short sprint; at worst an amendment with nothing built on it yet |
-| in a later sprint, after code was built on a guess | a change request, an amendment, a new review, a new verdict, a new plan approval, and every signed-off sprint built on it reopened |
+| in a later sprint, after code was built on a guess | a change request, an amendment, a new review, a new approval, and every signed sprint built on it runs again |
 
 The last row is where agentic speed is lost. Everything below pushes unknowns
 up this table.
@@ -118,25 +119,25 @@ The reviewers see the same table. The readiness reviewer accepts a
 registered unknown with its fallback. What it hunts for is a guess presented
 as a decision.
 
-## 3. Accredit: one decision for the design and the plan
+## 3. Review and plan: one decision for both
 
-This project's `project.md` was written before plan approval could be
-combined with the verdict. Alex adds one line under Change Control:
-
-```markdown
-- Plan approval timing: with-verdict
-```
-
-From then on, `status` asks for the backlog during accreditation:
+The record says that sharing touches login ("a link opens a note without signing
+in"), so the script adds a security reviewer to the project's `quick` preset:
 
 ```text
-$ S status share-notes
-# share-notes - Share notes
-  track full, phase ACCREDIT, human gates: chat
+$ S check share-notes design --prepare-review
+== design: PASS (0 error(s), 0 warning(s))
+round 1, version c5e9184de74d146e: 0 item(s) to mark
+list: specmaker/changes/share-notes/reviews/design-r1-changes.md
+  reviewer consistency -> reviews/accredit-r1-consistency.md
+  reviewer readiness -> reviews/accredit-r1-readiness.md
+  reviewer security -> reviews/accredit-r1-security.md
 ...
-  unknowns: 4 registered (1 resolve, 1 probe, 1 spike, 1 assume), 1/1 probes answered; escaped after the design: 0
-  next: Run fresh-context reviews, draft backlog.md (skill: specmaker-scrum), then get one human verdict on the design and the plan: `accredit share-notes --verdict ... --with-plan` (skill: specmaker-accredit).
 ```
+
+The list has nothing to mark, because everything in the design is new. The three
+reviewers find no Blocker, and the change moves on to the plan. Nobody has
+approved anything yet: Alex will decide on the design and the plan together.
 
 The agent's first plan puts everything in one sprint: the spike and the story
 that depends on its answer. `check` reads the register and refuses:
@@ -163,33 +164,44 @@ built on the wrong link format. The fixed plan learns first:
 | 2 | Links open and revoke | S2, S3 | 5 |
 ```
 
-S3 (revoke) is not affected by U3, so `check` lets it plan freely. Alex
-reviews the accreditation record, which lists U3 and U4 with their fallback
-and tripwire, and the backlog. Then one decision covers both:
+S3 (revoke) is not affected by U3, so `check` lets it plan freely. Now the agent
+asks, and what Alex gets to see includes the assumption with its tripwire:
 
 ```text
 $ S check share-notes backlog
 == backlog: PASS (0 error(s), 0 warning(s))
 
-$ S accredit share-notes --verdict approved --by Alex
-== accreditation preconditions: PASS (0 error(s), 0 warning(s))
-share-notes: verdict APPROVED recorded for Alex (via chat)
-locked 2 design file(s). Any later edit breaks the lock and requires `amend`.
-plan approved in the same decision: 3 stories in 2 sprint(s). A later change to backlog.md needs `approve-plan`.
+$ S ask share-notes design
+== ask design: PASS (0 error(s), 0 warning(s))
+To decide: the design and plan of share-notes
+  new or changed: design, plan, appetite
+  design file: record
+  design file: probes/U2-sign-out-scope.md
+...
+  Touches login, secrets, personal data or payments: yes. A link opens a note without signing in.
+  reviews: 1 round(s), preset quick, 3 report(s) in the last one
+  assumption U4: Do teammates share links only inside the workspace? - Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches
+  sprint 1: S1 (S, 1 file(s)) As the team, we want to know whether the token survives the in-app browser, so that links work on phones
+...
+  appetite: at most 3 sprint(s)
+...
+
+$ S sign share-notes --approve --by Alex
+...
+the design and plan of share-notes: approved by Alex
+2 design file(s) are locked; a later edit needs `amend`
+next: `phase share-notes sprint`
+...
 ```
 
+In a signed project, the agent stops after `ask`. Alex runs `specmaker sign
+share-notes` in a terminal, sees the same list, and approves with the SSH key.
+
 The two locked files are the record and the probe note, so an answer the reviewers
-relied on cannot change quietly later. In signed mode this is one signed
-statement binding both the design lock and the backlog's digest. Alex reviewed the same two things as before; only the
-second signature is gone. Scrum has nothing left to approve:
+relied on cannot change quietly later. The decision is committed on its own, and
+the sprint can start:
 
 ```text
-$ S status share-notes
-# share-notes - Share notes
-  track full, phase SCRUM, human gates: chat
-...
-  next: The plan was approved with the design verdict and is unchanged: `phase share-notes sprint` (skill: specmaker-sprint).
-
 $ S phase share-notes sprint
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
 share-notes: phase scrum -> sprint
@@ -209,11 +221,19 @@ share-notes: sprint 1 active with S1
 sprint file: sprints/sprint-01.md (create it from the sprint template)
 
 $ S ledger share-notes --kind answer "U3 (spike S1): a path segment survives both in-app browsers; the assumption holds and the plan stands."
-L-004 recorded
+L-003 recorded
 
-$ S signoff share-notes 1 --by Alex
-== sign-off sprint 1: PASS (0 error(s), 0 warning(s))
-share-notes: sprint 1 signed off by Alex (via chat)
+$ S ask share-notes sprint 1
+== ask sprint: PASS (0 error(s), 0 warning(s))
+To decide: sprint 1 of share-notes
+  stories: S1
+  changed files: 1
+...
+
+$ S sign share-notes --approve --by Alex
+...
+sprint 1 of share-notes: approved by Alex
+...
 ```
 
 Had the spike disproved U3, the fallback would have gone in through a blocker
@@ -235,65 +255,90 @@ share-notes: sprint 2 active with S2, S3
 sprint file: sprints/sprint-02.md (create it from the sprint template)
 
 $ S ledger share-notes --kind escaped "The web router lower-cases URL paths (Kim, web team), so the mixed-case tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link."
-L-005 recorded
+L-004 recorded
 
 $ S cr add share-notes --title "Share tokens must survive a lower-casing router" --by Kim --reason "The web router lower-cases paths; the design fixes token_urlsafe." --blocker
 CR-001 recorded as PARKED (blocker): requests/CR-001.md
-blocker: triage it now (impact analysis, then `cr decide`).
+blocker: triage it now (impact analysis, then `ask share-notes request CR-001 --outcome ...`).
 
-$ S cr decide share-notes CR-001 --outcome amend --reason "Wrong token alphabet in the design; no code yet." --by Alex
-CR-001: amend (decided by Alex, via chat)
-next: run `impact`, optionally `rewind`, then `amend share-notes --cr CR-001 --to ideate|propose`
+$ S ask share-notes request CR-001 --outcome amend --reason "Wrong token alphabet in the design; no code yet."
+== ask request: PASS (0 error(s), 0 warning(s))
+To decide: CR-001 of share-notes: AMEND
+  CR-001: Share tokens must survive a lower-casing router (asked by Kim)
+...
+
+$ S sign share-notes --approve --by Alex
+...
+CR-001 of share-notes: AMEND: approved by Alex
+...
 
 $ S amend share-notes --cr CR-001 --to propose --reason "token alphabet (escaped unknown, CR-001)"
-share-notes: reopened design (sprint -> propose) for CR-001. Re-accreditation is required; signed-off sprints affected by the change reopen when it is re-approved.
+share-notes: the design is open again (sprint -> propose) for CR-001. It needs new reviews and a new approval; signed sprints that it affects run again after that.
 ```
 
 The agent changes the block "Share link" to `secrets.token_hex(24)` and adds the
 lesson to the register as U5 (resolve: "the web router lower-cases paths").
-The two required lenses review the change again, and Alex gives one decision:
+The reviewers get a list of exactly what changed since the approved design, and mark
+each item as same, stronger or weaker. Then Alex decides once more:
 
 ```text
-$ S check share-notes design
+$ S check share-notes design --prepare-review
 == design: PASS (0 error(s), 0 warning(s))
+round 2, version 64ba27357f02f388: 2 item(s) to mark
+list: specmaker/changes/share-notes/reviews/design-r2-changes.md
+...
 
-$ S accredit share-notes --verdict approved --by Alex
-== accreditation preconditions: PASS (0 error(s), 0 warning(s))
-share-notes: verdict APPROVED recorded for Alex (via chat)
-locked 2 design file(s). Any later edit breaks the lock and requires `amend`.
-plan approved in the same decision: 3 stories in 2 sprint(s). A later change to backlog.md needs `approve-plan`.
-changed requirements since last approval: none
+$ S sign share-notes --approve --by Alex
+...
+  reviews: 2 round(s), preset quick, 3 report(s) in the last one
+...
+the design and plan of share-notes: approved by Alex
+...
+
+$ S sprint-start share-notes 2
+share-notes: sprint 2 active with S2, S3 (run 2)
+sprint file: sprints/sprint-02-run2.md (create it from the sprint template)
 ```
 
-`changed requirements since last approval: none`: sprint 1 stays signed off.
+Sprint 1 stays signed, because no requirement it covers changed. Sprint 2 was
+interrupted, so it starts again as run 2, with evidence of its own.
 The late unknown cost one amendment and one review round, and no rework,
 because no code had been built on it. With the stories that depend on it
 planned behind the spike, that is the usual case.
 
 Sprint 2 then runs as normal: tests named with scenario IDs, the gates, a
-fresh verifier, a sign-off. `status` keeps the count:
+fresh verifier, a signature. S2 is of size M, so Alex also reads its code.
+`status` keeps the count:
 
 ```text
 $ S gates share-notes 2
---> unit tests: PYTHONPATH=src python3 -m unittest discover -s tests
+--> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
     PASS
 ...
-PASS - recorded in reviews/sprint-02-gates.json
+PASS - recorded in reviews/sprint-02-run2-gates.json
+...
 
-$ S signoff share-notes 2 --by Alex
-== sign-off sprint 2: PASS (0 error(s), 0 warning(s))
-share-notes: sprint 2 signed off by Alex (via chat)
+$ S ask share-notes sprint 2
+...
+  a person reads the code of S2 (M): git diff e95f346d76a55b93a08765273d2258efd4ec50f3 -- src/notes/sharing.py tests/test_sharing.py
+...
+
+$ S sign share-notes --approve --by Alex --code-read
+...
+sprint 2 of share-notes: approved by Alex
+...
 
 $ S status share-notes
 # share-notes - Share notes
-  track full, phase SPRINT, human gates: chat
+  track full, phase SPRINT, decisions: unsigned
 ...
   unknowns: 5 registered (2 resolve, 1 probe, 1 spike, 1 assume), 1/1 probes answered; escaped after the design: 1
   backlog: 3/3 stories, 5/5 tasks, 2 sprint(s) planned
   sprint 1: signed-off by Alex
-  sprint 2: signed-off by Alex
+  sprint 2: signed-off by Alex (run 2)
   requests: 1 applied; amendments: 1
-  next: All sprints signed off: `phase share-notes retro`.
+...
+  next: All sprints are signed: `phase share-notes retro`.
 ```
 
 ## 6. Retro: the escaped unknown becomes a rule
@@ -318,15 +363,12 @@ added    areas/notes/sharing.md: Requirement: [SHARE-02] Revoke a link
 
 | Human decision | Count |
 |---|---|
-| Design verdict, with the plan | 2 (one after CR-001) |
-| Change-request decision | 1 |
-| Sprint sign-off | 2 |
-| Plan approval on its own | 0 (it came with each verdict) |
+| Design and plan together | 2 (one after CR-001) |
+| Change request | 1 |
+| Sprint | 2 |
 
-Five decisions in total. With `Plan approval timing: separate` there would be
-seven, with the same review behind each. Without the spike planned first, a
-disproved U3 would also have reopened a signed-off sprint, with its gates,
-verifier and sign-off run again.
+Five decisions in total. Without the spike planned first, a disproved U3 would
+also have reopened a signed sprint, with its gates, verifier and signature again.
 
 ## In short
 

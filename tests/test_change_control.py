@@ -1,11 +1,9 @@
-"""Change control: change requests, amendments, tracks and the plan before a sprint.
+"""Change control: requests, amendments and their limit, reopened sprints, tracks, the plan and early code.
 
 Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
-import re
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -13,215 +11,253 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
     BACKLOG,
-    SPECMAKER,
-    SPRINT,
-    VERIFIED,
+    CHANGES,
     Project,
-    chat_gates,
+    approved,
+    built,
+    commit,
     design,
+    ready,
     record,
     reviews,
-    set_gates,
+    sign,
+    start,
 )
 
-from ayuna_specmaker import backlog, workspace
+CID = "session-expiry"
+C = f"specmaker/changes/{CID}"
 
 
-class ChangeRequests(unittest.TestCase):
-    """Intake, sprint freeze, batched decisions, impact, rewind with backup, amend, reopen on re-approval."""
+def to_scrum(p: Project) -> None:
+    start(p)
+    p.run("new", CID)
+    design(p)
+    p.run("phase", CID, "accredit")
+    reviews(p)
+    p.run("phase", CID, "scrum")
+    p.write(f"{C}/backlog.md", BACKLOG)
+    commit(p)
+
+
+def to_sprint(p: Project) -> None:
+    start(p)
+    p.run("new", CID)
+    approved(p)
+
+
+def one_signed(p: Project) -> None:
+    to_sprint(p)
+    p.run("sprint-start", CID, "1")
+    built(p)
+    sign(p, "sprint", "1")
+
+
+def redesign(p: Project, minutes: int, **more: object) -> str:
+    """Edit AUTH-01 after `amend`, have it reviewed, and approve it again."""
+    record(p, sections={8: CHANGES.replace("30 minutes after", f"{minutes} minutes after")})
+    p.run("phase", CID, "accredit")
+    reviews(p)
+    p.run("phase", CID, "scrum")
+    out = sign(p, "design").stdout
+    p.run("phase", CID, "sprint")
+    commit(p)
+    return out
+
+
+def request(p: Project, title: str = "t", *more: str, outcome: str = "amend") -> str:
+    p.run("cr", "add", CID, "--title", title, "--by", "PM", *more)
+    cid = max(p.state()["requests"])
+    sign(p, "request", cid, "--outcome", outcome, "--reason", "r")
+    return cid
+
+
+class Base(unittest.TestCase):
+    from_here = staticmethod(to_sprint)
 
     def setUp(self) -> None:
-        self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
-        set_gates(p)
-        pm = p.tmp / "specmaker/project.md"
-        text = pm.read_text()
-        self.assertIn("- Sprint freeze: on", text)  # template default
-        pm.write_text(text.replace("- Max amendments per change: 3", "- Max amendments per change: 2"))
-        p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        p.run("phase", "session-expiry", "scrum")
-        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
-        p.run("approve-plan", "session-expiry", "--by", "Ravi")
-        p.run("phase", "session-expiry", "sprint")
-        p.write("src/app.py", "print('hi')\n")
-        p.sh("git add -A && git commit -qm base")
-        p.run("sprint-start", "session-expiry", "1")
-        p.write("specmaker/changes/session-expiry/sprints/sprint-01.md", SPRINT)
-        p.write("src/session.py", "def idle_ok(m):\n    return m < 30\n")
-        p.write("tests/test_session.py", "# covers: AUTH-01.1\n# covers: AUTH-01.2\ndef test_x():\n    pass\n")
-        bl = p.change() / "backlog.md"
-        bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1").replace("- [ ] T1.2", "- [x] T1.2"))
-        p.sh("git add -A && git commit -qm build")
+        self.p = ready(type(self).from_here)
 
     def tearDown(self) -> None:
         self.p.cleanup()
 
-    def test_freeze_batching_rewind_amend_reopen(self) -> None:
-        p, cid = self.p, "session-expiry"
-        # intake during the sprint: parked, nothing else changes
-        out = p.run("cr", "add", cid, "--title", "Make idle timeout configurable", "--by", "Support").stdout
+    def refused(self, *args: str) -> str:
+        r = self.p.run(*args, ok=False)
+        self.assertNotIn("Traceback", r.stderr)
+        return r.stdout + r.stderr
+
+
+class Requests(Base):
+    def test_freeze_and_blocker(self) -> None:
+        p = self.p
+        p.run("sprint-start", CID, "1")
+        out = p.run("cr", "add", CID, "--title", "Make the timeout configurable", "--by", "Support").stdout
         self.assertIn("CR-001 recorded as PARKED", out)
         self.assertTrue((p.change() / "requests/CR-001.md").is_file())
-        self.assertIn("freeze", p.run("status", cid).stdout)
-        # freeze: a non-blocker cannot be accepted mid-sprint, but can be rejected or deferred
-        r = p.run("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "x", "--by", "Ravi", ok=False)
-        self.assertIn("sprint freeze", r.stderr)
-        p.run("cr", "add", cid, "--title", "Dark mode", "--by", "Marketing")
-        p.run("cr", "decide", cid, "CR-002", "--outcome", "defer", "--reason", "new scope", "--by", "Ravi")
-        # blocker: allowed through the freeze
-        p.run("cr", "add", cid, "--title", "Idle limit must be 15 minutes (policy)", "--by", "Security", "--blocker")
-        self.assertIn("CR-003", p.run("status", cid).stdout + p.run("cr", "list", cid).stdout)
-        p.run("cr", "decide", cid, "CR-003", "--outcome", "amend", "--reason", "policy", "--by", "Ravi")
-        # amend refuses the frozen non-blocker and requires --cr
-        p.run("amend", cid, "--reason", "x", ok=False)
-        # impact before editing: name the requirement
-        imp = p.run("impact", cid, "--reqs", "AUTH-01").stdout
-        self.assertIn("S1 (S1: active)", imp)
-        self.assertIn("tests/test_session.py", imp)
-        # uncommitted experiment, then rewind the whole sprint (backup + new commit)
-        p.write("src/session.py", "def idle_ok(m):\n    return m < 15  # wip\n")
-        head_before = p.sh("git rev-parse HEAD").strip()
-        out = p.run("rewind", cid, "--to", "sprint", "--cr", "CR-003", "--by", "Ravi").stdout
-        self.assertIn("Backup branch", out)
-        self.assertFalse((p.tmp / "src/session.py").exists())          # added in sprint 1 -> removed
-        self.assertTrue((p.tmp / "src/app.py").exists())                # before sprint 1 -> kept
-        self.assertIn("specmaker-backup/session-expiry/", p.sh("git branch --list 'specmaker-backup/*'"))
-        self.assertIn("rewind", p.sh("git log -1 --format=%s"))
-        self.assertEqual(p.sh("git rev-parse HEAD~1").strip(), head_before)   # history not rewritten
-        self.assertIn("- [ ] T1.1", (p.change() / "backlog.md").read_text())   # tasks unticked
-        self.assertEqual(p.state()["sprints"]["1"]["status"], "rewound")
-        self.assertTrue((p.change() / "ledger.md").read_text().count("REWIND"))
-        # amend back to ideate for the blocker; budget counts it
-        p.run("amend", cid, "--reason", "security policy", "--cr", "CR-003", "--to", "ideate")
+        self.assertIn("freeze", p.run("status", CID).stdout)
+        self.assertIn("can only be rejected or deferred now", self.refused("ask", CID, "request", "CR-001", "--outcome", "amend", "--reason", "x"))
+        self.assertIn("--reason", self.refused("ask", CID, "request", "CR-001", "--outcome", "defer"))
+        sign(p, "request", "CR-001", "--outcome", "defer", "--reason", "new scope")
+        self.assertEqual(p.state()["requests"]["CR-001"]["status"], "deferred")
+        self.assertIn("already 'deferred'", self.refused("ask", CID, "request", "cr-001", "--outcome", "reject", "--reason", "x"))
+        self.assertIn("unknown request CR-009", self.refused("ask", CID, "request", "CR-009", "--outcome", "reject", "--reason", "x"))
+        self.assertIn("names the accepted request", self.refused("amend", CID, "--reason", "x"))
+        built(p)
+        cid = request(p, "15 minutes, by policy", "--blocker")
+        self.assertIn("S1 (S1: active)", p.run("impact", CID, "--reqs", "AUTH-01").stdout)
+        p.run("amend", CID, "--reason", "policy", "--cr", cid, "--to", "ideate")
         st = p.state()
-        self.assertEqual(st["phase"], "ideate")
-        self.assertEqual(st["requests"]["CR-003"]["status"], "applying")
-        # parked CR-001 blocks retro later; decide it at the boundary
-        p.run("cr", "decide", cid, "CR-001", "--outcome", "reject", "--reason", "not needed for G1", "--by", "Ravi")
-        # redesign: change AUTH-01 to 15 minutes, re-approve
-        spec = p.record()
-        spec.write_text(spec.read_text().replace("30 minutes", "15 minutes"))
-        p.run("phase", cid, "propose")
-        p.run("phase", cid, "accredit")
-        r = p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi", ok=False)
-        self.assertIn("needs a new report", r.stdout)          # old reviews do not count after an amendment
-        reviews(p, rnd=2)
-        p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
-        st = p.state()
-        self.assertEqual(st["requests"]["CR-003"]["status"], "applied")
-        self.assertEqual(st["accreditation"]["changed_requirements"], ["AUTH-01"])
-        self.assertIn("AUTH-01", p.run("impact", cid).stdout)  # default basis: last approved design
+        self.assertEqual((st["phase"], st["requests"][cid]["status"], st["sprints"]["1"]["status"]), ("ideate", "applying", "interrupted"))
+        self.assertEqual(st["sprints"]["1"]["carried"], ["src/session.py", "tests/test_session.py"])
+        p.run("phase", CID, "propose")
+        redesign(p, 15)
+        self.assertEqual(p.state()["requests"][cid]["status"], "applied")
+        self.assertIn("AUTH-01", p.run("impact", CID).stdout)
+        # the interrupted sprint goes on: what it built is its own, not early code
+        p.run("sprint-start", CID, "1")
+        s = p.state()["sprints"]["1"]
+        self.assertEqual((s["run"], s["early"], s["carried"]), (2, {}, ["src/session.py", "tests/test_session.py"]))
+        built(p)
+        sign(p, "sprint", "1")
+        p.run("verify")
 
-    def test_reopen_signed_off_sprint_and_budget(self) -> None:
-        p, cid = self.p, "session-expiry"
-        p.run("gates", cid, "1")
-        p.write("specmaker/changes/session-expiry/reviews/sprint-01-verification.md", VERIFIED)
-        p.run("signoff", cid, "1", "--by", "Ravi")
-        # boundary: non-blocker requests can now be accepted
-        p.run("cr", "add", cid, "--title", "Idle limit 20 minutes", "--by", "Product")
-        p.run("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "agreed at review", "--by", "Ravi")
-        p.run("amend", cid, "--reason", "idle 20", "--cr", "CR-001")
-        spec = p.record()
-        spec.write_text(spec.read_text().replace("30 minutes", "20 minutes"))
-        p.run("phase", cid, "accredit")
-        reviews(p, rnd=2)
-        out = p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi").stdout
-        self.assertIn("sprint 1 REOPENED", out)
-        self.assertEqual(p.state()["sprints"]["1"]["status"], "reopened")
-        # re-running the sprint needs fresh evidence
-        p.run("phase", cid, "scrum")
-        p.run("approve-plan", cid, "--by", "Ravi")
-        p.run("phase", cid, "sprint")
-        p.run("sprint-start", cid, "1")
-        r = p.run("signoff", cid, "1", "--by", "Ravi", ok=False)
-        self.assertIn("predates", r.stdout)
-        # budget: 1 used of 2; two more amendments -> the second is refused without --over-budget
-        for k in (2, 3):
-            p.run("cr", "add", cid, "--title", f"tweak {k}", "--by", "Product", "--blocker")
-            p.run("cr", "decide", cid, f"CR-00{k}", "--outcome", "amend", "--reason", "r", "--by", "Ravi")
-        p.run("amend", cid, "--reason", "t2", "--cr", "CR-002")
-        p.run("phase", cid, "accredit")
-        reviews(p, rnd=3)
-        p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
-        p.run("phase", cid, "scrum")
-        r = p.run("amend", cid, "--reason", "t3", "--cr", "CR-003", ok=False)
-        self.assertIn("budget", r.stderr)
-        p.run("amend", cid, "--reason", "t3", "--cr", "CR-003", "--over-budget", "regulator deadline", "--by", "Ravi")
-        self.assertEqual(p.state()["amendments"][-1]["approved"]["by"], "Ravi")
+    def test_parked_requests_are_decided_before_the_next_sprint(self) -> None:
+        self.p.run("cr", "add", CID, "--title", "a", "--by", "PM")
+        self.p.run("cr", "add", CID, "--title", "b", "--by", "PM")
+        self.assertIn("decide the parked request(s) CR-001, CR-002 first", self.refused("sprint-start", CID, "1"))
+        sign(self.p, "request", "CR-001", "CR-002", "--outcome", "defer", "--reason", "later")     # both in one decision
+        self.assertEqual({r["status"] for r in self.p.state()["requests"].values()}, {"deferred"})
+        self.assertEqual(len(list((self.p.change() / "approvals").glob("*.json"))), 2)
+        self.p.run("sprint-start", CID, "1")
+
+    def test_an_accepted_request_must_be_applied(self) -> None:
+        request(self.p)
+        self.assertIn("must be applied first", self.refused("sprint-start", CID, "1"))
+        self.assertIn("CR-002 is unknown", self.refused("amend", CID, "--reason", "x", "--cr", "CR-002"))
+
+    def test_a_rejected_decision_leaves_the_request_parked(self) -> None:
+        self.p.run("cr", "add", CID, "--title", "a", "--by", "PM")
+        sign(self.p, "request", "CR-001", "--outcome", "defer", "--reason", "later", reject="not yet")
+        self.assertEqual(self.p.state()["requests"]["CR-001"]["status"], "parked")
+        self.p.run("verify")
 
 
-class ChangeControlGaps(unittest.TestCase):
-    def setUp(self) -> None:
-        self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
-        set_gates(p)
-        p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
+class Amendments(Base):
+    from_here = staticmethod(one_signed)
+
+    def test_a_changed_requirement_reopens_the_sprint(self) -> None:
+        p = self.p
+        self.assertIn("not ahead of", self.refused("phase", CID, "sprint"))
+        p.run("amend", CID, "--reason", "20", "--cr", request(p))
+        self.assertEqual(p.state()["sprints"]["1"]["status"], "signed-off")
+        self.assertIn("phase", self.refused("ask", CID, "design"))
+        out = redesign(p, 20)
+        self.assertIn("sprint 1 is REOPENED: AUTH-01 changed", out)
+        s = p.state()["sprints"]["1"]
+        self.assertEqual((s["status"], s["by"], s["reopen_scenarios"]), ("reopened", None, ["AUTH-01.1", "AUTH-01.2"]))
+        self.assertIn("- [ ] T1.1", (p.change() / "backlog.md").read_text())
+        self.assertIn("is not signed (it is reopened)", self.refused("phase", CID, "retro"))
+        old = (p.change() / "reviews/sprint-01-gates.json").read_bytes()
+        p.run("sprint-start", CID, "1")
+        self.assertIn("sprints/sprint-01-run2.md: missing", self.refused("ask", CID, "sprint", "1"))
+        built(p)
+        sign(p, "sprint", "1")
+        self.assertEqual((p.change() / "reviews/sprint-01-gates.json").read_bytes(), old)      # evidence is never written over
+        self.assertTrue((p.change() / "reviews/sprint-01-run2-gates.json").is_file())
+        p.run("verify")
+        p.run("phase", CID, "retro")
+
+    def test_a_design_that_changes_no_covered_requirement_reopens_nothing(self) -> None:
+        p = self.p
+        p.run("amend", CID, "--reason", "risk", "--cr", request(p))
+        record(p, sections={4: "### Unknowns\nNone - the code was read before writing this.\n\n### Risks\nClock skew, and daylight saving.\n"})
+        p.run("phase", CID, "accredit")
         reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        p.run("phase", "session-expiry", "scrum")
-        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
-        p.run("approve-plan", "session-expiry", "--by", "Ravi")
-        p.run("phase", "session-expiry", "sprint")
-        p.sh("git add -A && git commit -qm base")
+        p.run("phase", CID, "scrum")
+        self.assertNotIn("REOPENED", sign(p, "design").stdout)
+        self.assertEqual(p.state()["sprints"]["1"]["status"], "signed-off")
+        p.run("phase", CID, "sprint")
+        commit(p)
+        p.run("verify")
+        p.run("phase", CID, "retro")
 
-    def tearDown(self) -> None:
-        self.p.cleanup()
+    def test_a_forged_state_cannot_skip_the_reopening(self) -> None:
+        p = self.p
+        before = p.state()["sprints"]
+        p.run("amend", CID, "--reason", "20", "--cr", request(p))
+        redesign(p, 20)
+        p.edit(lambda st: st.update(sprints=before))
+        self.assertIn("AUTH-01 changed after sprint 1", self.refused("verify"))
+        self.assertIn("AUTH-01 changed after sprint 1", self.refused("phase", CID, "retro"))
 
-    def test_parked_requests_block_next_sprint(self) -> None:
-        p, cid = self.p, "session-expiry"
-        p.run("cr", "add", cid, "--title", "nice to have", "--by", "PM")
-        self.assertIn("must be triaged first", p.run("sprint-start", cid, "1", ok=False).stderr)
-        p.run("cr", "decide", cid, "CR-001", "--outcome", "defer", "--reason", "later", "--by", "Ravi")
-        p.run("sprint-start", cid, "1")
+    def test_a_wording_fix_reopens_nothing(self) -> None:
+        p, f = self.p, self.p.record()
+        self.assertIn("is for an approved design whose text", self.refused("check", CID, "design", "--prepare-review", "--wording-only"))
+        f.write_text(f.read_text().replace("last authenticated request", "most recent authenticated request"))
+        self.assertIn("THE DESIGN CHANGED", p.run("status", CID).stdout)
+        self.assertIn("--wording-only for a pure wording fix", self.refused("ask", CID, "design"))
+        reviews(p, wording=True)
+        self.assertFalse(list(p.change().glob("reviews/accredit-r2-critic.md")))            # consistency alone
+        out = sign(p, "design", "--wording-only").stdout
+        self.assertNotIn("REOPENED", out)
+        p.run("verify")
+        p.run("phase", CID, "retro")
 
-    def test_wording_only_amend(self) -> None:
-        p, cid = self.p, "session-expiry"
-        self.assertIn("--cr", p.run("amend", cid, "--reason", "typo", ok=False).stderr)
-        p.run("amend", cid, "--reason", "typo in AUTH-01", "--wording-only", "--by", "Ravi")
-        spec = p.record()
-        spec.write_text(spec.read_text().replace("last authenticated request", "most recent authenticated request"))
-        p.run("phase", cid, "accredit")
-        out = p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi").stdout  # no fresh review needed
-        self.assertIn("wording-only amendment", out)
-        # an ID change is not wording-only
-        p.run("phase", cid, "scrum")
-        p.run("amend", cid, "--reason", "sneaky", "--wording-only", "--by", "Ravi")
-        spec.write_text(spec.read_text().replace("[AUTH-01.2]", "[AUTH-01.3]"))
-        p.run("phase", cid, "accredit")
-        self.assertIn("not a wording-only", p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi", ok=False).stdout)
+    def test_what_is_no_wording_fix(self) -> None:
+        p, f = self.p, self.p.record()
+        good = f.read_text()
+        f.write_text(good.replace("[AUTH-01.2]", "[AUTH-01.3]"))
+        reviews(p, wording=True)
+        out = self.refused("ask", CID, "design", "--wording-only")
+        self.assertIn("AUTH-01.2 (gone)", out)
+        f.write_text(good.replace("30 minutes after", "40 minutes after"))
+        for mark in ("weaker", "stronger"):
+            for x in p.change().glob("reviews/accredit-r[23]-*"):
+                x.unlink()
+            reviews(p, mark=mark, wording=True)
+            self.assertIn(f"as {mark}, so this is no wording fix", self.refused("ask", CID, "design", "--wording-only"))
 
-    def test_budget_with_annotation(self) -> None:
-        p, cid = self.p, "session-expiry"
+    def test_the_limit_needs_a_signed_permit(self) -> None:
+        p = self.p
         pm = p.tmp / "specmaker/project.md"
+        self.assertIn("- Max amendments per change: 3", pm.read_text())
         pm.write_text(pm.read_text().replace("- Max amendments per change: 3", "- Max amendments per change: 1 (then start over)"))
-        p.run("cr", "add", cid, "--title", "a", "--by", "PM", "--blocker")
-        p.run("cr", "decide", cid, "CR-001", "--outcome", "amend", "--reason", "r", "--by", "Ravi")
-        p.run("amend", cid, "--reason", "first", "--cr", "CR-001")
-        p.run("phase", cid, "accredit")
-        reviews(p, rnd=2)
-        p.run("accredit", cid, "--verdict", "approved", "--by", "Ravi")
-        p.run("phase", cid, "scrum")
-        p.run("cr", "add", cid, "--title", "b", "--by", "PM", "--blocker")
-        p.run("cr", "decide", cid, "CR-002", "--outcome", "amend", "--reason", "r", "--by", "Ravi")
-        self.assertIn("budget", p.run("amend", cid, "--reason", "second", "--cr", "CR-002", ok=False).stderr)
+        commit(p)
+        self.assertIn("no permit is needed", self.refused("ask", CID, "amend", "--over-budget", "--reason", "x"))
+        p.run("amend", CID, "--reason", "1", "--cr", request(p))
+        redesign(p, 20)
+        cid = request(p)
+        self.assertIn("1 amendments are the limit", self.refused("amend", CID, "--reason", "2", "--cr", cid))
+        sign(p, "amend", "--over-budget", "--reason", "regulator")
+        p.run("amend", CID, "--reason", "2", "--cr", cid)
+        p.run("verify")
+        self.assertEqual(len(p.state()["amendments"][-1]["permits"]), 1)
+        p.edit(lambda st: st["amendments"][-1].update(permits=[]))
+        self.assertIn("amendment 2 is over the limit of 1", self.refused("verify"))
 
 
-class TrackChanges(unittest.TestCase):
-    """A change's track can change until accreditation, and its phase follows: the full track opens with
-    ideate, and the lite track has no ideate phase."""
+class Rejections(Base):
+    def test_a_sprint_rejected_for_its_design_allows_one_amendment(self) -> None:
+        p = self.p
+        p.run("sprint-start", CID, "1")
+        built(p)
+        sign(p, "sprint", "1", reject="wrong screen", wrong="code")
+        self.assertIn("names the accepted request", self.refused("amend", CID, "--reason", "x"))
+        built(p, code={"src/session.py": "x = 2  # AUTH-01.1\n"})                  # new code and new evidence: nothing was frozen
+        p.run("verify")
+        sign(p, "sprint", "1", reject="wrong idea", wrong="design")
+        self.assertEqual(p.state()["sprints"]["1"]["status"], "active")
+        p.run("amend", CID, "--reason", "x")
+        p.run("verify")
+        redesign(p, 20)
+        self.assertIn("names the accepted request", self.refused("amend", CID, "--reason", "again"))
+
+
+class Tracks(unittest.TestCase):
+    """The phase follows the track: the full one opens with ideate, and lite has none."""
 
     def setUp(self) -> None:
         self.p = Project()
-        self.p.run("init")
-        chat_gates(self.p)
+        start(self.p)
 
     def tearDown(self) -> None:
         self.p.cleanup()
@@ -232,111 +268,119 @@ class TrackChanges(unittest.TestCase):
         self.assertIn("phase propose -> ideate", p.run("set", "x", "track", "full").stdout)
         self.assertEqual((p.state("x")["track"], p.state("x")["phase"]), ("full", "ideate"))
         self.assertIn("phase ideate -> propose", p.run("set", "x", "track", "lite").stdout)
-        self.assertEqual(p.state("x")["phase"], "propose")
-        # ideate already finished once: the change stays in propose, and its text stays
         p.run("set", "x", "track", "full")
         record(p, "x", {6: "", 7: "", 8: ""})
         p.run("phase", "x", "propose")
         p.run("set", "x", "track", "lite")
-        self.assertNotIn("->", p.run("set", "x", "track", "full").stdout)
+        self.assertNotIn("->", p.run("set", "x", "track", "full").stdout)      # ideate was finished once
         self.assertEqual(p.state("x")["phase"], "propose")
-        self.assertIn("phase", [h["event"] for h in p.state("x")["history"]])
 
-    def test_track_is_fixed_after_accreditation(self) -> None:
+    def test_what_can_be_set(self) -> None:
         p = self.p
-        set_gates(p)
-        p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        self.assertIn("cannot change track after accreditation",
-                      p.run("set", "session-expiry", "track", "lite", ok=False).stderr)
+        p.run("new", "x", "--track", "lite")
+        for key, value, why in (("kind", "x", "kind must be"), ("preset", "x", "preset must be"), ("appetite", "0", "whole number"),
+                                ("appetite", "2 sprints", "whole number"), ("mode", "x", "mode must be"), ("epic", "x", "settable keys"),
+                                ("docs_only", "true", "settable keys"), ("depends_on", "x", "itself")):
+            self.assertIn(why, p.run("set", "x", key, value, ok=False).stderr, (key, value))
+        p.run("set", "x", "preset", "deep")
+        self.assertIn("a change may only get a stronger review", p.run("set", "x", "preset", "wrong", ok=False).stderr)
+        p.run("new", "y")
+        self.assertIn("stronger review", p.run("set", "y", "preset", "quick", ok=False).stderr)
+
+    def test_track_and_kind_are_fixed_once_approved(self) -> None:
+        p = ready(to_sprint)
+        self.addCleanup(p.cleanup)
+        self.assertIn("`amend` first", p.run("set", CID, "track", "lite", ok=False).stderr)
+        self.assertIn("`amend` first", p.run("set", CID, "kind", "docs", ok=False).stderr)
 
 
-class PlanBeforeImplementation(unittest.TestCase):
-    """Implementation starts only with a complete, human-approved plan and no code written ahead of it."""
+class Plan(Base):
+    """Implementation starts only with a complete plan that a person approved, and without code ahead of it."""
 
-    def setUp(self) -> None:
-        self.p = p = Project()
-        p.run("init")
-        chat_gates(p)
-        set_gates(p)
-        p.write("src/app.py", "print('hi')\n")
-        p.sh("git add -A && git commit -qm initial")        # a commit exists, so design approval records a checkpoint
-        p.run("new", "session-expiry")
-        design(p)
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
-        p.run("accredit", "session-expiry", "--verdict", "approved", "--by", "Ravi")
-        p.run("phase", "session-expiry", "scrum")
-        p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
+    from_here = staticmethod(to_scrum)
 
-    def tearDown(self) -> None:
-        self.p.cleanup()
-
-    def test_tree_must_be_complete(self) -> None:
-        p = self.p
-        bl = p.change() / "backlog.md"
+    def test_the_tree_is_complete(self) -> None:
+        bl = self.p.change() / "backlog.md"
         bl.write_text(BACKLOG.replace("## Sprint Plan", "## E2 - Empty epic\n\n### F9 - Empty feature\n\n## Sprint Plan"))
-        out = p.run("check", "session-expiry", "backlog", ok=False).stdout
-        self.assertIn("feature F9 (Empty feature) has no stories", out)
-        bl.write_text(BACKLOG.replace("## Sprint Plan", "## E2 - Lonely epic\n\n## Sprint Plan"))
-        self.assertIn("epic E2 (Lonely epic) has no stories", p.run("check", "session-expiry", "backlog", ok=False).stdout)
+        self.assertIn("feature F9 (Empty feature) has no stories", self.refused("check", CID, "backlog"))
+        self.assertIn("feature F9", self.refused("ask", CID, "design"))
 
-    def test_plan_approval_gates_the_sprint(self) -> None:
-        p, cid = self.p, "session-expiry"
-        r = p.run("phase", cid, "sprint", ok=False)
-        self.assertIn("not approved", r.stdout)
-        self.assertIn("approve-plan", p.run("status", cid).stdout)
-        p.run("approve-plan", cid, "--by", "Ravi")
-        p.run("phase", cid, "sprint")
-        bl = p.change() / "backlog.md"
-        bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1"))   # progress is not a plan change
-        p.sh("git add -A && git commit -qm specmaker-only")
-        p.run("sprint-start", cid, "1")
-        p.run("signoff", cid, "1", "--by", "Ravi", ok=False)          # (incomplete sprint; irrelevant here)
-        # adding a story is a plan change: the next sprint start needs a new approval
-        st = p.state()
-        st["sprints"]["1"]["status"] = "signed-off"                     # simulate sprint 1 done (chat mode)
-        (p.change() / "change.json").write_text(json.dumps(st))
-        bl.write_text(bl.read_text().replace("## Sprint Plan", "#### S2 - As a user, I want x, so that y\n- **Covers**: AUTH-01.1\n"
-                      "- **Points**: 1\n- [ ] T2.1 do - files: src/session.py\n\n## Sprint Plan")
-                      .replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | more | S2 | 1 |"))
-        r = subprocess.run([SPECMAKER, "sprint-start", cid, "2"], cwd=p.tmp, capture_output=True, text=True, check=False)
-        self.assertIn("changed since the plan was approved", r.stderr)
-
-    def test_plan_approval_setting_and_lite_default(self) -> None:
+    def test_the_plan_is_signed_with_the_design_and_later_alone(self) -> None:
         p = self.p
-        pm = p.tmp / "specmaker/project.md"
-        self.assertIn("- Plan approval: full", pm.read_text())          # template default
-        p.run("new", "small", "--track", "lite")
-        ws = workspace.Workspace(p.tmp / "specmaker")
-        for value, full_needs, lite_needs in [("full", True, False), ("all", True, True), ("off", False, False),
-                                              ("nonsense", True, False)]:
-            pm.write_text(re.sub(r"(?m)^- Plan approval: .*$", f"- Plan approval: {value}", pm.read_text()))
-            self.assertEqual(backlog.plan_required(ws.change("session-expiry")), full_needs, value)
-            self.assertEqual(backlog.plan_required(ws.change("small")), lite_needs, value)
-        pm.write_text(re.sub(r"(?m)^- Plan approval: .*$", "- Plan approval: off", pm.read_text()))
-        p.run("phase", "session-expiry", "sprint")                      # off: no approval needed
+        self.assertIn("the design is not approved", self.refused("phase", CID, "sprint"))
+        out = p.run("ask", CID, "design").stdout
+        for text in ("new or changed: design, plan, appetite", "sprint 1: S1 (M, 2 file(s))", "appetite: at most 3 sprint(s)",
+                     "added AUTH-01", "New dependencies or services: none", "preset standard, 5 report(s)", "quality gate: project.md/test"):
+            self.assertIn(text, out)
+        sign(p, "design")
+        p.run("phase", CID, "sprint")
+        bl = p.change() / "backlog.md"
+        bl.write_text(BACKLOG.replace("- [ ] T1.1", "- [x] T1.1"))              # progress is no change of the plan
+        self.assertIn("nothing changed since it was approved", self.refused("ask", CID, "design"))
+        p.run("sprint-start", CID, "1")
+        bl.write_text(BACKLOG.replace("- **Points**: 3", "- **Points**: 2").replace("| 3 |", "| 2 |"))
+        self.assertIn("the plan changed after it was approved", self.refused("sprint-start", CID, "1"))
+        out = p.run("ask", CID, "design").stdout
+        self.assertIn("new or changed: plan\n", out)
+        self.assertNotIn("New dependencies", out)
+        sign(p, "design")
+        p.run("sprint-start", CID, "1")
+        p.run("set", CID, "appetite", "2")
+        self.assertIn("2 sprint(s) instead of the 3", self.refused("sprint-start", CID, "1"))
+        self.assertIn("new or changed: appetite\n", p.run("ask", CID, "design").stdout)
+        p.run("verify")
 
-    def test_code_written_before_the_sprint_is_refused(self) -> None:
-        p, cid = self.p, "session-expiry"
-        p.run("approve-plan", cid, "--by", "Ravi")
-        p.run("phase", cid, "sprint")
-        p.write("src/session.py", "early = True\n")
-        p.sh("git add -A && git commit -qm early-work")
-        r = subprocess.run([SPECMAKER, "sprint-start", cid, "1"], cwd=p.tmp, capture_output=True, text=True, check=False)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("src/session.py", r.stderr)
-        self.assertIn("design approval", r.stderr)
-        p.write("src/other.py", "uncommitted = True\n")                 # uncommitted work counts too
-        r = subprocess.run([SPECMAKER, "sprint-start", cid, "1"], cwd=p.tmp, capture_output=True, text=True, check=False)
-        self.assertIn("src/other.py", r.stderr)
-        p.run("sprint-start", cid, "1", "--accept-prior", "spike code kept on purpose", "--by", "Ravi")
-        st = p.state()
-        self.assertEqual(sorted(st["accepted_prior"][0]["files"]), ["src/other.py", "src/session.py"])
-        self.assertIn("accepted 2 file(s)", (p.change() / "ledger.md").read_text())
+    def test_a_rejected_plan_change_leaves_the_old_one_in_force(self) -> None:
+        p = self.p
+        sign(p, "design")
+        p.run("phase", CID, "sprint")
+        p.run("set", CID, "appetite", "2")
+        sign(p, "design", reject="no", wrong="plan")
+        self.assertIn("instead of the 3", self.refused("sprint-start", CID, "1"))
+        p.run("set", CID, "appetite", "3")
+        p.run("sprint-start", CID, "1")
+
+    def test_a_moved_bar_is_shown(self) -> None:
+        p = self.p
+        sign(p, "design")
+        pm = p.tmp / "specmaker/project.md"
+        pm.write_text(pm.read_text().replace("- test: `", "- unit: `"))
+        p.run("phase", CID, "sprint")
+        p.run("set", CID, "appetite", "2")
+        out = p.run("ask", CID, "design").stdout
+        self.assertIn("quality gate removed or replaced: project.md/test", out)
+        self.assertIn("quality gate now: project.md/unit", out)
+
+    def test_code_from_before_the_approval_is_listed_and_covered(self) -> None:
+        p = self.p
+        p.write("src/session.py", "early = 1\n")
+        commit(p)
+        self.assertIn("early code, built before this approval: src/session.py", p.run("ask", CID, "design").stdout)
+        sign(p, "design")
+        self.assertEqual(list(p.state()["approval"]["early"]), ["src/session.py"])
+        p.run("phase", CID, "sprint")
+        commit(p)
+        p.run("sprint-start", CID, "1")
+
+    def test_code_from_between_approval_and_sprint_is_refused(self) -> None:
+        p = self.p
+        sign(p, "design")
+        p.run("phase", CID, "sprint")
+        p.write("src/session.py", "early = 1\n")
+        commit(p)
+        self.assertIn("src/session.py", self.refused("sprint-start", CID, "1"))
+        self.assertIn("early-code:<name>", self.refused("sprint-start", CID, "1", "--accept", "gap:x", "r"))
+        p.run("sprint-start", CID, "1", "--accept", "early-code:all", "a spike that we keep")
+        s = p.state()["sprints"]["1"]
+        self.assertEqual(list(s["early"]), ["src/session.py"])
+        self.assertIn("a spike that we keep", (p.change() / "ledger.md").read_text())
+        built(p)
+        out = p.run("ask", CID, "sprint", "1").stdout
+        self.assertIn("code that was there before this sprint: src/session.py", out)
+        commit(p)
+        p.run("sign", CID, "--approve", "--by", "Ravi", "--code-read")
+        said = json.loads((p.change() / "approvals/002-sprint.json").read_text())
+        self.assertEqual((list(said["sprint"]["early"]), sorted(said["code"])), (["src/session.py"], ["src/session.py", "tests/test_session.py"]))
 
 
 if __name__ == "__main__":

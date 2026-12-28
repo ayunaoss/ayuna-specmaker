@@ -14,7 +14,6 @@ from .specs import delta_req_ids, delta_scenarios
 from .util import ID_RE, Report, find_section, has_content, read
 from .workspace import Change
 
-FLAG = "unknowns_register"
 CLASSES = ("resolve", "probe", "spike", "assume")
 UID_RE = re.compile(r"^U\d{1,3}$")
 CLASS_HELP = ("resolve (answer it now from code, docs or people), probe (a time-boxed experiment before "
@@ -35,10 +34,6 @@ class Unknown:
     def requirements(self) -> list[str]:
         """Requirement IDs named under Affects (a scenario ID counts as its requirement)."""
         return sorted({m for m in re.findall(r"\b(" + ID_RE + r")(?:\.\d+)?\b", self.affects)})
-
-
-def register_required(c: Change) -> bool:
-    return bool(c.state.get(FLAG)) and c.track == "full"
 
 
 NONE_RE = re.compile(r"^\s*None\s*[-:\u2013\u2014]\s*\S", re.MULTILINE)
@@ -91,7 +86,7 @@ def check_unknowns(c: Change, strict: bool) -> Report:
     body = load_record(c).text(4)
     rows = parse_unknowns(body)
     if not rows:
-        if register_required(c) and not NONE_RE.search(strip_comments(body)):
+        if c.track == "full" and not NONE_RE.search(strip_comments(body)):
             rep.err(WHERE, "section 4 lists no unknowns: add a '| ID | Unknown | Affects | Class | Answer, assumption "
                     "or tripwire |' table with rows, or write 'None - <why you are sure>'. Classes: " + CLASS_HELP)
         return rep

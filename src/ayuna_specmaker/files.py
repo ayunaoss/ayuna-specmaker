@@ -6,10 +6,11 @@ import fnmatch
 import os
 import re
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
-from .util import ID_RE, now
-from .workspace import MASTER_PAGE_RE, Change, Workspace, git, git_z
+from .util import ID_RE
+from .workspace import MASTER_PAGE_RE, Workspace
 
 SCENARIO_ID_RE = re.compile(r"\b(" + ID_RE + r"\.\d{1,3})\b")
 
@@ -28,10 +29,6 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "bu
              ".claude", ".agents", "coverage"}
 # Folder names that usually hold generated output, but where real files live too (build/Dockerfile).
 OUTPUT_DIRS = {"dist", "build", "target", "vendor", "coverage"}
-
-# change.json flag, set by `new`: the approved design and plan are binding. Changes created before the flag
-# existed keep the checks they started with.
-PLAN_GUARD = "plan_guard"
 
 
 def project_files(ws: Workspace) -> list[Path]:
@@ -66,26 +63,12 @@ def ws_rel(ws: Workspace) -> str:
     return ws.root.relative_to(ws.project).as_posix()
 
 
-def skip_path(path: str, ws: Workspace, guard: bool = False) -> bool:
-    """Not project code: the workspace, the pages of the master design, tool caches and, unless `guard`, folders named like build output.
-    With `guard` those folders count: output that git does not ignore is a change like any other."""
+def skip_path(path: str, ws: Workspace) -> bool:
+    """Not project code: the workspace, the pages of the master design and tool caches. Folders named like build
+    output count: output that Git does not ignore is a change like any other."""
     w = ws_rel(ws)
-    skip = SKIP_DIRS - OUTPUT_DIRS if guard else SKIP_DIRS
+    skip = SKIP_DIRS - OUTPUT_DIRS
     return path == w or path.startswith(w + "/") or bool(MASTER_PAGE_RE.fullmatch(path)) or any(part in skip for part in path.split("/")[:-1])
-
-
-def guarded(c: Change) -> bool:
-    return bool(c.state.get(PLAN_GUARD))
-
-
-def changed_files(ws: Workspace, base: str, guard: bool = False) -> list[str] | None:
-    """Files changed since base (committed, staged, unstaged and untracked), relative to the project directory."""
-    # with rename detection git lists only the new path, and the file that went away would go unseen
-    diff = git_z(ws, "diff", "--name-only", *(["--no-renames"] if guard else []), "-z", "--relative", base)
-    if diff is None:
-        return None
-    untracked = git_z(ws, "ls-files", "--others", "--exclude-standard", "-z") or []
-    return sorted(f for f in set(diff) | set(untracked) if not skip_path(f, ws, guard))
 
 
 def task_paths(story) -> list[str]:   # a backlog.Story
@@ -102,18 +85,8 @@ def task_paths(story) -> list[str]:   # a backlog.Story
     return out
 
 
-def path_allowed(path: str, allowed: list[str]) -> bool:
-    while path.startswith("./"):
-        path = path[2:]
-    for a in allowed:
-        a = a.rstrip("/")
-        if path == a or path.startswith(a + "/") or fnmatch.fnmatch(path, a):
-            return True
-    return False
-
-
 def path_named(path: str, allowed: list[str]) -> bool:
-    """Stricter than path_allowed: an entry allows itself, or what its pattern matches, but a folder name does not
+    """An entry allows itself, or what its pattern matches, but a folder name does not
     allow the files in it. `*` stays inside one folder; `**` crosses folders."""
     def match(parts: list[str], pat: list[str]) -> bool:
         if not pat:
@@ -126,11 +99,18 @@ def path_named(path: str, allowed: list[str]) -> bool:
     return any(path == a or match(path.split("/"), a.split("/")) for a in allowed)
 
 
+def spelled(ids: Iterable[str]) -> tuple[re.Pattern[str], dict[str, str]]:
+    """(pattern that finds these scenarios in text, how each is spelled -> its ID): AUTH-01.2 or AUTH_01_2, since most
+    languages allow no dots in the name of a test. `TestAUTH_01_2` counts, `XAUTH-01.2` and `AUTH-01.20` don't."""
+    forms = {form: i for i in ids for form in (i, re.sub(r"[-.]", "_", i))}
+    return re.compile(r"(?<![A-Z0-9])(?:" + ("|".join(map(re.escape, forms)) or r"(?!)") + r")(?!\d)"), forms
+
+
 def scan_refs(ws: Workspace, ids: list[str]) -> dict[str, dict[str, list[str]]]:
     """id -> {'tests': [paths], 'code': [paths]}"""
-    wanted = set(ids)
+    any_id, forms = spelled(ids)
     out: dict[str, dict[str, list[str]]] = {i: {"tests": [], "code": []} for i in ids}
-    if not wanted:
+    if not ids:
         return out
     for f in project_files(ws):
         try:
@@ -142,7 +122,7 @@ def scan_refs(ws: Workspace, ids: list[str]) -> dict[str, dict[str, list[str]]]:
         if b"\0" in data[:2048]:
             continue
         text = data.decode("utf-8", "ignore")
-        found = wanted.intersection(SCENARIO_ID_RE.findall(text))
+        found = {forms[x] for x in any_id.findall(text)}
         if not found:
             continue
         rel = f.relative_to(ws.project).as_posix()
@@ -155,17 +135,3 @@ def scan_refs(ws: Workspace, ids: list[str]) -> dict[str, dict[str, list[str]]]:
         for i in found:
             out[i][kind].append(rel)
     return out
-
-
-def set_checkpoint(c: Change, event: str) -> None:
-    """Record the commit at which code is known to be approved (design approval, sign-off, rewind)."""
-    sha = git(c.ws, "rev-parse", "HEAD")
-    if sha:
-        c.state["checkpoint"] = {"sha": sha, "event": event, "at": now()}
-
-
-def code_since_checkpoint(c: Change) -> list[str]:
-    cp = (c.state.get("checkpoint") or {}).get("sha")
-    if not cp:
-        return []
-    return changed_files(c.ws, cp, guarded(c)) or []

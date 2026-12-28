@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from ..util import read, sha256
+import hashlib
+import re
+
+from ..util import Report, read, sha256
 from ..workspace import Change
 from .record import WHERE, body_digest, record_path
 
@@ -17,11 +20,37 @@ def design_digests(change: Change) -> dict[str, str]:
 
 
 def lock_drift(change: Change) -> list[str]:
-    """What differs from the approved design."""
-    acc = change.state.get("accreditation") or {}
-    lock = acc.get("lock") or {}
-    if not lock:
-        return ["lock missing from an approved design"] if acc.get("verdict") in ("approved", "conditional") else []
-    now = design_digests(change)
+    """What differs from the design in force."""
+    a = change.state["approval"]
+    if not a:
+        return []
+    lock, now = a["lock"], design_digests(change)
     return [f"{name} (deleted)" if name not in now else f"{name} (modified)"
             for name, digest in lock.items() if now.get(name) != digest] + [f"{n} (added)" for n in now if n not in lock]
+
+
+def plan_digest(c: Change) -> str | None:
+    """Fingerprint of backlog.md without its ticks: progress is no change of the plan."""
+    f = c.p("backlog.md")
+    if c.kind == "docs" or not f.is_file():
+        return None
+    text = re.sub(r"(?m)^(\s*[-*]\s+)\[[xX~]\]", r"\1[ ]", read(f))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def unapproved(c: Change) -> Report:
+    """What nobody approved or agreed to: the design, the plan or the appetite."""
+    rep, a = Report(), c.state["approval"]
+    if not a:
+        rep.err("design", f"the design is not approved: `ask {c.id} design`, then a person runs `sign {c.id}`"
+                if c.track == "full" else f"the user hasn't agreed to the design: `phase {c.id} sprint --agreed \"<their words>\"`")
+        return rep
+    if drift := lock_drift(c):
+        rep.err("design", f"changed after it was {a['status']}: {', '.join(drift)}; put it back, `amend`, or for a pure wording fix "
+                f"`ask {c.id} design --wording-only`")
+    again = f"`ask {c.id} design`, then a person runs `sign {c.id}`"
+    if plan_digest(c) != a["plan"]:
+        rep.err("backlog.md", f"the plan changed after it was {a['status']}: put it back, or {again}")
+    if c.state["appetite"] != a["appetite"]:
+        rep.err("appetite", f"{c.state['appetite']} sprint(s) instead of the {a['appetite']} that were {a['status']}: {again}")
+    return rep

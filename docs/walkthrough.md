@@ -17,7 +17,7 @@ first.
 **The setup.** Acme Notes is a small Python service. Its sessions never expire.
 A security review found five-week-old tokens on a shared laptop that still
 worked. Alex, the tech lead, opens OpenCode in the repository, where specmaker
-is installed under `.agents/skills/`.
+is installed under `.agents/skills/`. Alex works on a branch, `idle-session-timeout`.
 
 ---
 
@@ -46,7 +46,7 @@ The agent runs `specmaker new idle-session-timeout`, loads
 > **Alex:** Good point. Yes, 12 hours. Dana from security agrees with both.
 
 Each firm decision goes into the append-only ledger
-([`ledger.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/ledger.md),
+([`ledger.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/ledger.md),
 L-001 and L-002). The agent challenges the obvious alternatives: self-expiring
 signed tokens would break the no-dependency rule in
 [`project.md`](../examples/acme-notes/specmaker/project.md), and a proxy timeout
@@ -96,26 +96,36 @@ the tests are named.
 
 `check design` passes, and the agent runs `phase idle-session-timeout accredit`.
 
-## Day 3: accredit
+## Day 3: fresh eyes
 
-> **Agent:** Review preset: your default is *standard* (5 reviewers). This change is about 60
-> lines in one module, so I suggest *quick + comprehension*: 3 reviewers. Go?
+The agent runs `check idle-session-timeout design --prepare-review`. The script
+keeps this version of the design, names the reviewers, and writes
+[a list of everything the change alters](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r1-changes.md)
+in the master, with the old text next to the new.
+
+> **Agent:** Your default preset is *quick*: consistency and readiness. The record says this
+> touches login, so the script adds *security*. The text has to explain itself to people who
+> were not here, so I suggest *comprehension* as well: 4 reviewers. Go?
 >
 > **Alex:** Go.
 
 The agent first spawns an isolation probe to confirm that the subagents cannot
-see the conversation. Then it spawns three fresh-context reviewers in parallel.
-Each gets only file paths: its persona, the design files, the ledger and the
-charter. The comprehension reviewer does not even get those last two.
+see the conversation. Then it spawns the fresh-context reviewers in parallel.
+Each gets only file paths: its persona, the design files, the list of changes, the
+ledger and the charter. The comprehension reviewer gets only the design files.
+The others mark each item on the list as same, stronger or weaker. One "weaker"
+would hold the design until the item is restored or Alex accepts it by name.
 
-- [Comprehension](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/accredit-r1-comprehension.md)
+- [Comprehension](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-comprehension.md)
   paraphrases the design back. The paraphrase matches Alex's intent. It raises a
   Major: what a client sees when both limits pass is in the validation flow, but in no
   scenario.
-- [Consistency](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/accredit-r1-consistency.md)
+- [Consistency](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-consistency.md)
   independently raises the same Major.
-- [Readiness](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/accredit-r1-readiness.md)
+- [Readiness](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-readiness.md)
   finds no open decisions.
+- [Security](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-security.md)
+  finds nothing either.
 
 > **Agent:** One Major, raised by two reviewers: the precedence of `session_lifetime_exceeded`
 > over `session_expired` is client-observable but no scenario covers it. I recommend FIX: add a
@@ -123,106 +133,102 @@ charter. The comprehension reviewer does not even get those last two.
 >
 > **Alex:** Decline. Clients do the same thing for both codes.
 
-The decline goes into the ledger (L-003), so a later round would not raise it
-again. The agent writes
-[`accreditation.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/accreditation.md),
-with counts, residual risks and a recommended verdict, then asks the question
-that only a human can answer:
+The decline goes into the ledger (L-003 and L-004), so a later round would not raise it
+again. There is no verdict yet: Alex will decide on the design and the plan together.
 
-> **Agent:** Do you approve this design? Reply approved, conditional (with conditions), or
-> rejected, and the name to record as approver.
->
-> **Alex:** approved, Alex Chen
->
-> **Agent:** This project uses `terminal` human gates, so please record it yourself:
-> `specmaker accredit idle-session-timeout --verdict approved`
-
-Alex runs that in their own terminal and types their name. Only then does the
-script record the verdict, as `via terminal`, and lock the record.
-(The example uses `terminal` gates so it runs without anyone's SSH key. New
-projects default to `signed`: Alex would add `--by alex@example.com` and touch
-a security key, and the verdict would be an SSH-signed statement that later
-steps and CI verify. See HOW-TO §4.4.) From now on, any
-edit below the record's header shows up as `LOCK BROKEN` until someone runs `amend`
-on purpose.
-
-## Day 3, later: scrum
+## Day 3, later: scrum, and the first signature
 
 > **Alex:** @specmaker-scrum two-day sprints, about 5 points each.
 
 The agent builds the
-[backlog](../examples/acme-notes/specmaker/changes/idle-session-timeout/backlog.md):
+[backlog](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/backlog.md):
 
-| Story | Covers | Points | Depends |
+| Story | Covers | Size | Depends |
 |---|---|---|---|
-| S3: enabler, injectable clock | none (enabler) | 1 | none |
-| S1: idle sessions end | SESS-02.1, SESS-02.2, SESS-02.3 | 5 | S3 |
-| S2: 12-hour limit | SESS-03.1 | 2 | S1 |
-
-(This change dates from before version 0.5.0. A new one sizes its stories XS to
-L, and L, two days of review, is 5 points.)
+| S3: enabler, injectable clock | none (enabler) | XS, 1 point | none |
+| S1: idle sessions end | SESS-02.1, SESS-02.2, SESS-02.3 | M, 3 points | S3 |
+| S2: 12-hour limit | SESS-03.1 | S, 2 points | S1 |
 
 Each story's first task writes the failing tests, and every task names its
 files. The Sprint Plan follows the record's two phases. `check backlog` confirms
 that every scenario is covered, there are no cycles, and no dependency is
 planned in a later sprint.
 
+Then the agent runs `ask idle-session-timeout design`. It checks everything once
+more, writes the
+[accreditation record](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r1-accreditation.md)
+from the reviews and the ledger, and leaves the question for Alex:
+
+> **Agent:** The design and the plan are ready for your decision. Please run this in your own
+> terminal: `specmaker sign idle-session-timeout`
+>
+> **Alex:** Done.
+
+`sign` shows Alex what is being approved: the design files, what changes in the
+master, the declined finding, the stories with their sizes, the quality gates.
+Alex approves with an SSH key. The decision becomes
+[a statement](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/approvals/001-design.json)
+that later steps verify, and the record is locked: from now on, an edit below its
+header stops the work until someone runs `amend` on purpose.
+(The example itself is `unsigned`, so that it needs nobody's key.)
+
 ## Days 4 and 5: two sprints
 
 > **Alex:** @specmaker-sprint start sprint 1
 
-`sprint-start` records the git base commit. For S3 and then S1, the agent:
+`sprint-start` records where the code stood. For S3 and then S1, the agent:
 
-1. writes tests named `test_..._SESS_02_3` with `covers: SESS-02.3` docstrings
+1. writes tests with the scenario in their names, such as `test_idle_session_expires__SESS_02_3`
 2. watches them fail
 3. implements [`session.py`](../examples/acme-notes/src/notes/session.py)
    exactly as the record says
 4. ticks the tasks and logs progress in
-   [`sprint-01.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/sprints/sprint-01.md)
+   [`sprint-01.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/sprints/sprint-01.md)
 
 One small, local choice (a test helper's signature) is noted as a resolved
 deviation.
 
 Evidence, not claims:
 
-- `gates idle-session-timeout 1` runs the two Quality Gates from `project.md`
-  and stores the result:
-  [`sprint-01-gates.json`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-gates.json).
-- `trace` maps each scenario to its test:
-  [`sprint-01-trace.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-trace.md).
+- `gates idle-session-timeout 1` runs the two Quality Gates from `project.md`,
+  reads in the test results which scenarios passed, and stores it all:
+  [`sprint-01-gates.json`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-gates.json).
+- The trace maps each scenario to its story, its result and its test:
+  [`sprint-01-trace.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-trace.md).
 - A fresh verifier reads the record, the diff and the tests:
-  [`sprint-01-verification.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/reviews/sprint-01-verification.md).
+  [`sprint-01-verification.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-verification.md).
   It passes, with one Nit: the "AND the token is rejected from then on" step of
   SESS-02.3 isn't asserted.
 
-> **Agent:** Sprint 1: gates PASS, 3/3 scenarios traced to tests, verifier PASS with one Nit.
-> Demo: `PYTHONPATH=src python3 -m unittest -v tests.test_session`. Do you sign off sprint 1?
+> **Agent:** Sprint 1: gates PASS, 3/3 scenarios proven by a test, verifier PASS with one Nit.
+> Demo: `PYTHONPATH=src python3 -m pytest -v`. S1 is of size M, so please read its code first;
+> `ask` printed the `git diff` command. Then run `specmaker sign idle-session-timeout`.
 >
-> **Alex:** yes, Alex Chen
+> **Alex:** Read it, and signed.
 
-Alex runs the `signoff` command the agent prints, in the same way as the
-verdict. Sprint 2 adds the 12-hour limit in the same way. The verifier raises the Nit
-from sprint 1 again, now as a Major, because nobody turned it into a task.
-Alex accepts PASS-WITH-NOTES and logs a follow-up (L-006). That slip
-becomes a retro lesson.
+Sprint 2 adds the 12-hour limit in the same way. The verifier raises the Nit
+from sprint 1 again, now as a Major, because nobody turned it into a task. An open
+Major stops the question until it is fixed or accepted by name. Alex accepts it:
+`ask idle-session-timeout sprint 2 --accept finding:G1 "a follow-up test ..."`. The
+[statement](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/approvals/003-sprint.json)
+holds the reason. That slip becomes a retro lesson.
 
 ## Day 6: retro and archive
 
 > **Alex:** @specmaker-retro
 
-The agent collects the numbers (8/8 points, 1 review round, 0 gate failures)
+The agent collects the numbers (6/6 points, 1 review round, 0 gate failures)
 and asks what helped and what hurt. Two lessons become new rules in
 `project.md`, after Alex agrees:
 
 - "Every client-visible error code appears in a scenario."
 - "Each verifier finding becomes a task or a ledger decision before sign-off."
 
-See [`retro.md`](../examples/acme-notes/specmaker/changes/idle-session-timeout/retro.md).
+See [`retro.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/retro.md).
 
-The example stops here, so you can run the last step yourself:
+Last, the agent shows Alex what the archive will do, and then does it:
 
 ```bash
-cd examples/acme-notes
 specmaker archive idle-session-timeout --dry-run
 # added    README.md: Time
 # added    README.md: Sessions live on the server
@@ -233,9 +239,9 @@ specmaker archive idle-session-timeout --dry-run
 # added    areas/identity/session.md: Validating a token
 ```
 
-Running it for real copies exactly these blocks into the master, then checks that
+Without `--dry-run` it copies exactly these blocks into the master, then checks that
 each is there word for word and that nothing else changed. The record's header
-says Built, and the change moves to `specmaker/archive/`. The page
+says Built, and the change moves to `specmaker/archive/`, where you find it in the example. The page
 [`areas/identity/session.md`](../examples/acme-notes/docs/design/areas/identity/session.md)
 then says, in plain present tense, how sessions work today, and each changed block
 names the record that explains why. The next change to sessions starts from there.
@@ -245,11 +251,11 @@ names the record that explains why. The next change to sessions starts from ther
 - **The conversation shapes the design; the files remember it.** Any new
   session can resume from `status` and the ledger.
 - **Fresh eyes review; a human decides.** Reviewers find gaps the author can't
-  see. The ledger stops them from re-raising settled points. Only a named human
-  can approve or sign off.
-- **Evidence over claims.** The gates run and are recorded against a commit.
-  Tests are found by scenario ID, and changed files are checked against the
-  plan.
+  see. The ledger stops them from re-raising settled points. Only a person
+  approves, and here Alex did so three times: the design with its plan, and two sprints.
+- **Evidence over claims.** The test results say which scenarios passed. Gates,
+  verifier and signature are all bound to the same code, and changed files are
+  checked against the plan.
 - **The master accumulates.** Each change updates its pages, so the
   source of truth grows with the system instead of being thrown away with the
   change.

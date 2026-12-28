@@ -5,7 +5,6 @@ Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 
 import json
 import sys
-import tempfile
 import textwrap
 import unittest
 from pathlib import Path
@@ -15,22 +14,21 @@ from support import (
     ADD_REQUIREMENT,
     LITE,
     NO_TOPICS,
-    REPORT_PASS,
     Project,
-    chat_gates,
-    docs_only_to_retro,
+    docs_to_retro,
     on_page,
     record,
     requirement,
+    reviews,
+    start,
     write_area,
 )
 
-from ayuna_specmaker import phases, specs, workspace
-from ayuna_specmaker.approvals import gate_cmdline
+from ayuna_specmaker import specs, workspace
 from ayuna_specmaker.checks.master import check_pages
+from ayuna_specmaker.checks.verifier import verification_verdict
 from ayuna_specmaker.commands import archive
 from ayuna_specmaker.util import find_cycle
-from ayuna_specmaker.workspace import Workspace
 
 
 class AuditRegressions(unittest.TestCase):
@@ -38,8 +36,7 @@ class AuditRegressions(unittest.TestCase):
 
     def setUp(self) -> None:
         self.p = Project()
-        self.p.run("init")
-        chat_gates(self.p)
+        start(self.p, branch="")
 
     def tearDown(self) -> None:
         self.p.cleanup()
@@ -63,7 +60,7 @@ class AuditRegressions(unittest.TestCase):
         p = self.p
         page = self.living()
         before = page.read_text()
-        docs_only_to_retro(p, "add-idle", self.ADD)
+        docs_to_retro(p, "add-idle", self.ADD)
         p.run("archive", "add-idle")
         text = page.read_text()
         self.assertIn("```text\n## not a heading\ntoken: abc\n```", text)
@@ -76,20 +73,20 @@ class AuditRegressions(unittest.TestCase):
     def test_failed_archive_writes_nothing(self) -> None:
         p = self.p
         page = self.living()
-        docs_only_to_retro(p, "add-idle", self.ADD)
+        docs_to_retro(p, "add-idle", self.ADD)
         # the page changes underneath after accreditation, and so does the record: nothing may be written halfway
         record(p, "add-idle", {8: self.ADD + "\n" + requirement("AUTH-03", "Sign out", "modified")})
         page.write_text(page.read_text().replace("AUTH-03", "AUTH-09"))
         before = page.read_text()
         r = p.run("archive", "add-idle", ok=False)
-        self.assertIn("design changed after accreditation", r.stdout)
+        self.assertIn("record (modified)", r.stdout)
         self.assertEqual(page.read_text(), before)
         self.assertEqual(p.state("add-idle")["phase"], "retro")
 
     def test_archive_name_clash_changes_nothing(self) -> None:
         p = self.p
         page = self.living()
-        docs_only_to_retro(p, "add-idle", self.ADD)
+        docs_to_retro(p, "add-idle", self.ADD)
         import datetime
         p.write(f"specmaker/archive/{datetime.date.today().isoformat()}-add-idle/retro.md", "# R\n")
         r = p.run("archive", "add-idle", ok=False)
@@ -104,17 +101,11 @@ class AuditRegressions(unittest.TestCase):
         self.assertEqual(find_cycle({"a": ["a"]}, {"a"}), ["a", "a"])
         self.assertIsNone(find_cycle({"a": ["b"], "b": []}, {"a"}))
 
-    def test_the_command_for_a_person_names_another_workspace(self) -> None:
-        with tempfile.TemporaryDirectory() as d:
-            here = f"cd {Path(d).resolve()} && specmaker"
-            self.assertEqual(gate_cmdline(Workspace(Path(d).resolve() / "alt"), "sign"), f"{here} --root alt sign")
-            self.assertEqual(gate_cmdline(Workspace(Path(d).resolve() / "specmaker"), "sign"), f"{here} sign")
-
     def test_depends_on_cycle_is_named(self) -> None:
         p = self.p
         self.living()
-        docs_only_to_retro(p, "a-one", self.ADD)
-        docs_only_to_retro(p, "b-two", self.ADD.replace("AUTH-04", "AUTH-05"))
+        docs_to_retro(p, "a-one", self.ADD)
+        docs_to_retro(p, "b-two", self.ADD.replace("AUTH-04", "AUTH-05"))
         p.run("set", "a-one", "depends_on", "b-two")
         p.run("set", "b-two", "depends_on", "a-one")
         self.assertIn("cycle", p.run("archive", "a-one", ok=False).stdout)
@@ -213,13 +204,15 @@ class LogicReview(unittest.TestCase):
     def test_removals_need_a_story_and_no_leftover_tests(self) -> None:
         p = self.p
         self.living()
-        docs_only_to_retro(p, "drop-signout", self.REMOVE)
+        docs_to_retro(p, "drop-signout", self.REMOVE)
         p.write("tests/test_signout.py", "# covers: AUTH-03.1\ndef test_signout():\n    pass\n")  # written later
         out = p.run("trace", "drop-signout").stdout
         self.assertIn("## Removals", out)
         self.assertIn("tests/test_signout.py", out)
         out = p.run("archive", "drop-signout", ok=False).stdout
         self.assertIn("AUTH-03.1 ([AUTH-03] is removed) is still referenced by tests/test_signout.py", out)
+        p.write("tests/test_signout.py", "def test_signout__AUTH_03_1():\n    pass\n")      # a name can't hold dots
+        self.assertIn("still referenced by tests/test_signout.py", p.run("archive", "drop-signout", ok=False).stdout)
         (p.tmp / "tests/test_signout.py").unlink()
         self.assertIn("nothing (confirmed)", p.run("trace", "drop-signout").stdout)
         p.run("archive", "drop-signout")
@@ -231,9 +224,7 @@ class LogicReview(unittest.TestCase):
         p.run("new", "trim", "--track", "lite")
         record(p, "trim", {7: LITE[7].replace("`tests/test_session.py`", "`src/signout.py`"), 8: self.ADD + "\n" + self.REMOVED})
         p.run("phase", "trim", "accredit")
-        p.write("specmaker/changes/trim/reviews/accredit-r1-readiness.md", REPORT_PASS)
-        p.write("specmaker/changes/trim/accreditation.md", "# A\n")
-        p.run("accredit", "trim", "--verdict", "approved", "--by", "Ravi")
+        reviews(p, "trim")
         p.run("phase", "trim", "scrum")
         story = ("#### S1 - Idle sessions end\n- **Covers**: AUTH-04.1\n- **Points**: 2\n"
                  "- [ ] T1.1 Expire idle sessions - files: src/session.py\n\n")
@@ -254,7 +245,7 @@ class LogicReview(unittest.TestCase):
     def test_archive_rolls_back_on_failure(self) -> None:
         p = self.p
         page = self.living()
-        docs_only_to_retro(p, "add-idle", self.ADD)
+        docs_to_retro(p, "add-idle", self.ADD)
         original = page.read_text()
         c = workspace.Workspace(p.tmp / "specmaker").change("add-idle")
         p.write("specmaker/blocker", "a file where a folder is needed\n")
@@ -268,95 +259,22 @@ class LogicReview(unittest.TestCase):
         self.assertFalse((p.tmp / "specmaker/archive/add-idle").exists())
         self.assertEqual([x.name for x in page.parent.iterdir()], ["session.md"])
 
-    def review_setup(self, report: str) -> None:
-        p = self.p
-        p.run("new", "rv", "--track", "lite")
-        record(p, "rv", {8: NO_TOPICS + on_page("identity/session", requirement(), new=True)})
-        p.run("phase", "rv", "accredit")
-        p.write("specmaker/changes/rv/reviews/accredit-r1-readiness.md", report)
-        p.write("specmaker/changes/rv/accreditation.md", "# A\n")
-
-    BLOCKER = ("# Readiness review - round 1\n- Verdict: FAIL\n\n## Findings\n### G1 [Blocker] No error code\n"
-               "- Evidence: absent:error code\n- Problem: x\n- Suggested fix: y\n### G2 [Major] Vague timer\n"
-               "- Evidence: record#8\n- Problem: x\n- Suggested fix: y\n")
-
-    def test_incomplete_report_is_refused(self) -> None:
-        self.review_setup("# Readiness review\nI looked at it and it seems fine.\n")
-        out = self.p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout
-        self.assertIn("is incomplete", out)
-
-    def test_blockers_must_be_resolved_and_never_declined(self) -> None:
-        p = self.p
-        self.review_setup(self.BLOCKER)
-        out = p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout
-        self.assertIn("Blocker accredit-r1-readiness.md#G1 is unresolved", out)
-        self.assertNotIn("#G2", out)                                    # Majors are triaged, not script-gated
-        p.run("ledger", "rv", "--kind", "declined", "--ref", "accredit-r1-readiness.md#G1", "not worth it")
-        out = p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout
-        self.assertIn("L-001 declines Blocker accredit-r1-readiness.md#G1", out)
-        # a later condition supersedes the decline, but settles the Blocker only for a conditional verdict
-        p.run("ledger", "rv", "--kind", "condition", "--ref", "accredit-r1-readiness.md#G1", "add the error code")
-        out = p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout
-        self.assertIn("is unresolved", out)
-        self.assertNotIn("declines Blocker", out)
-        p.run("accredit", "rv", "--verdict", "conditional", "--condition", "error code", "--by", "Ravi")
-
-    def test_blocker_fixed_and_rereviewed_or_contested(self) -> None:
-        p = self.p
-        self.review_setup(self.BLOCKER)
-        p.run("ledger", "rv", "--kind", "contested", "--ref", "accredit-r1-readiness#G1",
-              "contested: record#8 names the code")
-        p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi")
-        self.review_setup_round2()
-
-    def review_setup_round2(self) -> None:
-        p = self.p
-        p.run("amend", "rv", "--reason", "fix G1")
-        p.run("phase", "rv", "accredit")
-        p.write("specmaker/changes/rv/reviews/accredit-r2-readiness.md", self.BLOCKER.replace("round 1", "round 2"))
-        out = p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout
-        self.assertIn("accredit-r2-readiness.md#G1 is unresolved", out)   # the r1 ledger entry does not carry over
-        p.write("specmaker/changes/rv/reviews/accredit-r3-readiness.md", REPORT_PASS)
-        p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi")
-
-    def test_ledger_stance_and_report_consistency(self) -> None:
-        p = self.p
-        self.review_setup(self.BLOCKER)
-        # the append-only ledger: a later decision supersedes an earlier decline (short ref form, as documented)
-        p.run("ledger", "rv", "--kind", "declined", "--ref", "r1-readiness#G1", "not worth it")
-        self.assertIn("L-001 declines Blocker", p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi",
-                                                      ok=False).stdout)
-        p.run("ledger", "rv", "--kind", "decision", "--ref", "r1-readiness#G1", "a decision is not a finding outcome")
-        out = p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout
-        self.assertIn("L-001 declines Blocker", out)                     # a decision does not supersede a decline
-        self.assertIn("L-002 reference it but are not finding outcomes", out)
-        p.run("ledger", "rv", "--kind", "escalated", "--ref", "r1-readiness#G1", "owner: the code is in the contract")
-        rv = p.change("rv") / "reviews/accredit-r1-readiness.md"
-        rv.write_text(self.BLOCKER.replace("Verdict: FAIL", "Verdict: PASS"))
-        self.assertIn("a report with any Blocker is FAIL",
-                      p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout)
-        rv.write_text(REPORT_PASS.replace("PASS", "FAIL"))
-        self.assertIn("says FAIL but lists no",
-                      p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi", ok=False).stdout)
-        rv.write_text(self.BLOCKER)
-        p.run("accredit", "rv", "--verdict", "approved", "--by", "Ravi")
-
     def test_verifier_verdict_is_the_last_line(self) -> None:
-        self.assertEqual(phases.verification_verdict("- Verdict: <PASS | PASS-WITH-NOTES | FAIL>\n...\nVerdict: FAIL\n"),
+        self.assertEqual(verification_verdict("- Verdict: <PASS | PASS-WITH-NOTES | FAIL>\n...\nVerdict: FAIL\n"),
                          "FAIL")
-        self.assertEqual(phases.verification_verdict("- Verdict: PASS\n\nVerdict: PASS-WITH-NOTES\n"), "PASS-WITH-NOTES")
-        self.assertIsNone(phases.verification_verdict("no verdict\n"))
+        self.assertEqual(verification_verdict("- Verdict: PASS\n\nVerdict: PASS-WITH-NOTES\n"), "PASS-WITH-NOTES")
+        self.assertIsNone(verification_verdict("no verdict\n"))
 
     def test_docs_only_cannot_retire_named_ids(self) -> None:
         p = self.p
         self.living()
         p.write("tests/test_signout.py", "# covers: AUTH-03.1\n")
         p.run("new", "split", "--track", "lite")
-        p.run("set", "split", "docs_only", "true")
+        p.run("set", "split", "kind", "docs")
         record(p, "split", {8: self.REMOVE})
         out = p.run("check", "split", "record", ok=False).stdout
-        self.assertIn("a docs-only change builds nothing", out)
-        p.run("set", "split", "docs_only", "false")
+        self.assertIn("builds nothing", out)
+        p.run("set", "split", "kind", "code")
         p.run("check", "split", "record")
 
     def test_sprint_removals_are_scoped(self) -> None:

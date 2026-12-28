@@ -8,6 +8,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from .model.state import check_state, complete
 from .util import DEFAULT_ROOT, STATE_FILE, die, now, read, today
 
 # the pages of docs/design/ that specmaker writes; any other file there is the project's own
@@ -65,15 +66,16 @@ class Change:
             self.state = json.loads(read(d / STATE_FILE))
         except ValueError as e:
             die(f"{where} is not valid JSON ({e}); restore it from git")
-        if not isinstance(self.state, dict):
-            die(f"{where} must hold one JSON object; restore it from git")
-        sprints = self.state.get("sprints", {})
-        if not isinstance(sprints, dict) or any(not str(k).isdigit() or not isinstance(v, dict)
-                                                for k, v in sprints.items()):
-            die(f"{where}: 'sprints' must map sprint numbers to records; it was edited by hand, restore it from git")
-        self.id = self.state.get("id", d.name)  # archived folders are named YYYY-MM-DD-<id>
+        if problem := check_state(self.state):
+            old = "0.x" in problem
+            die(f"{where}: {problem}" + ("" if old else "; it was edited by hand, restore it from git"))
+        self.state = complete(self.state)
+        self.id: str = self.state["id"]         # archived folders are named YYYY-MM-DD-<id>
 
     def save(self) -> None:
+        if problem := check_state(self.state):
+            die(f"{self.dir.name}/{STATE_FILE} would not be valid ({problem}); nothing was saved")
+        self.state = complete(self.state)
         (self.dir / STATE_FILE).write_text(json.dumps(self.state, indent=2) + "\n", encoding="utf-8")
 
     def log(self, event: str, detail: str = "") -> None:
@@ -85,7 +87,12 @@ class Change:
 
     @property
     def track(self) -> str:
-        return self.state.get("track", "full")
+        return self.state["track"]
+
+    @property
+    def kind(self) -> str:
+        """`code`, or `docs` for a change that builds nothing."""
+        return self.state["kind"]
 
     def p(self, rel: str) -> Path:
         return self.dir / rel
@@ -98,15 +105,20 @@ class Change:
     def rel(self, p: Path) -> str:
         return p.relative_to(self.dir).as_posix()
 
+    def run_name(self, n: int) -> str:
+        """Evidence never changes after a decision, so every run of a sprint has names of its own."""
+        run = (self.state["sprints"].get(str(n)) or {"run": 1})["run"]
+        return f"sprint-{n:02d}" + (f"-run{run}" if run > 1 else "")
+
     def sprint_file(self, n: int) -> Path:
-        return self.p(f"sprints/sprint-{n:02d}.md")
+        return self.p(f"sprints/{self.run_name(n)}.md")
 
     def verification_file(self, n: int) -> Path:
-        """Latest verification round: sprint-NN-verification.md, then -r2, -r3 ..."""
-        best, best_round = self.p(f"reviews/sprint-{n:02d}-verification.md"), 1
+        """Latest verification round of the current run: sprint-NN-verification.md, then -r2, -r3 ..."""
+        best, best_round = self.p(f"reviews/{self.run_name(n)}-verification.md"), 1
         d = self.p("reviews")
         if d.is_dir():
-            for f in d.glob(f"sprint-{n:02d}-verification-r*.md"):
+            for f in d.glob(f"{self.run_name(n)}-verification-r*.md"):
                 m = re.search(r"-r(\d+)\.md$", f.name)
                 if m and int(m.group(1)) > best_round:
                     best, best_round = f, int(m.group(1))

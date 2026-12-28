@@ -50,8 +50,8 @@ unknown: unknowns are facts to learn, not decisions to defer.
   short record and fewer reviewers. If the design you read has open questions,
   new data or infrastructure decisions, or reaches across several
   capabilities or components, the lite track may be hiding work: say what you
-  see as a Major, and the person decides (`set <id> track full` works until
-  the verdict). A full change that only adjusts one existing requirement is
+  see as a Major, and the person decides (`set <id> track full`). Check the line
+  "Touches login, secrets, personal data or payments": a wrong "no" is a Blocker. A full change that only adjusts one existing requirement is
   worth a Nit. A new capability alone is not a mismatch: a small, clear one
   fits lite.
 

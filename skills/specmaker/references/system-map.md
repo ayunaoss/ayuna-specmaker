@@ -38,7 +38,7 @@ which lie inside the component or under a shared path (such as `schemas/`).
   `- app-b/http: breaking (D3)`. A breaking one needs that decision in
   section 6, and every user needs a backlog task that updates it in the same
   change.
-- **Enforced:** a backlog task, or a sprint at sign-off, that changes an
+- **Enforced:** a backlog task, or a sprint when it is asked for approval, that changes an
   existing contract the record does not declare fails (`amend` the design);
   design checks fail when section 8 moves or removes an undeclared contract. A contract the change adds has no users yet and needs no
   declaration. Users of a changed

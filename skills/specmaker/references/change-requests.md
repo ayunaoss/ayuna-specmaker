@@ -9,7 +9,7 @@ ways:
   batched triage.
 - **How far** it reaches: a class decides where it re-enters the workflow.
 - **What happens to work already built:** impact analysis, an optional rewind,
-  and sprints that reopen on re-approval.
+  and sprints that run again after the new approval.
 
 ## 1. Intake: record, never edit
 
@@ -48,7 +48,7 @@ While a sprint is active (`project.md` → `Sprint freeze: on`, the default):
 - **Blockers** are triaged at once (step 3), with the user, and may stop the
   sprint.
 
-At the **sprint boundary** (after sign-off, before the next `sprint-start`),
+At the **sprint boundary** (after the signature, before the next `sprint-start`),
 triage every parked request **together**, in one sitting. Batching lets
 related requests merge, lets conflicting ones be weighed against each other,
 and costs one amendment and one re-review instead of one each. `status` lists
@@ -70,7 +70,7 @@ For each request, fill its `requests/CR-NNN.md`:
 |---|---|---|---|
 | 0: Implementation | Q2 yes, Q1 no; stays within the file boundary | not a CR: do it in the sprint, or note a deviation | sprint |
 | 1: Plan | scenarios unchanged; order, size or split of work changes | `backlog` | edit `backlog.md`, `check backlog` |
-| 2: Design | Q1 yes and Q2 yes | `amend` | rewind if needed → `amend --to ideate\|propose` → re-accredit → re-plan → re-build |
+| 2: Design | Q1 yes and Q2 yes | `amend` | rewind if needed → `amend --to ideate\|propose` → review → re-plan → approve → re-build |
 | 3: New scope | Q2 no | `defer` | a new change (`new <id>`), with `depends_on` if it overlaps |
 
 **Reject** is a valid outcome for any class: say why, in a sentence the
@@ -79,7 +79,7 @@ requester would accept.
 4. **Impact:** run `impact <id> --reqs <REQ-IDs>` and paste or link the result.
    It follows each changed requirement to its scenarios, the stories that cover
    them (and their sprint's status), the files those stories touch, and the
-   tests that name the scenarios. It also lists the signed-off sprints that
+   tests that name the scenarios. It also lists the signed sprints that
    will reopen and suggests a rewind point.
 5. **Options and recommendation:**
    - **reject**
@@ -87,27 +87,29 @@ requester would accept.
    - **the cheapest acceptable way in:** where it re-enters (backlog, propose or
      ideate), and what code, if any, must be discarded
 
-Then ask the user for the decision. That is a **human gate**, like accreditation:
+Then put the decision to the user (conventions §4):
 
 ```bash
-specmaker cr decide <id> CR-003 [CR-004 ...] --outcome reject|defer|backlog|amend --reason "<why>"
+specmaker ask <id> request CR-003 [CR-004 ...] --outcome reject|defer|backlog|amend --reason "<why>"
 ```
 
-In `signed` or `terminal` mode, give the user that command to run, as with
-`accredit`. Several requests with the same outcome go in one command.
+A person signs it. Several requests with the same outcome go in one question.
+
+A **rejected sprint or design** needs no request: when the person says that the design
+is wrong, that decision allows one `amend`.
 
 ## 4. Applying a design change (class 2)
 
 ```text
-cr decide ... --outcome amend
+ask request CR-NNN --outcome amend, sign
    -> impact                       (what is affected)
-   -> rewind (optional)            (discard code that the change makes wrong)
-   -> amend --cr CR-NNN[,..] --to ideate|propose
+   -> ask rewind, sign (optional)  (take back code that the change makes wrong)
+   -> amend --cr CR-NNN[,..] --to ideate|propose --reason "..."
    -> ideate: update sections 1 to 5   (only when goals, scope or solution shape change)
    -> propose: update sections 6 to 8, contracts (only what the request needs)
-   -> accredit: fresh-context re-review of the changed sections, then a human verdict
-   -> scrum: re-plan the affected stories
-   -> sprint: re-run reopened or rewound sprints first, then continue
+   -> accredit: all reviewers of the preset read it again and mark what changed
+   -> scrum: re-plan the affected stories; ask design, sign (lite: agreed in chat)
+   -> sprint: run reopened or rewound sprints first, then continue
 ```
 
 **Choosing where to re-enter:**
@@ -117,53 +119,43 @@ cr decide ... --outcome amend
 - `--to propose` for everything else: behaviour, interfaces, data or decisions
   inside the same shape.
 
-**Rewinding code** discards implementation work. Everything under `specmaker/`
-is kept, including the ledger and request records, and so is `docs/design/`. Choose the smallest
-rewind that removes the wrong work:
+**Rewinding** takes back the sprints' own files. Everything under `specmaker/`, `docs/design/`
+and teammates' work stays. Choose the smallest one that removes the wrong work:
 
-| `--to` | Discards | Use when |
+| `ask <id> rewind --to` | Takes back | Use when |
 |---|---|---|
 | `head` | uncommitted changes only | work in progress is now pointless |
-| `sprint` | everything since the active or latest sprint started | the current sprint built on the old design |
-| `sprint:N` | everything since sprint N started | earlier signed-off sprints are invalid too |
-| `change` | everything since the first sprint | the design changes so much that a clean start is cheaper |
+| `sprint:N` | sprint N and every later one | the design they were built on was wrong |
+| `change` | all sprints | the design changes so much that a clean start is cheaper |
 
-`rewind` is a human gate. Before discarding anything it saves:
-
-- a backup branch `specmaker-backup/<id>/<timestamp>`
-- a stash of the uncommitted work
-
-The revert is recorded as a **new commit**; history is not rewritten. To undo
-it, restore the code but not the specmaker state:
-`git checkout <backup-branch> -- . ':(exclude)specmaker' ':(exclude)docs/design'`, plus
-`git stash pop` if uncommitted work was stashed. The script prints the exact
-commands. Rewound sprints get status `rewound`, and their tasks are unticked
-in `backlog.md`.
+A person signs it; `ask` lists every file first. `sign` saves everything as it was,
+also uncommitted work, in a branch `specmaker-backup/<id>/<time>`, restores the files,
+and commits. History is not rewritten. `git checkout <backup branch> -- <file>` brings a
+file back. The sprints get status `rewound`, and their tasks are open again.
+It refuses when a sprint is merged already (undo it with a new sprint), or when a
+teammate changed one of the files on main.
 
 **Not rewinding** is often right. Code that still satisfies the changed
-scenarios can stay. Re-approval reopens every signed-off sprint whose stories
-cover a changed requirement, and that sprint is re-run with fresh gates, a new
-verifier round and a new sign-off. The script refuses old evidence.
+scenarios can stay. The new approval reopens every signed sprint whose stories
+cover a changed requirement. That sprint runs again, with fresh gates, a new
+verifier and a new signature; the script refuses old evidence.
 
-**Amendment budget.** `project.md` → `Max amendments per change` (default 3 in
-the template). Past it, `amend` needs `--over-budget "<reason>"`. Hitting the
-budget usually means the approach was wrong. Say so, and suggest dropping the change
+**Amendment limit.** `project.md` → `Max amendments per change` (default 3). Past it, each
+one needs a person's signature: `ask <id> amend --over-budget --reason "<why>"`. Hitting the
+limit usually means the approach was wrong. Say so, and suggest dropping the change
 (`recipes.md`) and starting it again with `new <id> --again`.
 
 ## 5. What the script enforces
 
 | Rule | Enforced by |
 |---|---|
-| Non-blockers cannot be accepted while a sprint is active | `cr decide`, `amend` |
-| No sprint starts while any request is still parked: parked requests are triaged together at the boundary | `sprint-start` |
-| Re-approval after an amendment needs new review reports for the required lenses | `accredit` |
-| Meaning-neutral wording fixes use `amend --wording-only` (a human gate): no re-review, no reopened sprints, and refused if any requirement or scenario ID changes | `amend`, `accredit` |
-| After planning, an amendment must name the requests it applies | `amend` |
-| A request decided as `amend` must be applied before the next sprint starts | `sprint-start` |
-| Decisions and rewinds need a human (a signature in signed mode) | `cr decide`, `rewind` |
-| Reopened sprints need fresh gates, a new verifier round and a new sign-off | `signoff` |
+| Non-blockers cannot be accepted while a sprint is active | `ask request`, `amend` |
+| No sprint starts while a request is parked or an accepted one isn't applied | `sprint-start` |
+| An amendment names the accepted requests it applies, or follows a rejection that calls the design wrong | `amend` |
+| Every edit of the design is reviewed, and nothing gets weaker unless the user accepts it by name | `phase scrum`, `ask design`, `phase sprint --agreed` |
+| A pure wording fix needs one review and one signature, reopens nothing, and changes no ID | `ask design --wording-only` |
+| Reopened sprints need fresh gates, a new verifier and a new signature | `ask sprint` |
 | No parked or unapplied request may remain at retro or archive | `phase <id> retro`, `archive` |
-| Amendments beyond the budget need a person's approval and a reason | `amend --over-budget` |
 
 ## 6. Talking to requesters
 

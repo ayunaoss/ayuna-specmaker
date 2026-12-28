@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .files import guarded, path_named
+from .files import path_named
 from .markdown import outline
 from .model.record import WHERE, load_record
 from .util import TABLE_RULE_RE, Report, has_content, table_cells
@@ -208,7 +208,7 @@ def boundary_paths(change: Change) -> list[str]:
 def check_boundary_paths(change: Change) -> Report:
     """The File boundary is what the plan and the sprint are held to, so it must name files, not folders."""
     rep = Report()
-    if not guarded(change) or change.state.get("docs_only"):
+    if change.kind == "docs":
         return rep
     if not has_content(load_record(change).field(7, BOUNDARY) or ""):
         return rep   # missing or empty: check_record reports it

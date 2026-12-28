@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "line": "1.0",
+  "release": "0.5.0",
+  "seq": 1,
+  "prev": null,
+  "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
+  "change": "baseline-session",
+  "change_uid": "01e0d63f84ed488db14926e7c6417269",
+  "epic": null,
+  "feature": "baseline-session",
+  "settings": {
+    "track": "lite",
+    "kind": "docs",
+    "preset": "quick",
+    "mode": "unsigned",
+    "skip_specs": false,
+    "appetite": 1
+  },
+  "ledger": null,
+  "action": "design",
+  "verdict": "approved",
+  "wrong": null,
+  "reason": "",
+  "what": "the design of baseline-session",
+  "by": "",
+  "name": "Alex Chen",
+  "at": "2026-10-02T14:00:00+05:30",
+  "agents": [],
+  "accepted": [],
+  "files": {
+    "reviews/accredit-r1-consistency.md": "eaa1cb0f3ad662d4ac8ce6ccd4f24a01f66bf837a0efacc818bf94fb047ed820",
+    "reviews/accredit-r1-readiness.md": "c5c5eea5632eb7d6f944b00b70968c2ed9bb9137c513aed55aae235e9898cfde",
+    "reviews/design-r1-accreditation.md": "2a2444cdc08fc24414d3073352183cd3b5a44449ca6e43fcf0c9a567aa172623",
+    "reviews/design-r1-changes.md": "afe752efd7a9098e39b5d4634c698324d07cf3e0934c5ef138c521a9b783059c",
+    "reviews/design-r1.json": "e4eb086001f67e9aba1a569b47160df5d00acfced7b0a142836e5e6a845431f6"
+  },
+  "design": {
+    "amendments": 0,
+    "reviewed": [
+      "b2db9a5f0adaec91"
+    ],
+    "lock": {
+      "record": "29b917105f147f636a9766052033b91422c662689b2e4cc20cb13418d19e37b0"
+    },
+    "base": {
+      "README.md#everything else": "1a5afa019d664a1d35e8abd7391b6590832911cee23757d300a75894bf4f65d4"
+    },
+    "requirements": {
+      "SESS-01": "0ed6dca310772e9a02a79b2975c91b63b5ec9a8047dcc197a312317ea249f667",
+      "SESS-02": "4108c7acaff70d0733d70f8bdb58c8991c84a4d1d049b9ca26dec49727d25b54"
+    },
+    "plan": null,
+    "sprints": {},
+    "sizes": {},
+    "gates": [
+      "project.md/unit tests: `PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`",
+      "project.md/byte-compile: `python3 -m compileall -q src`"
+    ],
+    "early": {},
+    "changed": [
+      "design",
+      "appetite"
+    ],
+    "wording_only": false
+  },
+  "sprint": null,
+  "request": null,
+  "rewind": null,
+  "amendment": null,
+  "mode": null,
+  "record": null,
+  "code": null,
+  "start": {
+    "commit": "8fdece37d71475411d3bf34a256ce152fdb9a171",
+    "on_main": false,
+    "sprint_on_main": null,
+    "ahead": {}
+  }
+}
