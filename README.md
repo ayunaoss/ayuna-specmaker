@@ -192,7 +192,7 @@ To pick up later, in any new session:
 | [Walkthrough: full](docs/walkthrough-full.md) | A feature with open questions: a probe, a spike, an unknown that nobody listed |
 | [Use cases](docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and two longer stories |
 | [Reference](docs/reference/index.md) | One page for each topic, every command and option, and troubleshooting |
-| [Design](docs/design.md) | The principles, and the problem behind each decision |
+| [Design](docs/design.md) | The full design of 1.0: decisions, rules and trials, the principles, and the problem behind each decision |
 | [From 0.5 to 1.0](docs/from-0.5.md) | For projects on an older version |
 | [examples/acme-notes](examples/acme-notes) | The example project, with every file of a full change |
 

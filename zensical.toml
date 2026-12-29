@@ -32,7 +32,7 @@ nav = [
     { "Commands" = "reference/commands.md" },
     { "Troubleshooting" = "reference/troubleshooting.md" },
   ] },
-  { "Background" = [{ "Design" = "design.md" }, { "From 0.5 to 1.0" = "from-0.5.md" }, { "Specification of 1.0" = "design-1.0.md" }] },
+  { "Background" = [{ "Design" = "design.md" }, { "From 0.5 to 1.0" = "from-0.5.md" }] },
 ]
 
 [project.theme]

@@ -279,7 +279,7 @@ class SetupDocs(unittest.TestCase):
                          r"specmaker-(?:ideate|propose|accredit|scrum|sprint|retro)\b|specmaker (?:spec|system|coverage|list|verify|signoff)\b(?!:)|`(?:spec|system|coverage|signoff) --")
         in_package = re.compile(r"how-to §|goldfish")
         found = [f"{f.relative_to(REPO)}:{n}: {m[0]}" for f in [*PACKAGE.rglob("*.py"), *PACKAGE.rglob("*.md"), REPO / "README.md", *(REPO / "docs").rglob("*.md")]
-                 if f.name not in ("design-1.0.md", "from-0.5.md", "copies.py")
+                 if f.name not in ("design.md", "from-0.5.md", "copies.py")
                  for n, ln in enumerate(f.read_text().splitlines(), 1) if (m := old.search(ln) or (in_package.search(ln) if PACKAGE in f.parents else None))]
         self.assertEqual(found, [])
 

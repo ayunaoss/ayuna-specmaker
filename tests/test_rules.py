@@ -50,7 +50,7 @@ class MovedRules(unittest.TestCase):
         self.assertEqual(gone, [], "a rule isn't there any more: point its row to the new place, or to the decision that removed it")
 
     def test_what_was_removed_names_a_decision(self) -> None:
-        design = (REPO / "docs/design-1.0.md").read_text(encoding="utf-8")
+        design = (REPO / "docs/design.md").read_text(encoding="utf-8")
         for rid, _, fate, _, proof, _ in ROWS:
             if fate == "removed":
                 m = re.match(r"([DNX]\d+|\d+\.\d+)\b", proof)
@@ -58,7 +58,7 @@ class MovedRules(unittest.TestCase):
         self.assertEqual([r[0] for r in ROWS if r[2] == "open"], [])
 
     def test_every_field_of_a_record_is_listed(self) -> None:
-        design = (REPO / "docs/design-1.0.md").read_text(encoding="utf-8")
+        design = (REPO / "docs/design.md").read_text(encoding="utf-8")
         rows = dict(re.findall(r"(?m)^\| (\d)\. [^|]+\| [^|]+\| (.+) \|$", design[design.index("**A record has eight sections.**"):]))
         self.assertEqual(sorted(rows), list("12345678"))
         for n, holds in rows.items():

@@ -6,12 +6,12 @@ ACCREDI-004	skills/specmaker-accredit/SKILL.md	text			MIT compatibility:
 ACCREDI-005	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/guides/topics/reviewing.md	If the harness has no subagent tool, or the probe fails	Requires the specmaker skill alongside, and a harness that can spawn
 ACCREDI-006	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/guides/phases/accredit.md	**Goal:** a design that fresh eyes could understand and that an	**Goal:** a design that fresh eyes could understand and that an
 ACCREDI-007	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/guides/phases/accredit.md	A person approves it afterwards, together with the plan.	A person approves it afterwards, together with the plan.
-ACCREDI-008	skills/specmaker-accredit/SKILL.md	removed	docs/design-1.0.md	X10, 11.4: the installed command is run; no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
+ACCREDI-008	skills/specmaker-accredit/SKILL.md	removed	docs/design.md	X10, 11.4: the installed command is run; no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
 ACCREDI-009	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	If the command is missing, the user installs it: `uv tool install ayuna-specmaker`.	Call the printed folder `SM`; run `specmaker` from the project root
 ACCREDI-010	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	If the command is missing, the user installs it: `uv tool install ayuna-specmaker`.	`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`).
-ACCREDI-011	skills/specmaker-accredit/SKILL.md	removed	docs/design-1.0.md	D8, X11: one skill, set up only by `init`	If nothing prints, ask the user to install all seven specmaker skills
+ACCREDI-011	skills/specmaker-accredit/SKILL.md	removed	docs/design.md	D8, X11: one skill, set up only by `init`	If nothing prints, ask the user to install all seven specmaker skills
 ACCREDI-012	skills/specmaker-accredit/SKILL.md	text			This skill's files:
-ACCREDI-013	skills/specmaker-accredit/SKILL.md	removed	docs/design-1.0.md	D8, 11.4: no skill per phase; guides come from the package	`$SM/../specmaker-accredit/`.
+ACCREDI-013	skills/specmaker-accredit/SKILL.md	removed	docs/design.md	D8, 11.4: no skill per phase; guides come from the package	`$SM/../specmaker-accredit/`.
 ACCREDI-014	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	Read `guide rules` once per session	- Read `$SM/references/conventions.md` and
 ACCREDI-015	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/guides/phases/accredit.md	You are the author here.	You are the author here.
 ACCREDI-016	skills/specmaker-accredit/SKILL.md	kept	src/ayuna_specmaker/guides/phases/accredit.md	Never review the design yourself in place of a reviewer, and never	Never review the design yourself in place of a reviewer, and never
@@ -542,7 +542,7 @@ CODE-415	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/
 CODE-416	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	project.md names none, so no skill, block or command rule is set up	none found in the folders agents read; an agent needs all seven
 CODE-417	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	docs/design/ is in order	docs/design/ is in order
 CODE-418	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	+ (openssh-client on Linux/WSL2)	+ (openssh-client on Linux/WSL2)
-CODE-419	src/ayuna_specmaker/doctor.py:doctor_checks	removed	docs/design-1.0.md	X10 and 11.4: guides and program come from the installed package, so SPECMAKER_HOME no longer selects a skill folder	, which holds no specmaker skill; it is ignored
+CODE-419	src/ayuna_specmaker/doctor.py:doctor_checks	removed	docs/design.md	X10 and 11.4: guides and program come from the installed package, so SPECMAKER_HOME no longer selects a skill folder	, which holds no specmaker skill; it is ignored
 CODE-420	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	an old copy, which an agent may load instead; remove it	; an agent may load it instead of
 CODE-421	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	an old copy, which an agent may load instead; remove it	/specmaker is an old install with its own script; update or remove it
 CODE-422	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	a person runs `specmaker init --tools ...` in the project root	/project.md here: run `init` in the project root
@@ -555,8 +555,8 @@ CODE-428	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/
 CODE-429	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	project.md still has the placeholder test command	project.md still has the placeholder test command
 CODE-430	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	no gate names a results file (- test: `command` ->	no gate names a results file (- test: `command` -> `results.xml`), so
 CODE-431	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	project.md names no gate `security`, so each sprint needs a	project.md names no gate `security`, so each sprint needs a person's
-CODE-432	src/ayuna_specmaker/doctor.py:doctor_checks	removed	docs/design-1.0.md	N12 and D26: nothing started on an older version continues on 1.0, so no prompt with the old file name can be pending	pending reviewer prompt(s) name references/goldfish.md, now
-CODE-433	src/ayuna_specmaker/doctor.py:doctor_checks	removed	docs/design-1.0.md	D8: one skill instead of seven, so there is no set to keep side by side	: install all seven skills side by side
+CODE-432	src/ayuna_specmaker/doctor.py:doctor_checks	removed	docs/design.md	N12 and D26: nothing started on an older version continues on 1.0, so no prompt with the old file name can be pending	pending reviewer prompt(s) name references/goldfish.md, now
+CODE-433	src/ayuna_specmaker/doctor.py:doctor_checks	removed	docs/design.md	D8: one skill instead of seven, so there is no set to keep side by side	: install all seven skills side by side
 CODE-434	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	decisions are signed, but no approver is registered: `approvers add`	decisions are signed, but no approver is registered: `approvers add`
 CODE-435	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	(user-writable: an agent running as you could add a key;	(user-writable: an agent running as you could add a key; `approvers
 CODE-436	src/ayuna_specmaker/doctor.py:doctor_checks	script	src/ayuna_specmaker/setup/doctor.py	the skill, the blocks and the command rules are up to date for	has the current specmaker block
@@ -801,11 +801,11 @@ CORE-003	skills/specmaker/SKILL.md	text			MIT compatibility:
 CORE-004	skills/specmaker/SKILL.md	text			Agent Skills (OpenCode, Claude Code, Codex, Antigravity).
 CORE-005	skills/specmaker/SKILL.md	script	src/ayuna_specmaker/setup/doctor.py	need {MIN_OPENSSH[0]}.{MIN_OPENSSH[1]}+	Linux, macOS or WSL2 with the specmaker command (installed with uv)
 CORE-006	skills/specmaker/SKILL.md	text			Six phases take an idea to an approved design, a backlog and verified
-CORE-007	skills/specmaker/SKILL.md	removed	docs/design-1.0.md	D8: one skill with `next` instead of a skill per phase	Each phase is its own skill.
+CORE-007	skills/specmaker/SKILL.md	removed	docs/design.md	D8: one skill with `next` instead of a skill per phase	Each phase is its own skill.
 CORE-008	skills/specmaker/SKILL.md	text			This skill sets up the workspace, decides how much process a change
-CORE-009	skills/specmaker/SKILL.md	removed	docs/design-1.0.md	X10, 11.4: the installed `specmaker` command is run; there is no skill folder to locate, guides come from the package	**Locate specmaker** (your harness may not say where this skill
-CORE-010	skills/specmaker/SKILL.md	removed	docs/design-1.0.md	X10, 11.4: no skill folder to call SM; guides come from the package	Call the printed folder `SM`, and run specmaker commands from the
-CORE-011	skills/specmaker/SKILL.md	removed	docs/design-1.0.md	D8, X11: one skill, set up only by `init`; no seven skills to install	If nothing prints, ask the user to install all seven specmaker skills
+CORE-009	skills/specmaker/SKILL.md	removed	docs/design.md	X10, 11.4: the installed `specmaker` command is run; there is no skill folder to locate, guides come from the package	**Locate specmaker** (your harness may not say where this skill
+CORE-010	skills/specmaker/SKILL.md	removed	docs/design.md	X10, 11.4: no skill folder to call SM; guides come from the package	Call the printed folder `SM`, and run specmaker commands from the
+CORE-011	skills/specmaker/SKILL.md	removed	docs/design.md	D8, X11: one skill, set up only by `init`; no seven skills to install	If nothing prints, ask the user to install all seven specmaker skills
 CORE-012	skills/specmaker/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	If the command is missing, the user installs it: `uv tool install ayuna-specmaker`.	If the `specmaker` command is missing, ask them to run `uv tool
 CORE-013	skills/specmaker/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	Read `guide rules` once per session	**Read once per session:** `$SM/references/conventions.md` (rules for
 CORE-014	skills/specmaker/SKILL.md	text			Read the others when they apply:
@@ -830,7 +830,7 @@ CORE-032	skills/specmaker/SKILL.md	script	src/ayuna_specmaker/cli/parser.py	appe
 CORE-033	skills/specmaker/SKILL.md	script	src/ayuna_specmaker/cli/parser.py	record a request (it is parked until triage)	| `cr add\|list`, `impact`, `amend` | Change requests (see
 CORE-034	skills/specmaker/SKILL.md	script	src/ayuna_specmaker/cli/parser.py	check something and leave it for a person to sign	| `ask <id> design\|sprint N\|request\|rewind\|drop\|...` | Check
 CORE-035	skills/specmaker/SKILL.md	script	src/ayuna_specmaker/cli/parser.py	a PERSON approves or rejects what was asked	| `sign <id>` | **The person decides** (conventions §4) |
-CORE-036	skills/specmaker/SKILL.md	removed	docs/design-1.0.md	D8, 11.4: one skill; the guides come from the package through `next` and `guide`	Phase skills are installed next to this one, in
+CORE-036	skills/specmaker/SKILL.md	removed	docs/design.md	D8, 11.4: one skill; the guides come from the package through `next` and `guide`	Phase skills are installed next to this one, in
 CORE-037	skills/specmaker/SKILL.md	text			docs/design/ the solution, complete on its own (`record-format.md`)
 CORE-038	skills/specmaker/SKILL.md	text			README.md master: purpose, structure, technology, key decisions
 CORE-039	skills/specmaker/SKILL.md	text			components.md optional system map (`system-map.md`)
@@ -906,11 +906,11 @@ DEC-035	skills/specmaker-propose/references/decision-guide.md	kept	src/ayuna_spe
 DES-001	docs/design.md	text			This document explains the principles behind specmaker, the problem
 DES-002	docs/design.md	text			Specmaker is MIT-licensed; the projects whose ideas it adapts are
 DES-003	docs/design.md	text			Principles
-DES-004	docs/design.md	kept	docs/design-1.0.md	**The project holds no script.** `init` writes one `SKILL.md` and the `AGENTS.md`	**Skills only.** No slash commands and no agent files are required.
-DES-005	docs/design.md	removed	docs/design-1.0.md	D8: one skill with `next` replaces the phase skills; 11.1: phases are guides in the package	Each phase is an [Agent Skill](https://opencode.ai/docs/skills/)
-DES-006	docs/design.md	kept	docs/design-1.0.md	Any tool that reads `.agents/skills` should work; tested on OpenCode	The same folders work in OpenCode, Claude Code and other harnesses
-DES-007	docs/design.md	kept	docs/design-1.0.md	Tool-heavy for mechanical work, prompts for judgement	**Judgement in skills, rules in a script.** The model does
-DES-008	docs/design.md	kept	docs/design-1.0.md	**If a script can check it, a script checks it.** Prompts keep judgement.	A Python command does everything that must not depend on a model:
+DES-004	docs/design.md	kept	docs/design.md	**The project holds no script.** `init` writes one `SKILL.md` and the `AGENTS.md`	**Skills only.** No slash commands and no agent files are required.
+DES-005	docs/design.md	removed	docs/design.md	D8: one skill with `next` replaces the phase skills; 11.1: phases are guides in the package	Each phase is an [Agent Skill](https://opencode.ai/docs/skills/)
+DES-006	docs/design.md	kept	docs/design.md	Any tool that reads `.agents/skills` should work; tested on OpenCode	The same folders work in OpenCode, Claude Code and other harnesses
+DES-007	docs/design.md	kept	docs/design.md	Tool-heavy for mechanical work, prompts for judgement	**Judgement in skills, rules in a script.** The model does
+DES-008	docs/design.md	kept	docs/design.md	**If a script can check it, a script checks it.** Prompts keep judgement.	A Python command does everything that must not depend on a model:
 DES-009	docs/design.md	script	src/ayuna_specmaker/phases.py	def gate(change: Change, target: str) -> Report:	- phase gates
 DES-010	docs/design.md	script	src/ayuna_specmaker/phases.py	def design_report(change: Change) -> Report:	- artifact lint
 DES-011	docs/design.md	kept	src/ayuna_specmaker/guides/topics/rules.md	**The approved design is locked:** the record, probe notes and `contracts/`.	- the lock on an approved design
@@ -934,21 +934,21 @@ DES-028	docs/design.md	kept	src/ayuna_specmaker/guides/topics/rules.md	Never ove
 DES-029	docs/design.md	kept	src/ayuna_specmaker/guides/phases/sprint.md	**Goal:** each story built exactly as the record says, with its proof.	| No implementation or verification phase after the design | Sprint
 DES-030	docs/design.md	kept	src/ayuna_specmaker/guides/topics/reviewing.md	Before the first dispatch in a session, run `specmaker doctor --isolation	| Reviewer isolation leaks (AGENTS.md injected, parent context
 DES-031	docs/design.md	kept	src/ayuna_specmaker/guides/topics/reviewing.md	If `project.md` names a reviewer model and the harness lets you choose a model	| Same model drafts and reviews, sharing blind spots | Optional
-DES-032	docs/design.md	removed	docs/design-1.0.md	D8 and 11.1: one small skill plus short guides that `next` prints from the package (11.4), so no conventions file, resource path or locate command is needed	| Long, rule-heavy prompts; resource paths failing on some harnesses
+DES-032	docs/design.md	removed	docs/design.md	D8 and 11.1: one small skill plus short guides that `next` prints from the package (11.4), so no conventions file, resource path or locate command is needed	| Long, rule-heavy prompts; resource paths failing on some harnesses
 DES-033	docs/design.md	kept	src/ayuna_specmaker/skill/SKILL.md	One capability, one sprint of at most 5 points, clear design.	| Too heavy for small changes | Triage: skip / lite / full; lite
 DES-034	docs/design.md	kept	src/ayuna_specmaker/guides/topics/deciding.md	an amendment over the limit, loosening the mode, a new starting point	| Gates block automation, yet some users want hands-on control |
 DES-035	docs/design.md	kept	src/ayuna_specmaker/guides/phases/retro.md	every approved block is there word for word, and nothing else changed	| Updating the source of truth is fragile: renames, dropped
 DES-036	docs/design.md	kept	src/ayuna_specmaker/guides/topics/requirements.md	writes all files or none. `design --lint` checks the master as it is.	| Parser and archive gaps: fences, hidden headings, text that is
 DES-037	docs/design.md	kept	src/ayuna_specmaker/guides/phases/verify.md	It repeats every check and names what is open.	| Ticked checkboxes are not evidence; archive with zero tasks done |
-DES-038	docs/design.md	kept	docs/design-1.0.md	There are only two kinds of design document. HLD, LLD, `impact.md`, `spike.md`,	| Several documents describe one design and contradict each other |
+DES-038	docs/design.md	kept	docs/design.md	There are only two kinds of design document. HLD, LLD, `impact.md`, `spike.md`,	| Several documents describe one design and contradict each other |
 DES-039	docs/design.md	kept	src/ayuna_specmaker/guides/topics/choosing.md	It outlives the change: the record stays in `docs/design/decisions/`.	| Decisions and design documents disappear into the archive | Records
 DES-040	docs/design.md	kept	src/ayuna_specmaker/guides/topics/adopting.md	`docs/design/` is complete without the workspace. If `specmaker/` is gone, `init`	| The design is lost when the tool goes, or an old one blocks a fresh
 DES-041	docs/design.md	kept	src/ayuna_specmaker/guides/topics/repairs.md	To take a feature that was marked Dropped up again, run `new <id> --again`	| Ideas that are given up leave folders, plan rows and half-built
-DES-042	docs/design.md	kept	docs/design-1.0.md	A test proves a scenario when its **name** contains the ID	| No traceability between requirements, tests and code; a skipped
+DES-042	docs/design.md	kept	docs/design.md	A test proves a scenario when its **name** contains the ID	| No traceability between requirements, tests and code; a skipped
 DES-043	docs/design.md	kept	src/ayuna_specmaker/guides/topics/converging.md	**Weaker items** are restored, or the user accepts each one by name with a reason	| Requirements get weaker over several rounds of review and fixes,
-DES-044	docs/design.md	kept	docs/design-1.0.md	**Gates** are tied to the content of all code files (8.5), not to a	| Code changed after the approval, by a rebase or on another branch,
-DES-045	docs/design.md	removed	docs/design-1.0.md	X11: `install.sh` ends, and with it `--explicit-only`	| Skills fire in projects that never set them up; users want
-DES-046	docs/design.md	kept	docs/design-1.0.md	In `signed` mode it needs an interactive terminal and refuses `--approve` and	| A gate that relies on "no terminal" can be faked with a pty
+DES-044	docs/design.md	kept	docs/design.md	**Gates** are tied to the content of all code files (8.5), not to a	| Code changed after the approval, by a rebase or on another branch,
+DES-045	docs/design.md	removed	docs/design.md	X11: `install.sh` ends, and with it `--explicit-only`	| Skills fire in projects that never set them up; users want
+DES-046	docs/design.md	kept	docs/design.md	In `signed` mode it needs an interactive terminal and refuses `--approve` and	| A gate that relies on "no terminal" can be faked with a pty
 DES-047	docs/design.md	kept	src/ayuna_specmaker/guides/topics/rules.md	harness may say "make reasonable assumptions". In specmaker:	| An agent that cannot ask approves on its own (in a non-interactive
 DES-048	docs/design.md	script	src/ayuna_specmaker/setup/block.py	phase change. Load the `specmaker` skill before you answer questions about	| Agents ignore installed skills and improvise from the files ("where
 DES-049	docs/design.md	kept	src/ayuna_specmaker/guides/topics/rules.md	on purpose: a change request, then `amend`. Signed evidence never changes.	| Need to fix plans after implementation starts | `amend` reopens the
@@ -956,22 +956,22 @@ DES-050	docs/design.md	kept	src/ayuna_specmaker/guides/topics/requests.md	**When
 DES-051	docs/design.md	kept	src/ayuna_specmaker/guides/topics/unknowns.md	An unknown the register never listed, found after the approval, is an	| Spikes found after the design reopen signed-off sprints; the cycle
 DES-052	docs/design.md	kept	src/ayuna_specmaker/guides/topics/rules.md	approved design and the plan are the whole scope, not a starting point:	| The build is more creative than the approved design, most visibly
 DES-053	docs/design.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	the **human effort to review and verify it**, whatever the agent's speed, and	| Agents write code faster than people can review it: one design
-DES-054	docs/design.md	kept	docs/design-1.0.md	Full signs the design and plan, then each sprint	| Too many separate approvals | Only changes that keep the scrutiny
+DES-054	docs/design.md	kept	docs/design.md	Full signs the design and plan, then each sprint	| Too many separate approvals | Only changes that keep the scrutiny
 DES-055	docs/design.md	kept	src/ayuna_specmaker/guides/topics/adopting.md	Pick one capability at a time, starting with the area about to change.	| Existing systems: describe them from their code | Adopt flow:
 DES-056	docs/design.md	script	src/ayuna_specmaker/cli/parser.py	the workspace (default: the nearest ./{DEFAULT_ROOT}, or $SPECMAKER_ROOT)	| Large designs, configurable root | One page per capability, with
 DES-057	docs/design.md	kept	src/ayuna_specmaker/guides/phases/retro.md	The master must read as plain facts about the system.	| Change wording leaks into the design | Section 8 is written in
 DES-058	docs/design.md	kept	src/ayuna_specmaker/guides/topics/trackers.md	For an issue tracker, use `export <id> --format csv`	| Tickets for teams | `export --format csv\|json` |
 DES-059	docs/design.md	kept	src/ayuna_specmaker/guides/topics/rules.md	Each document, and section 1 of a record, opens with a `> **TL;DR**`	| Docs become unreadable to humans | A TL;DR block expected at the
 DES-060	docs/design.md	text			Principles specmaker holds to:
-DES-061	docs/design.md	kept	docs/design-1.0.md	Reviewers and verifiers start fresh, without the author's reasoning.	- the fresh-context reviewer idea and its rigour
-DES-062	docs/design.md	kept	docs/design-1.0.md	One master design in `docs/design/` always shows the current, built design.	- one master design that builds up over time
-DES-063	docs/design.md	kept	docs/design-1.0.md	Any tool that reads `.agents/skills` should work; tested on OpenCode	- a lightweight footprint that works with any tool
-DES-064	docs/design.md	kept	docs/design-1.0.md	A person approves outside the agent, knowing exactly what is approved.	- humans staying in the design loop
-DES-065	docs/design.md	kept	docs/design-1.0.md	For an archived change, the update is repeated from the master on main just	- a deterministic update of the master that CI can check
+DES-061	docs/design.md	kept	docs/design.md	Reviewers and verifiers start fresh, without the author's reasoning.	- the fresh-context reviewer idea and its rigour
+DES-062	docs/design.md	kept	docs/design.md	One master design in `docs/design/` always shows the current, built design.	- one master design that builds up over time
+DES-063	docs/design.md	kept	docs/design.md	Any tool that reads `.agents/skills` should work; tested on OpenCode	- a lightweight footprint that works with any tool
+DES-064	docs/design.md	kept	docs/design.md	A person approves outside the agent, knowing exactly what is approved.	- humans staying in the design loop
+DES-065	docs/design.md	kept	docs/design.md	For an archived change, the update is repeated from the master on main just	- a deterministic update of the master that CI can check
 DES-066	docs/design.md	text			Phase model
 DES-067	docs/design.md	text			flowchart LR
 DES-068	docs/design.md	kept	src/ayuna_specmaker/skill/SKILL.md	Typo, obvious small fix, dependency bump, no behaviour change | Just do it.	T{triage} -->|tiny| X[just do it]
-DES-069	docs/design.md	kept	docs/design-1.0.md	Work starts in a change, as today: `new <id>`, then ideate (full) or propose	T -->|lite| P
+DES-069	docs/design.md	kept	docs/design.md	Work starts in a change, as today: `new <id>`, then ideate (full) or propose	T -->|lite| P
 DES-070	docs/design.md	kept	src/ayuna_specmaker/guides/phases/ideate.md	**Goal:** sections 1 to 5 of the record `docs/design/decisions/<id>.md`	T -->|full| I[ideate<br/>record 1 to 5]
 DES-071	docs/design.md	kept	src/ayuna_specmaker/guides/phases/propose.md	produces sections 6 to 8 of the record on the full track	I --> P[propose<br/>record 6 to 8]
 DES-072	docs/design.md	kept	src/ayuna_specmaker/guides/phases/propose.md	Tell the user that fresh-context reviewers read it next, and that they	P --> A[accredit<br/>fresh review]
@@ -990,7 +990,7 @@ DES-084	docs/design.md	kept	src/ayuna_specmaker/guides/phases/sprint.md	It refus
 DES-085	docs/design.md	script	src/ayuna_specmaker/asks/sprint.py	def prepare_sprint(c: Change, ask: Ask, repo: Repo) -> Prepared:	| sprint (`ask sprint`) | Tasks, deviations, gates and verifier about
 DES-086	docs/design.md	script	src/ayuna_specmaker/phases.py	def _all_done(change: Change) -> Report:	| sprint → retro | All planned sprints signed, and their code
 DES-087	docs/design.md	kept	src/ayuna_specmaker/guides/phases/retro.md	this change modifies or removes was changed in the master since the approval	| archive | Dependencies archived, no base drift (any changed block),
-DES-088	docs/design.md	kept	docs/design-1.0.md	Monorepo or single repository only	**System map (optional).** A repository is either a monorepo of
+DES-088	docs/design.md	kept	docs/design.md	Monorepo or single repository only	**System map (optional).** A repository is either a monorepo of
 DES-089	docs/design.md	kept	src/ayuna_specmaker/guides/topics/system-map.md	**Depends on**: a code dependency (import, link, build input). Only a	`docs/design/components.md` lists components of four kinds (library,
 DES-090	docs/design.md	kept	src/ayuna_specmaker/guides/topics/system-map.md	component that depends on it is a user, so it needs no `Uses` lines.	A contract library (shared definitions such as `.proto` files) owns
 DES-091	docs/design.md	kept	src/ayuna_specmaker/guides/topics/system-map-page.md	Like the rest of the master, the page changes only through a change: section 8	It is a page of the master, so a change edits it through section 8
@@ -1006,14 +1006,14 @@ DES-100	docs/design.md	script	src/ayuna_specmaker/model/roadmap.py	is not read: 
 DES-101	docs/design.md	text			Harness portability
 DES-102	docs/design.md	text			| Concern | Approach |
 DES-103	docs/design.md	kept	src/ayuna_specmaker/skill/SKILL.md	name: specmaker	| Discovery | Standard `<name>/SKILL.md` folders; names match
-DES-104	docs/design.md	removed	docs/design-1.0.md	D8, X11 and 11.4: one skill; the program is the installed command and guides come from the package, so there is nothing to keep side by side or to locate	| Shared files | The installer keeps all seven skills side by side.
+DES-104	docs/design.md	removed	docs/design.md	D8, X11 and 11.4: one skill; the program is the installed command and guides come from the package, so there is nothing to keep side by side or to locate	| Shared files | The installer keeps all seven skills side by side.
 DES-105	docs/design.md	kept	src/ayuna_specmaker/guides/topics/reviewing.md	| OpenCode | the subagent tool (`task` in V1, `subagent` in V2) |	| Subagents | `review-protocol.md` maps the dispatch tool per harness
 DES-106	docs/design.md	kept	src/ayuna_specmaker/guides/topics/reviewing.md	Tell the user to open a **new** session in the same project	| No subagents | Cold-read mode via a new session |
 DES-107	docs/design.md	script	tests/test_docs_and_layout.py	def test_imports_follow_the_layers(self) -> None:	| Script | A Python 3.12 package, `src/ayuna_specmaker/`, installed
-DES-108	docs/design.md	removed	docs/design-1.0.md	X11: `npx skills`, the three plugins and `install.sh` end, only `init` remains	| Distribution | `skills/` is discovered by the `npx skills` CLI,
+DES-108	docs/design.md	removed	docs/design.md	X11: `npx skills`, the three plugins and `install.sh` end, only `init` remains	| Distribution | `skills/` is discovered by the `npx skills` CLI,
 DES-109	docs/design.md	script	src/ayuna_specmaker/setup/doctor.py	def doctor_checks(ws: Workspace) -> list[Row]:	| Install check | `doctor`: requirements, all seven skills side by
 DES-110	docs/design.md	script	src/ayuna_specmaker/cli/doctor.py	isolation: NONE. The probe saw the canary, so it sees this conversation	| Reviewer isolation | `doctor --isolation start` prints a canary
-DES-111	docs/design.md	removed	docs/design-1.0.md	X10 and X11: the project holds no script and the plugins are gone, so no locate command is needed	| Claude Code locate | `${CLAUDE_SKILL_DIR}` is substituted in the
+DES-111	docs/design.md	removed	docs/design.md	X10 and X11: the project holds no script and the plugins are gone, so no locate command is needed	| Claude Code locate | `${CLAUDE_SKILL_DIR}` is substituted in the
 DES-112	docs/design.md	script	src/ayuna_specmaker/setup/files.py	AGENTS.md, and CLAUDE.md when it exists, because Claude Code reads AGENTS.md only without one.	| Project instructions | `init` writes the managed block to
 DES-113	docs/design.md	text			Roadmap:
 DES-114	docs/design.md	text			- Optional per-harness reviewer agent definitions with read-only
@@ -1034,38 +1034,38 @@ DRF-014	skills/specmaker-retro/references/drift.md	kept	src/ayuna_specmaker/guid
 DRF-015	skills/specmaker-retro/references/drift.md	kept	src/ayuna_specmaker/guides/topics/drift.md	- **Page is outdated:** open a change (lite, or docs-only if	- **Page is outdated:** open a change (lite, or docs-only if
 DRF-016	skills/specmaker-retro/references/drift.md	kept	src/ayuna_specmaker/guides/topics/drift.md	Never edit the master directly.	Never edit the master directly.
 DRF-017	skills/specmaker-retro/references/drift.md	kept	src/ayuna_specmaker/guides/topics/drift.md	It changes only through `archive`, so every change to the source of	It changes only through `archive`, so every change to the source of
-FIELD-101	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	> **TL;DR**	TL;DR
-FIELD-102	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Problem	problem
-FIELD-103	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Users	users
-FIELD-104	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Goals	goals
-FIELD-105	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Non-goals	non-goals
-FIELD-106	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Success measures	success measures
-FIELD-107	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Constraints and assumptions	constraints
-FIELD-108	docs/design-1.0.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	Assumptions, and how we would find out	assumptions
-FIELD-201	docs/design-1.0.md:3.6, section 2	kept	src/ayuna_specmaker/templates/record-full.md	## 2. Impact	Section 4.2
-FIELD-301	docs/design-1.0.md:3.6, section 3	kept	src/ayuna_specmaker/templates/record-full.md	| Requirement | Goal | Without it |	The table of 4.3
-FIELD-302	docs/design-1.0.md:3.6, section 3	kept	src/ayuna_specmaker/templates/record-full.md	Contradictions:	`Contradictions:`
-FIELD-401	docs/design-1.0.md:3.6, section 4	kept	src/ayuna_specmaker/templates/record-full.md	| ID | Unknown | Affects | Class | Answer, assumption or tripwire |	Unknowns with ID, what they affect, class, and answer or tripwire
-FIELD-402	docs/design-1.0.md:3.6, section 4	kept	src/ayuna_specmaker/templates/record-full.md	| Risk | Likelihood | Impact | Mitigation | Owner |	risks with likelihood, impact, mitigation and owner
-FIELD-501	docs/design-1.0.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	In plain words: the main parts	The solution in plain words
-FIELD-502	docs/design-1.0.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	Add a mermaid flowchart	a diagram
-FIELD-503	docs/design-1.0.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	the concrete reason it lost	alternatives and why they lost
-FIELD-504	docs/design-1.0.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	### Settled for propose	and what is already settled for propose
-FIELD-601	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	### D1:	D1, D2...: what
-FIELD-602	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Why:	why
-FIELD-603	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Decided by:	who decided
-FIELD-604	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Consequences:	consequences
-FIELD-605	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Supersedes:	what it supersedes
-FIELD-606	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	A costly one compares options	Costly ones compare options
-FIELD-607	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	smaller alternatives get a line	smaller alternatives get a line
-FIELD-608	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	New dependencies or services:	`New dependencies or services:`
-FIELD-609	docs/design-1.0.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	Touches login, secrets, personal data or payments:	`Touches login...:`
-FIELD-701	docs/design-1.0.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### Test strategy	Test strategy
-FIELD-702	docs/design-1.0.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	rollback and its trigger	migration and rollout with rollback
-FIELD-703	docs/design-1.0.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### Phases	phases
-FIELD-704	docs/design-1.0.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### File boundary	file boundary
-FIELD-705	docs/design-1.0.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### Contracts	contract declarations
-FIELD-801	docs/design-1.0.md:3.6, section 8	kept	src/ayuna_specmaker/templates/record-full.md	The exact new text for the pages in docs/design/	The exact new text for the master
+FIELD-101	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	> **TL;DR**	TL;DR
+FIELD-102	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Problem	problem
+FIELD-103	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Users	users
+FIELD-104	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Goals	goals
+FIELD-105	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Non-goals	non-goals
+FIELD-106	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Success measures	success measures
+FIELD-107	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	### Constraints and assumptions	constraints
+FIELD-108	docs/design.md:3.6, section 1	kept	src/ayuna_specmaker/templates/record-full.md	Assumptions, and how we would find out	assumptions
+FIELD-201	docs/design.md:3.6, section 2	kept	src/ayuna_specmaker/templates/record-full.md	## 2. Impact	Section 4.2
+FIELD-301	docs/design.md:3.6, section 3	kept	src/ayuna_specmaker/templates/record-full.md	| Requirement | Goal | Without it |	The table of 4.3
+FIELD-302	docs/design.md:3.6, section 3	kept	src/ayuna_specmaker/templates/record-full.md	Contradictions:	`Contradictions:`
+FIELD-401	docs/design.md:3.6, section 4	kept	src/ayuna_specmaker/templates/record-full.md	| ID | Unknown | Affects | Class | Answer, assumption or tripwire |	Unknowns with ID, what they affect, class, and answer or tripwire
+FIELD-402	docs/design.md:3.6, section 4	kept	src/ayuna_specmaker/templates/record-full.md	| Risk | Likelihood | Impact | Mitigation | Owner |	risks with likelihood, impact, mitigation and owner
+FIELD-501	docs/design.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	In plain words: the main parts	The solution in plain words
+FIELD-502	docs/design.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	Add a mermaid flowchart	a diagram
+FIELD-503	docs/design.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	the concrete reason it lost	alternatives and why they lost
+FIELD-504	docs/design.md:3.6, section 5	kept	src/ayuna_specmaker/templates/record-full.md	### Settled for propose	and what is already settled for propose
+FIELD-601	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	### D1:	D1, D2...: what
+FIELD-602	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Why:	why
+FIELD-603	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Decided by:	who decided
+FIELD-604	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Consequences:	consequences
+FIELD-605	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	- Supersedes:	what it supersedes
+FIELD-606	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	A costly one compares options	Costly ones compare options
+FIELD-607	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	smaller alternatives get a line	smaller alternatives get a line
+FIELD-608	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	New dependencies or services:	`New dependencies or services:`
+FIELD-609	docs/design.md:3.6, section 6	kept	src/ayuna_specmaker/templates/record-full.md	Touches login, secrets, personal data or payments:	`Touches login...:`
+FIELD-701	docs/design.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### Test strategy	Test strategy
+FIELD-702	docs/design.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	rollback and its trigger	migration and rollout with rollback
+FIELD-703	docs/design.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### Phases	phases
+FIELD-704	docs/design.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### File boundary	file boundary
+FIELD-705	docs/design.md:3.6, section 7	kept	src/ayuna_specmaker/templates/record-full.md	### Contracts	contract declarations
+FIELD-801	docs/design.md:3.6, section 8	kept	src/ayuna_specmaker/templates/record-full.md	The exact new text for the pages in docs/design/	The exact new text for the master
 FMT-001	skills/specmaker/references/record-format.md	kept	src/ayuna_specmaker/guides/topics/record.md	There are two kinds of design document, both in `docs/design/`:	There are two kinds of design document, both in `docs/design/`:
 FMT-002	skills/specmaker/references/record-format.md	kept	src/ayuna_specmaker/guides/topics/record.md	| | Master: `README.md`, `components.md`, `areas/<capability>.md` |	| | Master: `README.md`, `components.md`, `areas/<capability>.md` |
 FMT-003	skills/specmaker/references/record-format.md	kept	src/ayuna_specmaker/guides/topics/record.md	| Answers | What is the design now? | Why, who, when, and what	| Answers | What is the design now? | Why, who, when, and what
@@ -1179,13 +1179,13 @@ IDEATE-001	skills/specmaker-ideate/SKILL.md	text			--- name: specmaker-ideate de
 IDEATE-002	skills/specmaker-ideate/SKILL.md	text			Free-flowing, challenging conversation that turns a raw idea into
 IDEATE-003	skills/specmaker-ideate/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	review, plan, build or close a spec-driven change	Use when the user wants to brainstorm, explore or shape an idea
 IDEATE-004	skills/specmaker-ideate/SKILL.md	text			MIT compatibility:
-IDEATE-005	skills/specmaker-ideate/SKILL.md	removed	docs/design-1.0.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
+IDEATE-005	skills/specmaker-ideate/SKILL.md	removed	docs/design.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
 IDEATE-006	skills/specmaker-ideate/SKILL.md	kept	src/ayuna_specmaker/guides/phases/ideate.md	**Goal:** sections 1 to 5 of the record	**Goal:** sections 1 to 5 of the record
 IDEATE-007	skills/specmaker-ideate/SKILL.md	kept	src/ayuna_specmaker/guides/phases/ideate.md	Data models, APIs and libraries come later, in sections 6 to 8, which	Data models, APIs and libraries come later, in sections 6 to 8, which
-IDEATE-008	skills/specmaker-ideate/SKILL.md	removed	docs/design-1.0.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
-IDEATE-009	skills/specmaker-ideate/SKILL.md	removed	docs/design-1.0.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
+IDEATE-008	skills/specmaker-ideate/SKILL.md	removed	docs/design.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
+IDEATE-009	skills/specmaker-ideate/SKILL.md	removed	docs/design.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
 IDEATE-010	skills/specmaker-ideate/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	the user installs it: `uv tool install ayuna-specmaker`	`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`).
-IDEATE-011	skills/specmaker-ideate/SKILL.md	removed	docs/design-1.0.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
+IDEATE-011	skills/specmaker-ideate/SKILL.md	removed	docs/design.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
 IDEATE-012	skills/specmaker-ideate/SKILL.md	text			This skill's files:
 IDEATE-013	skills/specmaker-ideate/SKILL.md	text			`$SM/../specmaker-ideate/`.
 IDEATE-014	skills/specmaker-ideate/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	Read `guide rules` once per session, and `guide record`	- Read `$SM/references/conventions.md` and the first part of
@@ -1848,13 +1848,13 @@ PROPOSE-001	skills/specmaker-propose/SKILL.md	text			--- name: specmaker-propose
 PROPOSE-002	skills/specmaker-propose/SKILL.md	text			Turns the settled approach (or a clear request, on the lite track)
 PROPOSE-003	skills/specmaker-propose/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	review, plan, build or close a spec-driven change	Use when a specmaker change is in the propose phase, or the user asks
 PROPOSE-004	skills/specmaker-propose/SKILL.md	text			MIT compatibility:
-PROPOSE-005	skills/specmaker-propose/SKILL.md	removed	docs/design-1.0.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
+PROPOSE-005	skills/specmaker-propose/SKILL.md	removed	docs/design.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
 PROPOSE-006	skills/specmaker-propose/SKILL.md	kept	src/ayuna_specmaker/guides/phases/propose.md	**Goal:** a design complete enough that an engineer who was not in	**Goal:** a design complete enough that an engineer who was not in
 PROPOSE-007	skills/specmaker-propose/SKILL.md	kept	src/ayuna_specmaker/guides/phases/propose.md	That is the bar the accredit phase will test against.	That is the bar the accredit phase will test against.
-PROPOSE-008	skills/specmaker-propose/SKILL.md	removed	docs/design-1.0.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
-PROPOSE-009	skills/specmaker-propose/SKILL.md	removed	docs/design-1.0.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
+PROPOSE-008	skills/specmaker-propose/SKILL.md	removed	docs/design.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
+PROPOSE-009	skills/specmaker-propose/SKILL.md	removed	docs/design.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
 PROPOSE-010	skills/specmaker-propose/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	the user installs it: `uv tool install ayuna-specmaker`	`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`).
-PROPOSE-011	skills/specmaker-propose/SKILL.md	removed	docs/design-1.0.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
+PROPOSE-011	skills/specmaker-propose/SKILL.md	removed	docs/design.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
 PROPOSE-012	skills/specmaker-propose/SKILL.md	text			This skill's files:
 PROPOSE-013	skills/specmaker-propose/SKILL.md	text			`$SM/../specmaker-propose/`.
 PROPOSE-014	skills/specmaker-propose/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	Read `guide rules` once per session, and `guide record`	- Read `$SM/references/conventions.md` and
@@ -2106,12 +2106,12 @@ RETRO-001	skills/specmaker-retro/SKILL.md	text			--- name: specmaker-retro descr
 RETRO-002	skills/specmaker-retro/SKILL.md	text			Closes a change: runs a retrospective with metrics, checks the master
 RETRO-003	skills/specmaker-retro/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	when a project has a `specmaker/` folder	Also use to drop a change that will not be built, or any time the
 RETRO-004	skills/specmaker-retro/SKILL.md	text			MIT compatibility:
-RETRO-005	skills/specmaker-retro/SKILL.md	removed	docs/design-1.0.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
+RETRO-005	skills/specmaker-retro/SKILL.md	removed	docs/design.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
 RETRO-006	skills/specmaker-retro/SKILL.md	kept	src/ayuna_specmaker/guides/phases/retro.md	sets the record to Built (Settled for docs-only)	**Goal:** the master design describes the system as it now is, the
-RETRO-007	skills/specmaker-retro/SKILL.md	removed	docs/design-1.0.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
-RETRO-008	skills/specmaker-retro/SKILL.md	removed	docs/design-1.0.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
+RETRO-007	skills/specmaker-retro/SKILL.md	removed	docs/design.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
+RETRO-008	skills/specmaker-retro/SKILL.md	removed	docs/design.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
 RETRO-009	skills/specmaker-retro/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	the user installs it: `uv tool install ayuna-specmaker`	`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`).
-RETRO-010	skills/specmaker-retro/SKILL.md	removed	docs/design-1.0.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
+RETRO-010	skills/specmaker-retro/SKILL.md	removed	docs/design.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
 RETRO-011	skills/specmaker-retro/SKILL.md	text			This skill's files:
 RETRO-012	skills/specmaker-retro/SKILL.md	text			`$SM/../specmaker-retro/`.
 RETRO-013	skills/specmaker-retro/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	Read `guide rules` once per session, and `guide record`	- Read `$SM/references/conventions.md` and
@@ -2378,15 +2378,15 @@ SCRUM-002	skills/specmaker-scrum/SKILL.md	text			Breaks an accredited design int
 SCRUM-003	skills/specmaker-scrum/SKILL.md	text			Exports to issue trackers.
 SCRUM-004	skills/specmaker-scrum/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	review, plan, build or close a spec-driven change	Use when a specmaker change is in the scrum phase, or the user asks
 SCRUM-005	skills/specmaker-scrum/SKILL.md	text			MIT compatibility:
-SCRUM-006	skills/specmaker-scrum/SKILL.md	removed	docs/design-1.0.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
+SCRUM-006	skills/specmaker-scrum/SKILL.md	removed	docs/design.md	D8: one skill instead of seven, so none needs another installed beside it	Requires the specmaker skill installed alongside (shared references).
 SCRUM-007	skills/specmaker-scrum/SKILL.md	kept	src/ayuna_specmaker/guides/phases/scrum.md	a backlog and sprint plan that cover the whole design	**Goal:** `backlog.md`, which turns the reviewed design into work
 SCRUM-008	skills/specmaker-scrum/SKILL.md	script	src/ayuna_specmaker/checks/backlog.py	is not covered by any story	- Every scenario is covered by a story.
 SCRUM-009	skills/specmaker-scrum/SKILL.md	kept	src/ayuna_specmaker/templates/project.md	leaves no design decision to the implementer	- Every task names the files it touches and leaves no design decision
 SCRUM-010	skills/specmaker-scrum/SKILL.md	kept	src/ayuna_specmaker/guides/topics/stories.md	One sprint is one phase of the record, or a slice	- The sprint plan follows the record's Phases (section 7), so each
-SCRUM-011	skills/specmaker-scrum/SKILL.md	removed	docs/design-1.0.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
-SCRUM-012	skills/specmaker-scrum/SKILL.md	removed	docs/design-1.0.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
+SCRUM-011	skills/specmaker-scrum/SKILL.md	removed	docs/design.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
+SCRUM-012	skills/specmaker-scrum/SKILL.md	removed	docs/design.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
 SCRUM-013	skills/specmaker-scrum/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	the user installs it: `uv tool install ayuna-specmaker`	`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`).
-SCRUM-014	skills/specmaker-scrum/SKILL.md	removed	docs/design-1.0.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
+SCRUM-014	skills/specmaker-scrum/SKILL.md	removed	docs/design.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
 SCRUM-015	skills/specmaker-scrum/SKILL.md	text			This skill's files:
 SCRUM-016	skills/specmaker-scrum/SKILL.md	text			`$SM/../specmaker-scrum/`.
 SCRUM-017	skills/specmaker-scrum/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	Read `guide rules` once per session	- Read `$SM/references/conventions.md` first.
@@ -2526,7 +2526,7 @@ SIZE-036	skills/specmaker/references/sizing.md	kept	src/ayuna_specmaker/guides/t
 SIZE-037	skills/specmaker/references/sizing.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	| Failed attempts at one problem | 3 |	| Failed attempts at one problem | 3 | `project.md` → `Max failed
 SIZE-038	skills/specmaker/references/sizing.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	| Hours of work on one story | 6, or a spike's own limit if that is lower |	| Hours of work on one story | 6, or a spike's own limit if that is
 SIZE-039	skills/specmaker/references/sizing.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	A missing or unreadable setting means the value above, never "no limit".	A missing or unreadable setting means the default, never "no limit".
-SIZE-040	skills/specmaker/references/sizing.md	removed	docs/design-1.0.md	11.3: `sprint-start` starts the first story's clock and `next --done` moves it on, so no `attempt` when a story begins; after a break it is still in guide sizing	specmaker attempt <id> S3 # when you begin story S3, or go on with it
+SIZE-040	skills/specmaker/references/sizing.md	removed	docs/design.md	11.3: `sprint-start` starts the first story's clock and `next --done` moves it on, so no `attempt` when a story begins; after a break it is still in guide sizing	specmaker attempt <id> S3 # when you begin story S3, or go on with it
 SIZE-041	skills/specmaker/references/sizing.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	specmaker attempt <id> S3 --failed "<what you tried, and what still	specmaker attempt <id> S3 --failed "<what you tried, and what still
 SIZE-042	skills/specmaker/references/sizing.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	specmaker attempt <id> S3 --wait "<what you need, and from whom>"	specmaker attempt <id> S3 --wait "<what you need, and from whom>"
 SIZE-043	skills/specmaker/references/sizing.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	- A failed attempt is a fix that was meant to work and did not.	- A failed attempt is a fix that was meant to work and did not.
@@ -2560,10 +2560,10 @@ SPRINT-006	skills/specmaker-sprint/SKILL.md	kept	src/ayuna_specmaker/guides/phas
 SPRINT-007	skills/specmaker-sprint/SKILL.md	kept	src/ayuna_specmaker/guides/phases/sprint.md	one test per covered scenario, with the ID in its **name**	Every scenario they cover has a passing test with its ID in the name.
 SPRINT-008	skills/specmaker-sprint/SKILL.md	kept	src/ayuna_specmaker/guides/phases/sprint.md	each added block traces to a line of the	Nothing outside the agreed files changed without being recorded, and
 SPRINT-009	skills/specmaker-sprint/SKILL.md	kept	src/ayuna_specmaker/guides/topics/sizing.md	checks the evidence: gates, trace, verifier report, deviations and demo	A person signs based on evidence: test results, trace and verifier
-SPRINT-010	skills/specmaker-sprint/SKILL.md	removed	docs/design-1.0.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
-SPRINT-011	skills/specmaker-sprint/SKILL.md	removed	docs/design-1.0.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
+SPRINT-010	skills/specmaker-sprint/SKILL.md	removed	docs/design.md	11.4: the project holds one SKILL.md and guides come from the package, so there is no skill folder to locate	**Locate specmaker** (your harness may not say where this skill
+SPRINT-011	skills/specmaker-sprint/SKILL.md	removed	docs/design.md	11.4: guides come from the package through the installed command, so there is no SM folder; the script finds the workspace itself	Call the printed folder `SM`; run `specmaker` from the project root
 SPRINT-012	skills/specmaker-sprint/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	the user installs it: `uv tool install ayuna-specmaker`	`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`).
-SPRINT-013	skills/specmaker-sprint/SKILL.md	removed	docs/design-1.0.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
+SPRINT-013	skills/specmaker-sprint/SKILL.md	removed	docs/design.md	D8 and X11: one skill instead of seven, set up only by init, so no sibling skills or SPECMAKER_HOME	If nothing prints, ask the user to install all seven specmaker skills
 SPRINT-014	skills/specmaker-sprint/SKILL.md	text			This skill's files:
 SPRINT-015	skills/specmaker-sprint/SKILL.md	text			`$SM/../specmaker-sprint/`.
 SPRINT-016	skills/specmaker-sprint/SKILL.md	kept	src/ayuna_specmaker/skill/SKILL.md	Read `guide rules` once per session	- Read `$SM/references/conventions.md` and
