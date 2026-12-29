@@ -293,7 +293,7 @@ class CodeLayout(unittest.TestCase):
     # lower layers never import higher ones
     LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "model.workspace", "files", "model.ledger", "model.record",
               "model.design_files", "model.header", "model.master", "model.oldrecords", "model.attempts", "specs", "git.states",
-              "git.history", "git.compare", "git.restore", "git.without", "approvals.signers", "approvals.signature",
+              "git.history", "git.compare", "git.restore", "git.without", "approvals.signers", "approvals.keys", "approvals.signature",
               "approvals.unfinished", "approvals.statement", "approvals.mode", "evidence.code", "evidence.results", "system.map", "system.page",
               "system.delta", "system.contracts", "system.relations", "system.check", "model.parts", "model.roadmap", "rows",
               "sizing", "unknowns", "spikes", "plan_order", "documents", "checks.master", "checks.changes", "checks.challenge",

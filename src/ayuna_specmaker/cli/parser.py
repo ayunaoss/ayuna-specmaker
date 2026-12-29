@@ -84,10 +84,10 @@ def _setup(sub: Commands) -> None:
 
 def _approvers(sub: Commands) -> None:
     kinds = _group(sub, "approvers", "manage and check the allowed signers for signed decisions", "approvers_action")
-    s = _command(kinds, "add", cmd_approvers, "register an approver's SSH public key")
-    s.add_argument("--principal", required=True, help="who signs, e.g. alex@example.com")
-    s.add_argument("--name", required=True, help="the name that the design shows, e.g. \"Alex Doe\"")
-    s.add_argument("--key", required=True, help="public key file (*.pub); hardware-backed sk keys recommended")
+    s = _command(kinds, "add", cmd_approvers, "a PERSON registers their SSH key, or makes one; asks for what the options don't say")
+    s.add_argument("--principal", help="who signs, e.g. alex@example.com")
+    s.add_argument("--name", help="the name that the design shows, e.g. \"Alex Doe\"")
+    s.add_argument("--key", help="public key file (*.pub); without it you choose the key you have, or a new one is made")
     s.add_argument("--file", help="allowed signers file to write (default: the one in use, else ~/.config/specmaker/)")
     s = _command(kinds, "end", cmd_approvers, "a lost key, or a person who left: it signs nothing any more, and old decisions still verify")
     s.add_argument("--principal", required=True)

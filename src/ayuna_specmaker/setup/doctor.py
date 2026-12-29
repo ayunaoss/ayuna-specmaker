@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import sys
 
+from ..approvals.keys import on_hardware
 from ..approvals.mode import project_mode
 from ..approvals.signers import (
     MIN_OPENSSH,
@@ -105,7 +106,7 @@ def _approvals(ws: Workspace) -> list[Row]:
             if nameless := [x.id for x in principals if not x.name]:
                 add(("WARN", "approvals", f"no display name: {', '.join(nameless)}; they can't sign before `approvers add --name` gives one"))
             key = signing_key()
-            if key and "_sk" not in key.name and has_no_passphrase(key):
+            if key and not on_hardware(key) and has_no_passphrase(key):
                 add(("WARN", "approvals", f"{key} has no passphrase: whatever runs as you can sign with it, an agent too"))
             if len({x.id for x in principals}) > 1:
                 add(("WARN", "team", f"several approvers: {CONVENTION}"))

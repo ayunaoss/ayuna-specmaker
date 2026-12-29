@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 import forked
-from signing import add_key, signer, terminal
+from signing import add_key, dialogue, signer, terminal
 from support import (
     BACKLOG,
     RETRO,
@@ -325,6 +325,20 @@ class Signing(unittest.TestCase):
         commit(self.p)
         run(self.p, "phase", CID, "sprint")
         run(self.p, "audit")
+
+    def test_a_key_that_specmaker_made_signs_with_its_passphrase(self) -> None:
+        home = self.p.tmp / ".git/home"
+        home.mkdir()
+        env = {k: v for k, v in signer(self.p).items() if k != "SPECMAKER_SIGNING_KEY" and not k.startswith("SSH_")} | {"HOME": str(home)}
+        code, out = dialogue(self.p, env, "approvers", "add", "--name", "Sam Lee", "--principal", "sam@example.com",
+                             answers=[("security key", "n"), ("Enter passphrase", "correct horse"), ("same passphrase", "correct horse")])
+        self.assertEqual(code, 0, out)
+        code, out = dialogue(self.p, env, "sign", CID, answers=[("[c]ancel?", "a"), ("Enter passphrase", "correct horse")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("You sign as Sam Lee", out)
+        self.assertNotIn("correct horse", out)
+        commit(self.p)
+        run(self.p, "phase", CID, "sprint")                     # the signature holds
 
     def test_the_approver_list(self) -> None:
         f = self.p.tmp / ".git/keys/allowed"

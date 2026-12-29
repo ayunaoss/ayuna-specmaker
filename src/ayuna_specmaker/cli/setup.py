@@ -6,8 +6,9 @@ import argparse
 import os
 from pathlib import Path
 
+from ..approvals.keys import is_registered
 from ..approvals.mode import project_mode
-from ..approvals.signers import MIN_OPENSSH, openssh_version, signers_file
+from ..approvals.signers import MIN_OPENSSH, openssh_version
 from ..git.states import NoComparison, Repo
 from ..model.attempts import archived_changes
 from ..model.blocks import README, read_page, write_page
@@ -24,7 +25,8 @@ from ..setup.line import LINE, OLDER, TOOLS, number, older_workspace, record, re
 from ..setup.move import open_work
 from ..setup.rules import sandbox_lines
 from ..setup.site import plan_site
-from ..util import DEFAULT_ROOT, TEMPLATES, VERSION, die, read, write_text
+from ..util import DEFAULT_ROOT, TEMPLATES, VERSION, die, read, today, write_text
+from .approvers import add, at_terminal, yes
 
 ATTRIBUTES = "# Signatures cover the exact bytes, so Git must not change line endings here.\n* -text\n"
 
@@ -63,7 +65,24 @@ def cmd_init(a: argparse.Namespace) -> int:
         print(f"updated {name_of(ws, pm)}: the version line and the tools" + (f"; line endings: {was} -> {now}" if (now := endings(raw(pm))) != was else ""))
     _what_next(ws, tools)
     print(f"workspace ready at {ws.root}")
+    _own_key(ws)
     return 0
+
+
+def _own_key(ws: Workspace) -> None:
+    """Last, because the workspace is complete without it."""
+    if project_mode(ws) != "signed" or is_registered(today()):
+        return
+    now = False
+    if at_terminal() and (openssh_version() or (0, 0)) >= MIN_OPENSSH:
+        try:
+            now = yes("\nYour decisions are signed. Set up your signing key now?")
+        except KeyboardInterrupt:
+            print()
+    if now:
+        add(argparse.Namespace(principal=None, name=None, key=None, file=None))
+    else:
+        print("next: each approver sets up their signing key once, in a terminal of their own: `specmaker approvers add`")
 
 
 def _can_begin(ws: Workspace, tools: list[str]) -> None:
@@ -118,12 +137,8 @@ def _what_next(ws: Workspace, tools: list[str]) -> None:
         print(ln)
     if copies := old_copies(ws.project):
         print("old copies of specmaker, which an agent may load instead; remove them:\n" + "\n".join(f"  {x}" for x in copies))
-    if project_mode(ws) == "signed":
-        if (openssh_version() or (0, 0)) < MIN_OPENSSH:
-            print("WARNING: human gates are 'signed' and need OpenSSH 8.1+ (ssh-keygen -Y); install openssh-client")
-        if signers_file() is None:
-            print("next: each approver registers a key once:  approvers add --principal <you@example.com> "
-                  "--name \"<Your Name>\" --key ~/.ssh/id_ed25519_sk.pub")
+    if project_mode(ws) == "signed" and (openssh_version() or (0, 0)) < MIN_OPENSSH:
+        print("WARNING: human gates are 'signed' and need OpenSSH 8.1+ (ssh-keygen -Y); install openssh-client")
     for ln in workflow_lines(ws):
         print(ln)
 
@@ -150,7 +165,7 @@ def cmd_update(a: argparse.Namespace) -> int:
         print("project.md records no tools, so there is no skill, block or rule to update: `specmaker init --tools ...` sets them up")
     if moves and plan.stuck:
         die("the files and the line move together, and these can't:\n  " + "\n  ".join(plan.stuck) + "\nnothing was changed")
-    if moves and not (_shown(ws, plan.edits) and _yes(f"Move this project from line {line} to {LINE}, with all these changes?")):
+    if moves and not (_shown(ws, plan.edits) and yes(f"Move this project from line {line} to {LINE}, with all these changes?")):
         print("nothing was changed")
         return 1
     # files and line move together, or nothing does: a move has one question for all
@@ -192,7 +207,7 @@ def _carry_out(ws: Workspace, edits: list[Edit], asked: bool = True) -> bool:
     """Show these changes and, once a person agrees, make them."""
     if not edits:
         return False
-    if asked and not (_shown(ws, edits) and _yes(f"Make {'this change' if len(edits) == 1 else f'these {len(edits)} changes'}?")):
+    if asked and not (_shown(ws, edits) and yes(f"Make {'this change' if len(edits) == 1 else f'these {len(edits)} changes'}?")):
         print("not changed: " + ", ".join(e.path.relative_to(ws.project).as_posix() for e in edits))
         return False
     for e in edits:
@@ -205,16 +220,7 @@ def _edited(ws: Workspace, edits: list[Edit], verb: str) -> None:
     for e in edits:
         print(show(ws, e))
         name = e.path.relative_to(ws.project).as_posix()
-        print(write(ws, e) if _yes(f"{name} was edited here. {verb.capitalize()} {e.what} all the same?") else f"kept as it is: {name}")
-
-
-def _yes(question: str) -> bool:
-    """A person's answer. No answer means no."""
-    try:
-        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
-    except EOFError:
-        print()
-        return False
+        print(write(ws, e) if yes(f"{name} was edited here. {verb.capitalize()} {e.what} all the same?") else f"kept as it is: {name}")
 
 
 def foreign_files(ws: Workspace) -> list[str]:

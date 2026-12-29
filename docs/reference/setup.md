@@ -68,6 +68,8 @@ It creates the workspace ([project](project.md)) and sets up each tool:
 - **Claude Code and Codex use the rules only in a folder you trust.** Start the tool there once, on each
   computer, and accept. Until then Claude Code asks before every `specmaker` command, and a run without a
   person can't use it.
+- **At the end it offers to set up your signing key,** if your key isn't in the list of approvers yet
+  ([approvers and signing keys](project.md#approvers-and-signing-keys)). You can do that later with `specmaker approvers add`.
 - Without `--tools` it uses the tools recorded in `project.md`. Run it again to add a tool.
 
 **As a website, if you like:** `specmaker init --site` also writes `zensical.toml`, which shows the

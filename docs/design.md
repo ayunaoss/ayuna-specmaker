@@ -875,6 +875,13 @@ whose key matches; `--by` is only for a key with several names.
 | Key file with a passphrase | Someone knew it |
 | Key file without one | Only that this machine signed; an agent could use it |
 
+**Setting up a key is one command.** `approvers add` asks for the name and e-mail address (Git's are the proposal), then
+offers the key that `sign` would find, if it is on hardware or has a passphrase and isn't loaded in the SSH agent, or makes a new one in `~/.ssh`: on a
+hardware key, or in a file with a passphrase. `ssh-keygen` asks for the passphrase, so specmaker never sees it. For a key that was there before, the person says that they made it and enters its passphrase: an agent could have put it there. A new key without a passphrase is
+refused, no key is overwritten, and an ended key isn't registered again, whichever options are given. `sign` finds a key made this way before
+the one Git uses; `SPECMAKER_SIGNING_KEY` still comes first. `init` offers the same at its end when the person's key isn't in the list of approvers. It
+needs a terminal, and agents may run neither command (11.4). With `--principal`, `--name` and `--key` nothing is asked.
+
 An auditor sees only whether the key is hardware-backed. `doctor` warns about
 keys without a passphrase. `--require-hardware` is available. OpenSSH 8.1 or newer is needed, as today; for
 hardware keys 8.2. When a key is lost

@@ -1,7 +1,7 @@
 # The project file
 
 ```text
-@specmaker set this project up
+/specmaker set this project up
 ```
 
 The setup itself is yours: `specmaker init --tools ...` ([your project](setup.md#your-project)). It creates:
@@ -72,11 +72,29 @@ such a file, and the file must be in Git. Each new line in it needs your accepta
 **A gate marked `(always)`** runs in every sprint, also when a [system map](system-map.md) would leave it out:
 ``- guard (always): `<command>` ``.
 
-**Register approvers.** Human decisions are SSH-signed by default
+## Approvers and signing keys
+
+Human decisions are SSH-signed by default
 (`Human gates: signed`). Each person who may approve designs and
-sprints, decide change requests or authorise rewinds registers a public key
-once, in their own terminal. The agent never runs this command, or the `sudo`
+sprints, decide change requests or authorise rewinds sets up a key
+once, in their own terminal; `init` offers it too. The agent never runs this command, or the `sudo`
 command below:
+
+```bash
+specmaker approvers add
+```
+
+| It asks | What happens |
+|---|---|
+| Your name and e-mail address | It proposes those that Git knows |
+| Whether to use the SSH key you have | Only for a key on hardware or with a passphrase. You enter it once to show that the key is yours. A key without a passphrase, or one that is loaded in your SSH agent, is not offered, because an agent could sign with it |
+| Whether a hardware security key is plugged in | Yes makes the key on it, and each signature needs a touch. This is the safest |
+| A passphrase, twice, if there is no hardware key | `ssh-keygen` asks for it, so specmaker never sees it. An empty one is refused. Each signature asks for it, as long as you don't load the key with `ssh-add` |
+
+A new key is `~/.ssh/specmaker_ed25519`, or `specmaker_ed25519_sk` for hardware. `sign` finds it without any setting,
+and your other keys stay as they are. No key is ever overwritten.
+
+A script, or someone who registers a colleague's public key, names everything:
 
 ```bash
 specmaker approvers add --principal alex@example.com --name "Alex Chen" --key ~/.ssh/id_ed25519_sk.pub
@@ -85,7 +103,7 @@ specmaker approvers add --principal alex@example.com --name "Alex Chen" --key ~/
 The design shows the **name**; the e-mail address stays in the signer list and the
 signed statement.
 
-Use a **hardware-backed key** where you can (`ssh-keygen -t ed25519-sk`). The
+Use a **hardware-backed key** where you can. The
 agent may be able to read a normal key file, or use your SSH agent; a
 hardware key needs a physical touch for every signature. Then check where the
 signer list lives, and protect it:
@@ -112,9 +130,24 @@ nothing from that day on, and earlier decisions still verify:
 specmaker approvers end --principal alex@example.com --date 2026-12-01
 ```
 
+### A lost key or passphrase
+
+Nobody can recover a passphrase. End the old key, move it out of the way, and make a new one:
+
+```bash
+specmaker approvers end --principal alex@example.com
+mkdir -p ~/.ssh/old && mv ~/.ssh/specmaker_ed25519* ~/.ssh/old/
+specmaker approvers add
+```
+
+Leave out the second line if you signed with a key that you had before. What you signed before still counts. If the list is protected, the commands print the line that an administrator
+adds or changes. Tell whoever looks after CI, because CI has its own list.
+
+### Which list and which key
+
 `SPECMAKER_ALLOWED_SIGNERS` overrides the search, and
-`SPECMAKER_SIGNING_KEY` (or `git config user.signingkey`) selects the private
-key used to sign.
+`SPECMAKER_SIGNING_KEY` selects the private key used to sign. Without it, `sign` takes the key that
+`approvers add` made, then `git config user.signingkey`, then the usual ones in `~/.ssh`.
 
 Also fill in **Spec Areas** (one requirement-ID prefix per capability, such as
 `- SESS: identity/session`), **Review Policy** and **Approvers**. See the filled

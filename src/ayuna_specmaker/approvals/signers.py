@@ -90,10 +90,19 @@ def parse_signers(path: Path) -> list[Approver]:
     return out
 
 
+def own_keys() -> tuple[Path, Path]:
+    """Where `approvers add` keeps a key that it makes: on hardware, or in a file."""
+    ssh = Path.home() / ".ssh"
+    return ssh / "specmaker_ed25519_sk", ssh / "specmaker_ed25519"
+
+
 def signing_key() -> Path | None:
+    """What a person chose for specmaker comes before what they use for Git and for logging in."""
     env = os.environ.get("SPECMAKER_SIGNING_KEY")
     if env:
         return Path(env).expanduser()
+    if own := next((k for k in own_keys() if k.is_file()), None):
+        return own
     try:
         gk = subprocess.run(["git", "config", "--get", "user.signingkey"], capture_output=True, text=True,
                             timeout=10, check=False).stdout.strip()
@@ -139,12 +148,12 @@ def who_signs(by: str | None, today: str) -> tuple[Approver, Path, Path]:
     require_openssh()
     signers = signers_file()
     if signers is None:
-        die("decisions are signed here, but no approver is registered. A person adds their key first:\n\n"
-            "    specmaker approvers add --principal <you@example.com> --name \"<Your Name>\" "
-            "--key ~/.ssh/id_ed25519_sk.pub\n\nthen protects the list (see `approvers check`).", code=3)
+        die("decisions are signed here, but no approver is registered. A person sets up their key first, in a terminal of their own:\n\n"
+            "    specmaker approvers add\n\nthen protects the list (see `approvers check`).", code=3)
     key = signing_key()
     if key is None:
-        die("no SSH signing key found: set SPECMAKER_SIGNING_KEY=<path to private key> or git config user.signingkey",
+        die("no SSH signing key found: set SPECMAKER_SIGNING_KEY=<path to private key> or git config user.signingkey, or make one with "
+            "`specmaker approvers add`",
             code=3)
     mine = [a for a in parse_signers(signers) if a.key == public_part(key)]
     if not mine:

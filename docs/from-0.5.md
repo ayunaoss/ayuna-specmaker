@@ -117,7 +117,7 @@ Steps 1 and 2 are one pull request.
 
     The package is **`ayuna-specmaker`**; the one called `specmaker` is someone else's
     project. Then enter the stack, rules, gates
-    and approvers (with display names) again; the old `project.md` in the tag helps. Give the
+    and approvers (with display names) again (`specmaker approvers add` asks for all it needs); the old `project.md` in the tag helps. Give the
     test gates a results file, add it to `.gitignore`, and name a `security` gate
     ([quality gates](reference/project.md)). `unittest` can't write such a file; `pytest` runs the same tests and can. Run
     `specmaker update` if you change `Human gates` afterwards, because the command rules follow it. Merge when `doctor`
