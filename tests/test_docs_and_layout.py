@@ -218,6 +218,8 @@ class DocsInSync(unittest.TestCase):
         self.assertRegex(flow, r"uvx ayuna-specmaker@\d+\.\d+\.\d+ audit --base")     # `specmaker` on PyPI is another project
         for uses in re.findall(r"uses: (\S+)", flow):
             self.assertRegex(uses, r"@[0-9a-f]{40}$")
+        release = (REPO / ".github/workflows/release.yml").read_text()
+        self.assertEqual([x for x in re.findall(r"uses: (\S+)", release) if not re.search(r"@[0-9a-f]{40}$", x)], [])
         for host in HOSTS:
             self.assertIn(f"| {host} |", page)
 

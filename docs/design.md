@@ -1282,6 +1282,9 @@ project;** without installing, use `uvx ayuna-specmaker@<version>`. The guide,
 | People and agents | `specmaker ...`, installed once per machine |
 | CI and auditors | `uvx ayuna-specmaker@<version> ...`, at a fixed version |
 
+**A release** is a tag on main that names the version in `pyproject.toml`. A workflow tests it, builds it once, and
+publishes the same files to TestPyPI and, after a person agrees, to PyPI. Each site has its own token, which only its own job can read.
+
 **The project holds no script.** `init` writes one `SKILL.md` and the `AGENTS.md`
 and `CLAUDE.md` block; guides, reviewer
 instructions and templates come from the package, through `next` and

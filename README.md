@@ -236,6 +236,7 @@ src/ayuna_specmaker/    the command: checks, lock, gates, test evidence, master 
 examples/acme-notes/    worked example project
 docs/                   guide, walkthroughs, use cases, reference, design
 zensical.toml           the same documents as a website
+.github/workflows/      the release to TestPyPI and PyPI
 tests/                  tests by feature (test_*.py, shared support.py), including checks that the example stays valid
 assets/                 logo
 pyproject.toml, uv.lock the Python package and its exact library versions
@@ -279,6 +280,29 @@ repositories, including:
 - base drift between concurrent changes
 
 They also check that the worked example still passes every check.
+
+### Release
+
+1. Set the new version in `pyproject.toml`, run `uv lock`, and bring both to `main`.
+2. Tag that commit, such as `git tag -a v1.0.1 -m "..."`, and push the tag.
+3. The workflow [`release.yml`](.github/workflows/release.yml) tests the tag, builds the package, and publishes it to
+    [TestPyPI](https://test.pypi.org/project/ayuna-specmaker/).
+4. Look at the page there. Then approve the job `pypi` on GitHub, and the same files go to
+    [PyPI](https://pypi.org/project/ayuna-specmaker/). A version can be published only once.
+
+For a tag that exists already, start the workflow by hand: Actions, *release*, *Run workflow*, and enter the tag. It stops after TestPyPI,
+unless you tick the box for PyPI.
+
+**Once, before the first release:** in GitHub under Settings, Environments, create these two. Each token is a secret *of its
+environment*, so only its own job can read it:
+
+| Environment | Secret | Token from | Also |
+|---|---|---|---|
+| `testpypi` | `TESTPYPI_PUBLISH_TOKEN` | [test.pypi.org](https://test.pypi.org/manage/account/token/), an account of its own | |
+| `pypi` | `PYPI_PUBLISH_TOKEN` | [pypi.org](https://pypi.org/manage/account/token/) | A required reviewer; without one it publishes without asking |
+
+The first upload needs a token for the whole account, because the project doesn't exist yet. Afterwards, replace each with one that
+is limited to the project `ayuna-specmaker`.
 
 ## Licence
 
