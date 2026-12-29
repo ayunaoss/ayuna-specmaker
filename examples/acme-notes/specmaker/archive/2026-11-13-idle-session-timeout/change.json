@@ -8,7 +8,7 @@
   "mode": "unsigned",
   "phase": "archived",
   "created": "2026-11-03T09:12:00+05:30",
-  "change_uid": "f9243c90950f4b7682c64b9d79eb2849",
+  "change_uid": "37504e87ec4a42eb942ef63c4d08ead1",
   "specmaker": "0.5.0",
   "epic": null,
   "attempt_of": null,
@@ -17,11 +17,11 @@
   "ideate_first": false,
   "ideate_done": true,
   "start": {
-    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
+    "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
     "on_main": false
   },
   "point": {
-    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
+    "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {
@@ -42,7 +42,7 @@
       }
     }
   },
-  "first_commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
+  "first_commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
   "approval": {
     "status": "approved",
     "by": "Alex Chen",
@@ -60,7 +60,7 @@
       "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
       "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
     },
-    "plan": "eacee90ae67e73639696d7b8a855e2111e2d3134ca63e09f503a3ca0e136ea1d",
+    "plan": "d1d7cdb0ae30f56c2c0ecbe4005b0bdf108ccc748978360fe7e68d4b8ca7d33e",
     "appetite": 3,
     "row": null,
     "early": {}
@@ -79,14 +79,26 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "c67d804fe667b1922ec579ddec5b164092f45dbf",
+      "base_sha": "f87302264e374d5d3f0ed6f0f5feb477b60cdac7",
       "began": {
-        "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
+        "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {}
       },
       "work": {
+        "S3": {
+          "started": "2026-11-10T09:30:00+05:30",
+          "failed": [],
+          "stopped": null,
+          "resumed": null,
+          "waited": null,
+          "waiting": {
+            "at": "2026-11-10T17:10:00+05:30",
+            "what": "finished"
+          },
+          "in_a_row": {}
+        },
         "gates": {
           "started": null,
           "failed": [],
@@ -123,9 +135,9 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "3772464d0cf20256f795e77050ed76e523bc17e9",
+      "base_sha": "2f72378dc2b19fb7481d2cbe8d122ae00e99db64",
       "began": {
-        "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
+        "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {
@@ -147,6 +159,18 @@
         }
       },
       "work": {
+        "S2": {
+          "started": "2026-11-12T09:30:00+05:30",
+          "failed": [],
+          "stopped": null,
+          "resumed": null,
+          "waited": null,
+          "waiting": {
+            "at": "2026-11-12T16:10:00+05:30",
+            "what": "finished"
+          },
+          "in_a_row": {}
+        },
         "gates": {
           "started": null,
           "failed": [],

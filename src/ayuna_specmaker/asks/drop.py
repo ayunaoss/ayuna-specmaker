@@ -5,18 +5,18 @@ from __future__ import annotations
 import shlex
 
 from ..approvals.statement import Statement, approved, signed_code, start_of
-from ..commands.finish import finish, saved, taken
 from ..evidence.code import kept, signed_by_others
 from ..git.compare import Start
 from ..git.states import NoComparison, Repo
 from ..git.without import Step, left_over
 from ..model.design_files import design_digests, lock_drift
 from ..model.record import WHERE, record_path
+from ..model.workspace import Change
 from ..rows import dependents, own_row, roadmap_part, row_text, signed_plan, started
 from ..util import Report, today
-from ..workspace import Change
 from .common import Ask, Prepared
 from .decisions import needs_reason
+from .finish import finish, saved, taken
 
 
 def steps_of(c: Change) -> list[Step]:

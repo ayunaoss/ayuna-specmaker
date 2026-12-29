@@ -3,7 +3,6 @@
 Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
-import os
 import re
 import shutil
 import subprocess
@@ -18,6 +17,7 @@ from support import (
     NO_TOPICS,
     PACKAGE,
     REPO,
+    RETRO,
     SPECMAKER,
     Project,
     commit,
@@ -30,11 +30,12 @@ from support import (
     write_area,
 )
 
-from ayuna_specmaker import roadmap
-from ayuna_specmaker.hosts import HOSTS
+from ayuna_specmaker.model import roadmap
 from ayuna_specmaker.model.record import parse_record
+from ayuna_specmaker.setup import files
+from ayuna_specmaker.setup.hosts import HOSTS
 from ayuna_specmaker.system import contracts as system_contracts
-from ayuna_specmaker.system import map as system_map
+from ayuna_specmaker.system import page as system_page
 
 
 class Walkthroughs(unittest.TestCase):
@@ -61,8 +62,8 @@ class Walkthroughs(unittest.TestCase):
             record = parse_record("## 8. Changes to the design\n\n" + text)
             self.assertEqual(record.odd, (), b)
             for c in (c for c in record.changes if c.block.text.startswith("### Component:")):
-                component, one = system_map.read_component(c.block)
-                system_map.lint_component(component, one, "walkthrough")
+                component, one = system_page.read_component(c.block)
+                system_page.lint_component(component, one, "walkthrough")
                 self.assertEqual(one.errors, [], b)
         decls = re.findall(r"`(- [a-z0-9-]+/[a-z0-9-]+: (?:compatible|breaking[^`]*))`", self.DOC.read_text())
         self.assertTrue(decls)
@@ -154,58 +155,19 @@ class DocsInSync(unittest.TestCase):
             self.assertIn(f"| {host} |", howto)
 
 
-class PhaseLoad(unittest.TestCase):
-    """What an agent loads before it starts a phase: the skill's text (minus the fixed locate command) plus the
-    shared files it is told to read first. Like the word budgets, a ceiling is a REVIEW TRIGGER: trim or move
-    detail into on-demand references first; raise the number here, with a reason, only if the text is needed."""
-
-    PHASE_BYTES = 30_200          # about 6,500 tokens; the heaviest phase is propose
-                                  # +2,000 for the impact, the challenge, one approach and the dependency check, which propose has to know
-                                  # +100 for who runs the signers-file commands; +200 for the sprint's stop rule;
-                                  # +300 for the sprint's --wait and the code a person reads before signing
-                                  # +2,800 for record-format.md: one format in place of five templates (HLD, LLD, ADR, spec, map)
-                                  # that a phase read on top of this
-                                  # +700 for ask and sign in the conventions, and the limits of lite in propose
-    DESCRIPTIONS_BYTES = 5_500    # all seven descriptions together, always loaded
-
-    def first_reads(self, text: str) -> list:
-        reads = []
-        for m in re.finditer(r"(?:Read|read)[^\n`]*((?:`\$SM/references/[\w./-]+`[^\n`]*)+)", text):
-            reads += re.findall(r"`\$SM/(references/[\w./-]+)`", m.group(1))
-        return sorted(set(reads))
-
-    def test_phase_load_ceiling(self) -> None:
-        over, seen = [], 0
-        for d in sorted((REPO / "skills").iterdir()):
-            text = re.sub(r"```bash\nR=\$\(git rev-parse[^\n]+\n```", "", (d / "SKILL.md").read_text())
-            reads = self.first_reads(text)
-            for r in reads:
-                self.assertTrue((REPO / "skills/specmaker" / r).is_file(), f"{d.name} reads a missing file: {r}")
-            seen += len(reads)
-            total = len(text.encode()) + sum((REPO / "skills/specmaker" / r).stat().st_size for r in reads)
-            if total > self.PHASE_BYTES:
-                over.append(f"{d.name}: {total} bytes > {self.PHASE_BYTES}")
-        self.assertGreater(seen, 8, "the first-reads pattern stopped matching: this test would pass for nothing")
-        self.assertEqual(over, [], "review: trim, or move detail into an on-demand reference; never cut a rule")
-
-    def test_descriptions_stay_small(self) -> None:
-        total = sum(len(re.search(r"(?s)^---\n(.*?)\n---", (d / "SKILL.md").read_text()).group(1).encode())
-                    for d in (REPO / "skills").iterdir())
-        self.assertLessEqual(total, self.DESCRIPTIONS_BYTES)
-
-
 class LiteRecords(unittest.TestCase):
-    """The lite track has a short retro. Its template, the skill that names it and the docs must agree, and a
+    """The lite track has a short retro. Its template, the guide that names it and the docs must agree, and a
     docs-only change must run the whole cycle with it."""
 
-    RETRO = REPO / "skills/specmaker-retro/assets/templates"
+    RETRO = PACKAGE / "templates"
 
     def test_lite_template_is_named_and_short(self) -> None:
         text = (self.RETRO / "retro-lite.md").read_text()
-        self.assertIn("retro-lite.md", (REPO / "skills/specmaker-retro/SKILL.md").read_text())
+        self.assertIn("lite", (PACKAGE / "guides/phases/retro.md").read_text())
         self.assertLess(len(text.splitlines()), 20)
         self.assertLess(len(text), len((self.RETRO / "retro.md").read_text()) * 7 // 10)
-        self.assertIn("retro-lite", (REPO / "docs/how-to.md").read_text())
+        self.assertIn("retro-lite-template", (PACKAGE / "skill/SKILL.md").read_text())
+        self.assertIn("a short form: what shipped, drift, one lesson", (REPO / "docs/how-to.md").read_text())
 
     def test_docs_change_runs_the_whole_cycle_with_the_short_record(self) -> None:
         p = Project()
@@ -220,137 +182,86 @@ class LiteRecords(unittest.TestCase):
             reviews(p, cid)
             sign(p, "design", cid=cid)
             p.run("phase", cid, "retro")
-            p.run("archive", cid, ok=False)   # no retro.md yet: the short record is still required
-            p.write(f"specmaker/changes/{cid}/retro.md",
-                    (self.RETRO / "retro-lite.md").read_text().replace("<!-- change-id -->", cid))
+            f = p.change(cid) / "retro.md"
+            self.assertIn("- Lesson:", f.read_text())        # `phase retro` wrote the short form
+            self.assertIn("still empty: TL;DR, Shipped, Drift, Lesson", p.run("archive", cid, ok=False).stdout)
+            f.write_text(RETRO)
+            commit(p)
             p.run("archive", cid)
             self.assertIn("ONE-02", (p.tmp / "docs/design/areas/docs/one.md").read_text())
         finally:
             p.cleanup()
 
 
-class UninstallDocs(unittest.TestCase):
-    """The Uninstall sections must describe what the installer and the script really do."""
+class SetupDocs(unittest.TestCase):
+    """The setup sections describe what `init`, `update` and `uninstall` really do."""
 
-    def test_documented_markers_and_options_are_real(self) -> None:
-        from ayuna_specmaker.doctor import AGENTS_END, AGENTS_START
+    def test_documented_places_and_commands_are_real(self) -> None:
         howto = (REPO / "docs/how-to.md").read_text()
+        section = howto[howto.index("## 1. Install"):howto.index("## 2. ")]
         readme = (REPO / "README.md").read_text()
-        section = howto[howto.index("### 1f. Uninstall"):howto.index("## 2. Talk to specmaker")]
-        r0 = readme.index("## Uninstall")
-        for doc, text in (("how-to", section), ("README", readme[r0:readme.index("\n## ", r0 + 3)])):
-            self.assertIn(AGENTS_START, text, f"{doc}: the managed block's start marker")
-            self.assertIn(AGENTS_END, text, f"{doc}: the managed block's end marker")
-        installer = (REPO / "install.sh").read_text()
-        for flag in ("--uninstall", "--dry-run", "--agent", "--global", "--target"):
-            self.assertIn(flag, installer, flag)
-            self.assertIn(flag, section, f"how-to 1f should mention {flag}")
-        self.assertIn("### 1f. Uninstall", howto)
-        self.assertIn("docs/how-to.md#1f-uninstall", readme)
-        # the places the docs say stay on disk are the ones the code uses
-        approvals_src = (PACKAGE / "approvals/signers.py").read_text()
-        for path in ("/etc/specmaker/allowed_signers", "specmaker", "allowed_signers", "SPECMAKER_ALLOWED_SIGNERS"):
-            self.assertIn(path, approvals_src)
-        self.assertIn("~/.cache/specmaker", section)
-        self.assertIn('/ ".cache") / "specmaker"', (PACKAGE / "doctor.py").read_text())
+        for at in (files.SKILL_AT, files.LINK_AT, files.CLAUDE_AT, files.OPENCODE_AT, files.CODEX_AT, "AGENTS.md", "CLAUDE.md",
+                   "/etc/specmaker/allowed_signers", "~/.config/specmaker/", "~/.cache/specmaker"):
+            self.assertIn(at, section, at)
+        for text in (section, readme):
+            for said in ("uv tool install ayuna-specmaker", "specmaker init --tools", "specmaker update", "specmaker uninstall", "uvx specmaker"):
+                self.assertIn(said, text)
 
-
-class Brevity(unittest.TestCase):
-    """Word budgets are a REVIEW TRIGGER, not a target to cut towards.
-
-    Short skills are easier to follow and to adapt, but quality wins over the budget. When a skill
-    goes over: first move detail into references/ or the HOW-TO, and remove true repetition. If the
-    remaining text is needed, raise the budget here, in the same change, with a comment saying why.
-    Never delete a rule, a check or a needed explanation just to pass this test."""
-
-    BUDGET: ClassVar = {"specmaker": 990,          # core skill: a route map; recipes live in references/recipes.md;
-              # +70: the four kinds, and that a request to review ends with a report: triage decides both
-              # +45: ask and sign, and what the lite track is not for, which triage has to know
-              # +25: the map of docs/design/ and who writes it
-              # +85: impact and challenge are written down in ideate, and sections 6 to 8 wait for it
-              "specmaker-ideate": 1310,
-              # +175 above: the impact is confirmed before anything else, the challenger always runs, and an idea may turn into a roadmap
-              # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
-              # +20 for the system-map rule that breaking-contract users are updated in the same change
-              # +5: tasks stay inside the approved File Boundary
-              # +60: sizes, capacity, the appetite, and what older changes keep, which the planning agent has to respect (detail in sizing.md)
-              # +20: capacity has to allow for code people write, which only the planning agent can ask about
-              # +90: the one decision on design, plan and appetite is taken here, by signature or, on lite, in chat
-              "specmaker-scrum": 1345,
-              # consensus gates and LLD/HLD reconciliation (per-capability approval, drift listing);
-              # +20 for declaring contract changes, which propose alone can do;
-              # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
-              # +30: deployment and configuration values are written down, because the sprint may add nothing
-              # +5: the lite track agrees its appetite here
-              "specmaker-propose": 1380,   # +105: one approach by a fixed order, the security check of dependencies, impact first on lite
-              # +115 for building only what was approved: the rule has to be in front of the agent that writes the code,
-              # and the verifier must be handed every approved document
-              # +60 for the stop rule: it only works if the agent that keeps failing has it in view
-              # +50: stopping the clock when a turn ends, and handing a person the diffs they must read before signing;
-              # both happen at a moment when the agent would not go back to sizing.md
-              # +40: what the user accepts goes in by name, and what follows a rejection
-              "specmaker-sprint": 1385,    # +70: no second approach or fallback, and findings of the security gate are fixed, not accepted
-              # +15: wrong sizes and stops are retro facts
-              # +25: what archive does to the master, and that nobody merges its pages by hand
-              "specmaker-retro": 1095,
-              # triage discipline summarised in-skill (full rules in review-protocol.md)
-              # +75 for approving the plan with the verdict (one decision, same review), and when not to
-              # (conditional verdicts, docs-only changes)
-              "specmaker-accredit": 1175}
-    DEFAULT = 1050                         # each phase skill
-    CONVENTIONS = 1060                     # read by every phase; +10 for "what was approved, and nothing else",
-                                           # +15: the impact and the roadmap are decided by a person too
-                                           # +45 for the master (only archive changes it), the record and the drop gate,
-                                           # +10 for the appetite gate, +15 for who runs `approvers add` and the sudo commands it prints (never the agent)
-                                           # +65 for ask and sign with all their options, the commit of each decision, and the go-ahead on lite
-
-    def test_word_budgets(self) -> None:
-        over = []
-        for d in sorted((REPO / "skills").iterdir()):
-            # the one-line locate command is fixed plumbing, identical in every skill: it is not guidance
-            text = re.sub(r"```bash\nR=\$\(git rev-parse[^\n]+\n```", "", (d / "SKILL.md").read_text())
-            words = len(text.split())
-            limit = self.BUDGET.get(d.name, self.DEFAULT)
-            if words > limit:
-                over.append(f"{d.name}/SKILL.md: {words} words > {limit}")
-        conv = len((REPO / "skills/specmaker/references/conventions.md").read_text().split())
-        if conv > self.CONVENTIONS:
-            over.append(f"conventions.md: {conv} words > {self.CONVENTIONS}")
-        self.assertEqual(over, [], "review: move detail into references/ or the HOW-TO; if the text is needed, "
-                                   "raise the budget with a reason (see this class's docstring). Never cut guidance to pass.")
+    def test_no_text_names_what_is_gone(self) -> None:
+        """Old names of files, skills and commands. The design documents tell the history, so they may."""
+        old = re.compile(r"references/|review-protocol|install\.sh|npx skills|SPECMAKER_HOME|\$SM\b|"
+                         r"specmaker-(?:ideate|propose|accredit|scrum|sprint|retro)\b|specmaker (?:spec|system|coverage|list|verify|signoff)\b(?!:)|`(?:spec|system|coverage|signoff) --")
+        in_package = re.compile(r"how-to §|goldfish")
+        found = [f"{f.relative_to(REPO)}:{n}: {m[0]}" for f in [*PACKAGE.rglob("*.py"), *PACKAGE.rglob("*.md"), REPO / "README.md", *(REPO / "docs").glob("*.md")]
+                 if not f.name.startswith("design-") and f.name != "copies.py"
+                 for n, ln in enumerate(f.read_text().splitlines(), 1) if (m := old.search(ln) or (in_package.search(ln) if PACKAGE in f.parents else None))]
+        self.assertEqual(found, [])
 
 
 class CodeLayout(unittest.TestCase):
-    """The rules live in one package, ayuna_specmaker. Like the word budgets, the
-    size limits are a REVIEW TRIGGER: split a module along a real seam, or raise its limit here
-    with a reason. The layer order keeps imports one-way, so there are no import cycles."""
+    """The rules live in one package, ayuna_specmaker. The
+    size limits are those of the design (11.1). The layer order keeps imports one-way, so there are no import cycles."""
 
     CORE = PACKAGE
-    MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
+    FILE_LINES, FUNCTION_LINES, SKILL_WORDS, GUIDE_WORDS = 300, 60, 600, 1000          # design 11.1
     # lower layers never import higher ones
-    LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "workspace", "files", "model.ledger", "model.record",
+    LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "model.workspace", "files", "model.ledger", "model.record",
               "model.design_files", "model.header", "model.master", "model.oldrecords", "model.attempts", "specs", "git.states",
               "git.history", "git.compare", "git.restore", "git.without", "approvals.signers", "approvals.signature",
-              "approvals.statement", "approvals.mode", "evidence.code", "evidence.results", "system.map", "system.delta",
-              "system.contracts", "system.check", "model.parts", "roadmap", "rows", "sizing", "unknowns", "spikes", "plan_order",
-              "documents", "backlog", "gates", "checks.master", "checks.changes", "checks.challenge", "checks.template",
-              "checks.impact", "checks.experiment", "checks.dependencies", "checks.record", "checks.verifier", "hosts", "doctor",
-              "model.versions", "checks.reviews", "checks.lite", "requests", "approvals.verify", "needs", "checks.sprint",
-              "checks.accreditation", "phases", "trace", "asks.common", "checks.closing", "asks.decisions", "asks.shown",
-              "asks.design", "asks.agreed", "asks.rewind", "checks.scanners", "asks.sprint", "audit.project", "audit.statements",
-              "audit.rules", "audit.pages", "audit.pull_request", "audit.merged", "audit.report", "commands.approvers",
-              "commands.attempt", "commands.audit", "commands.changes", "commands.finish", "asks.drop", "commands.archive",
-              "commands.ask", "kinds", "commands.lifecycle", "commands.records", "commands.setup", "commands.sign",
-              "commands.sprint", "commands.status", "cli"]
+              "approvals.unfinished", "approvals.statement", "approvals.mode", "evidence.code", "evidence.results", "system.map", "system.page",
+              "system.delta", "system.contracts", "system.relations", "system.check", "model.parts", "model.roadmap", "rows",
+              "sizing", "unknowns", "spikes", "plan_order", "documents", "checks.master", "checks.changes", "checks.challenge",
+              "checks.template", "checks.impact", "checks.experiment", "checks.dependencies", "checks.record", "checks.verifier",
+              "model.versions", "guides", "instructions", "checks.reviews", "model.named", "model.backlog", "checks.backlog",
+              "checks.lite", "requests", "approvals.verify", "needs", "evidence.gates", "checks.sprint", "checks.accreditation",
+              "phases", "asks.common", "checks.closing", "asks.decisions", "asks.shown", "asks.design", "asks.agreed",
+              "asks.rewind", "checks.scanners", "evidence.trace", "forms", "asks.sprint", "audit.project", "audit.statements",
+              "audit.rules", "audit.pages", "audit.pull_request", "audit.merged", "audit.report", "asks.finish", "asks.drop",
+              "kinds", "steps", "cli.status", "cli.changes", "cli.approvers", "retro", "cli.archive", "cli.ask", "setup.line",
+              "setup.rules", "setup.block", "setup.edits", "setup.files", "cli.audit", "cli.settings", "cli.lifecycle", "cli.sign",
+              "cli.attempt", "setup.hosts", "setup.copies", "setup.isolation", "setup.doctor", "setup.move", "cli.setup", "work",
+              "cli.sprint", "cli.records", "cli.check", "cli.next", "cli.phase", "cli.gates", "cli.design", "cli.doctor",
+              "cli.parser", "cli.main"]
 
     def modules(self) -> dict:
         return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f
                 for f in sorted(self.CORE.rglob("*.py")) if not f.name.startswith("__")}
 
     def test_sizes(self) -> None:
-        over = [f"{name}: {len(f.read_text().splitlines())} lines" for name, f in self.modules().items()
-                if len(f.read_text().splitlines()) > self.MODULE_LINES]
-        self.assertEqual(over, [], "review: split the module along a real seam, or raise the limit with a reason")
+        import ast
+        over = []
+        for name, f in self.modules().items():
+            text = f.read_text()
+            if (n := len(text.splitlines())) > self.FILE_LINES:
+                over.append(f"{name}: {n} lines")
+            over += [f"{name}.{x.name}: {x.end_lineno - x.lineno + 1} lines" for x in ast.walk(ast.parse(text))
+                     if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef)) and x.end_lineno - x.lineno + 1 > self.FUNCTION_LINES]
+        guides = sorted((self.CORE / "guides").rglob("*.md"))
+        self.assertGreater(len(guides), 40)
+        for f, limit in [(self.CORE / "skill/SKILL.md", self.SKILL_WORDS), *((g, self.GUIDE_WORDS) for g in guides)]:
+            if (n := len(f.read_text().split())) > limit:
+                over.append(f"{f.relative_to(self.CORE)}: {n} words")
+        self.assertEqual(over, [], "split it by topic or responsibility, never just by size")
 
     def test_ruff_finds_nothing(self) -> None:
         r = subprocess.run([sys.executable, "-m", "ruff", "check", "--output-format", "concise"], cwd=REPO,
@@ -396,10 +307,10 @@ class CodeLayout(unittest.TestCase):
 
 
 class Tidiness(unittest.TestCase):
-    """Markdown stays tidy and every skill can locate the shared script."""
+    """Markdown stays tidy."""
 
     def markdown_files(self) -> list:
-        return [p for p in REPO.rglob("*.md") if ".git" not in p.parts]
+        return [p for p in REPO.rglob("*.md") if not {".git", ".venv"} & {*p.parts}]
 
     def test_no_empty_or_unclosed_code_blocks(self) -> None:
         problems = []
@@ -412,37 +323,6 @@ class Tidiness(unittest.TestCase):
                 if not m.group(1).strip():
                     problems.append(f"{p.relative_to(REPO)}:{text[:m.start()].count(chr(10)) + 1}: empty code block")
         self.assertEqual(problems, [])
-
-    def test_every_skill_locates_the_script(self) -> None:
-        snippets = {}
-        for d in sorted((REPO / "skills").iterdir()):
-            m = re.search(r"```bash\n(R=\$\(git rev-parse[^\n]+)\n```", (d / "SKILL.md").read_text())
-            self.assertIsNotNone(m, f"{d.name}: locate command missing")
-            snippets[d.name] = m.group(1)
-        self.assertEqual(len(set(snippets.values())), 1, "locate command differs between skills")
-        # the locate command and doctor's list of install folders name the same places
-        src = (PACKAGE / "doctor.py").read_text()
-        body = src[src.index("def skill_roots"):src.index("return uniq")]
-        doctor_dirs = set(re.findall(r'(?:project|home|cfg) / "([^"]+)"', body))
-        snip = next(iter(snippets.values()))
-        locate_dirs = set(re.findall(r'"\$(?:R|HOME|\{XDG_CONFIG_HOME:-\$HOME/\.config\})/([^"]+?)/specmaker"', snip))
-        locate_dirs |= {"opencode/skills"} if "/opencode/skills/specmaker" in snip else set()
-        plain = {d for d in doctor_dirs if d.endswith("skills") and "plugins" not in d and "cache" not in d}
-        self.assertEqual(sorted(plain - locate_dirs), [], "doctor knows install folders the locate command misses")
-        self.assertEqual(sorted(d for d in locate_dirs - plain if d != "opencode/skills"), [],
-                         "the locate command tries folders doctor does not check")
-        tmp = Path(tempfile.mkdtemp(prefix="specmaker-locate-"))
-        try:
-            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
-            subprocess.run(["bash", str(REPO / "install.sh")], cwd=tmp, check=True, capture_output=True)
-            (tmp / "src/deep").mkdir(parents=True)
-            env = {k: v for k, v in os.environ.items() if k not in ("SPECMAKER_HOME", "CLAUDE_SKILL_DIR")}
-            for name, snip in snippets.items():
-                out = subprocess.run(["bash", "-c", snip], cwd=tmp / "src/deep", capture_output=True, text=True,
-                                     env=env, check=False).stdout.strip()
-                self.assertEqual(out, ".agents/skills/specmaker", name)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

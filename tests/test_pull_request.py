@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports u
 from support import (
     ADD_REQUIREMENT,
     NO_TOPICS,
+    RETRO,
     Project,
     approved,
     built,
@@ -72,7 +73,7 @@ def merged(p: Project) -> None:
 def archived(p: Project) -> None:
     merged(p)
     p.run("phase", CID, "retro")
-    p.write(f"{C}/retro.md", "# R\n")
+    p.write(f"{C}/retro.md", RETRO)
     commit(p, "retro")
     p.run("archive", CID)
     commit(p, "archive")
@@ -131,7 +132,7 @@ class Code(Case):
         p = self.project(merged)
         p.sh("git checkout -q main && echo reverted >src/session.py && git commit -qam revert && git checkout -q -B next main")
         p.write("src/session.py", "x = 1  # AUTH-01.1\n")
-        p.write(f"{C}/retro.md", "# R\n")
+        p.write(f"{C}/retro.md", RETRO)
         commit(p)
         self.fails("src/session.py: is not covered by a signature that is new in this pull request (an earlier one is on main already")
 

@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
     BACKLOG,
+    RETRO,
     TICKED,
     VERIFIED,
     Project,
@@ -27,7 +28,7 @@ from support import (
 CID = "session-expiry"
 C = f"specmaker/changes/{CID}"
 TWO = BACKLOG.replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | More | S2 | 2 |").replace(
-    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
+    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Design**: Build\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
 DEPARTS = VERIFIED.replace("| match |", "| differs |").replace(
     "None above a Nit.", "### G1 [Major] Sessions end after 40 minutes\n- Block: areas/identity/session.md#AUTH-01\n").replace("PASS", "PASS-WITH-NOTES")
 
@@ -78,7 +79,7 @@ class Tests(Base):
         self.p.write("tests/test_session.py", "# AUTH-01.1 FAIL AUTH-01.2\n")
         self.p.write(f"{C}/backlog.md", TICKED)
         commit(self.p)
-        self.assertIn("AUTH-01.2: a test with this ID failed", self.p.run("gates", CID, "1").stdout)
+        self.assertIn("AUTH-01.2: a test with this ID failed", self.p.run("gates", CID, "1", ok=False).stdout)
         self.assertIn("AUTH-01.2 has a failing test; that can't be accepted", self.refused("--accept", "gap:AUTH-01.2", "x"))
 
     def test_only_a_run_counts_not_a_word_in_a_file(self) -> None:
@@ -107,16 +108,13 @@ class Tests(Base):
 
     def test_a_story_whose_files_did_not_change_is_accepted_by_name(self) -> None:
         self.p.write("tests/test_other.py", "# AUTH-01.1 AUTH-01.2\n")
-        built(self.p, code={})
-        self.p.write(f"{C}/sprints/sprint-01.md", (self.p.change() / "sprints/sprint-01.md").read_text().replace(
-            "## Deviations\n", "## Deviations\n- [x] tests/test_other.py - a file of its own\n"))
+        built(self.p, code={}, deviations="- [x] tests/test_other.py - a file of its own\n")
         self.assertIn("S1: none of its files changed", self.refused())
         self.p.run("ask", CID, "sprint", "1", "--accept", "unchanged:S1", "it was there")
 
     def test_a_new_ignore_line_is_shown(self) -> None:
-        built(self.p, code={"src/session.py": "x = 1\n", "tests/test_session.py": "# AUTH-01.1 AUTH-01.2\n", ".trivyignore": "# why\nCVE-2025-0001\n"})
-        sp = self.p.change() / "sprints/sprint-01.md"
-        sp.write_text(sp.read_text().replace("## Deviations\n", "## Deviations\n- [x] .trivyignore - no fix yet\n"))
+        built(self.p, code={"src/session.py": "x = 1\n", "tests/test_session.py": "# AUTH-01.1 AUTH-01.2\n", ".trivyignore": "# why\nCVE-2025-0001\n"},
+              deviations="- [x] .trivyignore - no fix yet\n")
         self.assertIn("new line in .trivyignore: CVE-2025-0001", self.p.run("ask", CID, "sprint", "1").stdout)
 
 
@@ -149,12 +147,12 @@ class Departures(Base):
             self.assertEqual("differs from the design" in p.run("ask", CID, "sprint", "2").stdout, bool(left), state)
         sign(p, "sprint", "2")                                                # still open: the master says so
         p.run("phase", CID, "retro")
-        p.write(f"{C}/retro.md", "# R\n")
+        p.write(f"{C}/retro.md", RETRO)
         commit(p)
         p.run("archive", CID)
         page = (p.tmp / "docs/design/areas/identity/session.md").read_text()
         self.assertIn("Sessions end after 40 minutes", page)
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
         p.run("audit", "--allow-unsigned")
 
 
@@ -203,7 +201,7 @@ class Unsigned(Base):
         self.assertIn("src/mate.py", out)
         p.run("phase", CID, "retro", "--accept", "early-code:all", "Kim's work")
         self.assertIn("Kim's work", (p.change() / "ledger.md").read_text())
-        p.write(f"{C}/retro.md", "# R\n")
+        p.write(f"{C}/retro.md", RETRO)
         commit(p)
         p.run("archive", CID)                                                 # accepted once
         p.run("audit", "--allow-unsigned")

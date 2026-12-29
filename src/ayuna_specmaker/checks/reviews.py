@@ -1,23 +1,23 @@
 """The reports of the design reviewers: is every change to the design reviewed, and is every finding settled?
-(design 5.1; the rules reviewers follow are in review-protocol.md)"""
+(design 5.1; the rules that reviewers follow are in guides/reviewers/rules.md)"""
 
 from __future__ import annotations
 
 import re
 
+from ..instructions import BLIND, FOLDER, for_design, problem_of
 from ..markdown import sections
 from ..model.ledger import FINDING_KINDS, agreements, entries, finding_outcomes
 from ..model.parts import new_dependencies
 from ..model.record import load_record
 from ..model.versions import Version, fingerprint, of_this_count, settled_version, stage_of, versions
+from ..model.workspace import Change, project_setting
 from ..util import Report, find_section, read, table_cells
-from ..workspace import Change, project_setting
 
 PRESETS = {"quick": ("consistency", "readiness"),
            "standard": ("zoom-out", "comprehension", "critic", "consistency", "readiness"),
            "deep": ("zoom-out", "comprehension", "critic", "consistency", "readiness", "security", "codebase")}
 MARKS = ("same", "stronger", "weaker")
-BLIND = "comprehension"                 # gets only the design, so it marks nothing
 CHALLENGER = "challenger"               # argues against what ideate asks for: a Major at most, which the user can turn down
 SENSITIVE_RE = re.compile(r"(?im)^\W*Touches login, secrets, personal data or payments\W*:\W*yes\b")
 VERDICT_RE = re.compile(r"^\s*[-*]\s*Verdict\s*:\s*(PASS-WITH-NOTES|PASS|FAIL)\b", re.MULTILINE | re.IGNORECASE)
@@ -146,7 +146,7 @@ def check_reviews(c: Change, wording_only: bool = False, accepted: tuple[str, ..
     """Everything that must be true of the reviews before a design is approved or agreed. `at_ask`: marks can only be
     accepted there, so an earlier gate just names them."""
     rep, found = Report(), versions(c)
-    prepare = f"run `check {c.id} design --prepare-review{' --wording-only' if wording_only else ''}`"
+    prepare = f"run `check {c.id} --prepare-review{' --wording-only' if wording_only else ''}`"
     if not found:
         rep.err("reviews/", f"no review was prepared: {prepare}, then dispatch the reviewers it names")
         return rep
@@ -158,6 +158,10 @@ def check_reviews(c: Change, wording_only: bool = False, accepted: tuple[str, ..
     count = of_this_count(c, found)
     for lens in needed_lenses(c, count):
         _check_report(c, last, lens, rep)
+    settled = settled_version(c, found)
+    for v in found[:-1]:                    # also the challenge of ideate, which this design was written after
+        if v in count or v.stage == "ideate" and (not settled or v.round > settled.round):
+            _check_earlier(c, v, rep)
     _check_blockers(c, count, rep)
     weak, given = weaker_items(c, found), {plain_name(x) for x in accepted}
     dropped = dropped_by_user(c)
@@ -203,8 +207,15 @@ def _first(found: list[Version], item: str) -> str:
     return next((v.items[item] for v in found if item in v.items), "")
 
 
+def instructions_name(n: int, lens: str) -> str:
+    return f"design-r{n}-{lens}"
+
+
 def _check_report(c: Change, v: Version, lens: str, rep: Report) -> None:
     name, text = report_name(v.round, lens), report_text(c, v.round, lens)
+    given_to = c.p(f"{FOLDER}/{instructions_name(v.round, lens)}.md")
+    if why := problem_of(given_to, for_design(c, lens, v.round, v.fingerprint, f"reviews/{name}", v.stage)):
+        rep.err("reviews/", f"{c.rel(given_to)} {why}: `check {c.id} --prepare-review` writes it, and a new reviewer uses it")
     if not text:
         rep.err("reviews/", f"{name} is missing: round {v.round} needs the reviewer '{lens}'")
         return
@@ -221,6 +232,16 @@ def _check_report(c: Change, v: Version, lens: str, rep: Report) -> None:
                 f"design-r{v.round}-changes.md is same, stronger or weaker")
     if v.wording_only and (off := [x for x, m in given.items() if m == "stronger"]):
         rep.err("wording-only", f"{name} marks {', '.join(off)} as stronger, so this is no wording fix: `amend`")
+
+
+def _check_earlier(c: Change, v: Version, rep: Report) -> None:
+    """The reports of an earlier round of this count still stand, so what their reviewers were told must too."""
+    for f in sorted(c.p("reviews").glob(f"accredit-r{v.round}-*.md")):
+        lens = f.stem.removeprefix(f"accredit-r{v.round}-")
+        given_to = c.p(f"{FOLDER}/{instructions_name(v.round, lens)}.md")
+        if why := problem_of(given_to, for_design(c, lens, v.round, v.fingerprint, f"reviews/{f.name}", v.stage), earlier=True):
+            rep.err("reviews/", f"{c.rel(given_to)} {why}: restore it from Git" + ("" if v.stage == "ideate" else
+                    f"; if that can't be done, delete {f.name} too, and `check {c.id} --prepare-review` names who reviews again"))
 
 
 def _check_blockers(c: Change, count: list[Version], rep: Report) -> None:

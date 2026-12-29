@@ -51,8 +51,8 @@ S=specmaker
 
 ## 1. Install
 
-Specmaker has two parts: a command that checks and records, and seven skill
-folders that your agent reads.
+Specmaker has two parts: a command, installed once per computer, and a few small files that
+the command writes into your project so that your agent uses it.
 
 **Requirements:**
 
@@ -60,132 +60,57 @@ folders that your agent reads.
 - [uv](https://docs.astral.sh/uv/), which installs the command and fetches
   Python 3.12 if you don't have it
 - **OpenSSH 8.1+** (`ssh-keygen -Y`), which signs and verifies human approvals.
-  macOS ships it; on Linux and WSL2 install `openssh-client`. The installer
-  refuses to continue without it.
+  macOS ships it; on Linux and WSL2 install `openssh-client`.
 - Git: specmaker compares Git states to tell which code belongs to a change
 
-**Install the command first**, once per computer, whichever way you add the skills:
+### 1a. The command
 
 ```bash
-uv tool install git+https://github.com/ayunaoss/ayuna-specmaker
+uv tool install ayuna-specmaker
 ```
 
 If your shell then can't find `specmaker`, run `uv tool update-shell` and
-open a new terminal. Use the full name when you install: `specmaker` on PyPI is
-an unrelated project.
+open a new terminal.
 
-**Then the skills.** Install **all seven**: every phase skill needs the core
-`specmaker` skill beside it. The repository is
-[github.com/ayunaoss/ayuna-specmaker](https://github.com/ayunaoss/ayuna-specmaker).
+**The package is `ayuna-specmaker`.** `specmaker` on PyPI is an unrelated project, so
+`uvx specmaker` would run something else. Without installing, use
+`uvx ayuna-specmaker@<version>`.
 
-### 1a. With the skills CLI (any agent)
+### 1b. Your project
 
-[`npx skills`](https://skills.sh) works for OpenCode, Claude Code, Codex,
-Cursor and many more. `bunx skills` also works if you use Bun.
+In the project's root, name the tools your team uses:
 
 ```bash
-npx skills add ayunaoss/ayuna-specmaker --skill '*' -a opencode -a claude-code
+specmaker init --tools claude,opencode,codex,antigravity
 ```
 
-What you get (verified with skills 1.9.0):
+**A person runs this**, not the agent, because it writes the rules that say what the agent may do.
+It creates the workspace (§3) and sets up each tool:
 
-```text
-.agents/skills/specmaker ... specmaker-sprint     <- real folders (OpenCode, Codex, Cursor read these)
-.claude/skills/specmaker -> ../../.agents/skills/specmaker   <- symlinks for Claude Code
-skills-lock.json                                  <- lets `npx skills update` / `check` track versions
-```
+| Tool | The skill | Instructions | Command rules | You type |
+|---|---|---|---|---|
+| OpenCode | `.agents/skills/specmaker/SKILL.md` | `AGENTS.md` | `opencode.json` | `@specmaker` |
+| Codex | the same file | `AGENTS.md` | `.codex/rules/specmaker.rules`, read in trusted projects | `$specmaker` |
+| Antigravity | the same file | `AGENTS.md` | your own settings: `init` prints the lines to add | `/specmaker` |
+| Claude Code | `.claude/skills/specmaker`, a link to the same folder | `CLAUDE.md` if there is one, else `AGENTS.md` | `.claude/settings.json` | `/specmaker` |
 
-- Without `--skill '*'` the CLI asks which skills to install. Pick all seven;
-  `--skill '*'` installs them all.
-- Add `-g` for a global install.
-- To move to a new release, see [1g](#1g-update); to uninstall, see
-  [1f](#1f-uninstall).
+- **The skill is one short file.** The guides, the instructions for reviewers and the templates come from
+  the command (`specmaker next`, `specmaker guide <topic>`), so they always match its version.
+- **The block in `AGENTS.md`** tells the agent to run `specmaker next` first. Without it, agents often
+  answer questions about `specmaker/` from the files directly, and skip the rules. The rest of the
+  file is never touched.
+- **The command rules** forbid the agent `sign`, `approvers add`, `init`, `update` and `uninstall`,
+  make it ask before `gates`, because that runs your project's own commands, and allow the others by
+  name. They match the text of a command, so they prevent accidents; the signing key is the real
+  control (§4.5).
+- `init` shows each change to a settings file and asks first. It also prints what each tool and its
+  sandbox need from you, and lists old copies of specmaker that an agent might load instead.
+- **Claude Code and Codex use the rules only in a folder you trust.** Start the tool there once, on each
+  computer, and accept. Until then Claude Code asks before every `specmaker` command, and a run without a
+  person can't use it.
+- Without `--tools` it uses the tools recorded in `project.md`. Run it again to add a tool.
 
-### 1b. As a Claude Code plugin
-
-```bash
-claude plugin marketplace add ayunaoss/ayuna-specmaker
-```
-
-```bash
-claude plugin install specmaker@ayuna
-```
-
-In a session, use `/plugin marketplace add ayunaoss/ayuna-specmaker`, then
-`/plugin install specmaker@ayuna`. The repository root is both the plugin and a
-one-plugin marketplace named `ayuna`. `claude plugin validate .` passes on it.
-
-### 1c. As a Codex plugin
-
-The repository is a Codex plugin (`.codex-plugin/plugin.json`) and a
-one-plugin marketplace (`.agents/plugins/marketplace.json`):
-
-```bash
-codex plugin marketplace add ayunaoss/ayuna-specmaker
-```
-
-Then install `specmaker` from the `ayuna` marketplace in the Codex plugin
-browser, or enable it per project in `.codex/config.toml`:
-
-```toml
-[plugins."specmaker@ayuna"]
-enabled = true
-```
-
-Codex also reads the plain skills in `.agents/skills/`, so 1a or 1e works
-without the plugin.
-
-### 1d. As an Antigravity plugin
-
-The repository is an Antigravity plugin (`.antigravity-plugin/plugin.json`):
-
-```bash
-agy plugin install https://github.com/ayunaoss/ayuna-specmaker
-```
-
-From a clone, `agy plugin install ../ayuna-specmaker` works too. Antigravity
-also reads `.agents/skills/` in the workspace, and `~/.gemini/config/skills/`
-globally (1e, `--agent antigravity --global`).
-
-### 1e. From a clone, with install.sh (no Node needed)
-
-```bash
-git clone https://github.com/ayunaoss/ayuna-specmaker.git
-cd your-project
-```
-
-Then pick the line for your agent:
-
-```bash
-../ayuna-specmaker/install.sh                             # -> .agents/skills/ (default: OpenCode, Codex, Cursor and others)
-```
-
-```bash
-../ayuna-specmaker/install.sh --global                    # -> ~/.agents/skills/
-```
-
-```bash
-../ayuna-specmaker/install.sh --agent claude              # -> .claude/skills/
-```
-
-```bash
-../ayuna-specmaker/install.sh --agent opencode            # -> .opencode/skills/ (OpenCode-only folder)
-```
-
-```bash
-../ayuna-specmaker/install.sh --agent antigravity --global  # -> ~/.gemini/config/skills/
-```
-
-Useful options:
-
-| Option | Effect |
-|---|---|
-| `--link` | Symlink instead of copying, so `git pull` in the specmaker repo updates you |
-| `--explicit-only` | The agent loads specmaker skills only when you name them; they never auto-trigger. In Claude Code this also stops the core skill from loading a phase skill for you, so name each phase yourself (`/specmaker-propose` and so on) |
-| `--dry-run` | Show what would be installed |
-| `--uninstall` | Remove the seven specmaker skill folders from the target; other skills in the folder are left alone |
-
-Check the result, whichever way you installed:
+Commit these files: the whole team then works the same way. Check the result:
 
 ```bash
 specmaker doctor
@@ -193,146 +118,94 @@ specmaker doctor
 
 ```text
 PASS  python        3.12.16
-PASS  openssh       9.6
+PASS  openssh       10.0
 PASS  git           found
-PASS  command       specmaker 0.5.0
-PASS  skills        in /home/alex/shop/.agents/skills
-WARN  copies        /home/alex/.claude/skills/specmaker is version 0.0.9; an agent may load it instead of 0.5.0: update or remove it
-WARN  workspace     no specmaker/project.md here: run `init` in the project root
+PASS  command       specmaker 0.5.0, from the package ayuna-specmaker. `uvx specmaker` would run another project
+PASS  workspace     specmaker/
+PASS  version line  1.0, and this is specmaker 0.5.0
+PASS  tools         the skill, the blocks and the command rules are up to date for Claude Code, OpenCode
 ...
-0 failure(s), 2 warning(s)
+WARN  quality gates project.md still has the placeholder test command
+...
+0 failure(s), 5 warning(s)
 ```
 
-`doctor` checks the requirements, that all seven skills sit side by side at
-one version, and other installed copies an agent might load instead. After
-`init` it also checks the workspace: approvers for signed gates, the
-`AGENTS.md`/`CLAUDE.md` block, and the Quality Gates placeholder. It exits 1 on
-any FAIL.
+It exits 1 on any FAIL. Its warnings say what is left to do.
 
-The skills must stay **side by side** in the same folder. The phase skills reach
-the shared references through the `specmaker` folder next to them.
+### 1c. Update
 
-Some harnesses, OpenCode 2.x included, hand a skill's text to the agent without
-saying where its folder is. Each specmaker skill therefore starts with a short
-command that looks in these standard locations, in order:
+The command and the project's files are updated separately:
 
-- `$SPECMAKER_HOME`
-- the project's `.opencode/skills`, `.agents/skills` or `.claude/skills`
-- the global `~/.config/opencode/skills`, `~/.agents/skills`,
-  `~/.claude/skills` or `~/.gemini/config/skills`
-- plugin installs: Claude Code, Codex and Antigravity plugin folders
+```bash
+uv tool upgrade ayuna-specmaker
+specmaker update
+```
 
-If you install somewhere else (`--target DIR`), set
-`SPECMAKER_HOME=/abs/path/to/skills/specmaker` in the environment you start
-your agent from.
+`update` brings the skill, the blocks and the command rules to the installed version. It shows every
+change and asks; what someone edited is kept unless you agree. It never touches changes, approvals or
+the design, and running it twice changes nothing. Its files count as code, so give them a pull request
+of their own. Then start a new agent session.
 
-### 1f. Uninstall
+**Version lines.** `project.md` records the line the project works with, such as 1.0. Releases within a line are
+interchangeable. With a program of another line, commands that write stop and print the command that
+installs the right one. `update` moves a project to a newer line, but not while a sprint is
+active, a request is open or a review isn't signed yet.
 
-Remove the skills the way you installed them:
+**From 0.5.0 or older:** finish your open changes with that version first. This one can't read them.
+On such a workspace `init` stops and changes nothing.
 
-| Installed with | Uninstall |
-|---|---|
-| 1a, the skills CLI | `npx skills remove`, then choose the seven `specmaker*` skills (add `-g` for a global install). `npx skills remove --all` removes every skill the CLI manages, not only these |
-| 1b, a Claude Code plugin | `claude plugin uninstall specmaker@ayuna`, and optionally `claude plugin marketplace remove ayuna` |
-| 1c, a Codex plugin | Remove the `[plugins."specmaker@ayuna"]` entry from `.codex/config.toml`, or uninstall it in the plugin browser |
-| 1d, an Antigravity plugin | Uninstall it with Antigravity's plugin command (`agy plugin --help` lists it) |
-| 1e, `install.sh` | `../ayuna-specmaker/install.sh --uninstall`, with the same `--agent`, `--global` or `--target` you installed with; add `--dry-run` to see what it would remove |
+### 1d. Uninstall
 
-`install.sh --uninstall` removes only the seven specmaker folders (copied or
-linked), plus links into the specmaker repository that a `git pull` left
-dangling. Other skills in the same folder are left alone. If the skills folder
-is then empty, it is removed too, along with the default `.agents/` around it.
+```bash
+specmaker uninstall                      # in each project, first
+uv tool uninstall ayuna-specmaker        # then the command, on each computer
+```
 
-**What an uninstall leaves, on purpose:**
+`uninstall` takes out exactly what `init` wrote: the skill, the block between
+`<!-- specmaker:start -->` and `<!-- specmaker:end -->`, and the command rules. It shows every change
+and asks. An `AGENTS.md` that is empty without the block is deleted, and one whose last line had no end keeps
+the one that `init` gave it. For Antigravity it names the lines to take out of your own settings.
 
-- **The project's `docs/design/` folder:** the design and every decision record.
-  It is ordinary documentation and stays useful without specmaker.
-- **The project's `specmaker/` folder:** changes, approvals and the archive.
-  Nothing in an uninstall touches it. Remove it yourself
-  (`git rm -r specmaker`) only if you are dropping specmaker for good.
-- **The block in `AGENTS.md` and `CLAUDE.md`:** delete the lines from
-  `<!-- specmaker:start -->` to `<!-- specmaker:end -->`. Without the skills,
-  that block tells agents to load a skill that is not there.
-- **Two things outside the repository:** the signer list for signed gates
-  (`~/.config/specmaker/allowed_signers`, `/etc/specmaker/allowed_signers`, or
-  the file named by `SPECMAKER_ALLOWED_SIGNERS`) and the reviewer-isolation
-  state in `~/.cache/specmaker/`. Keep the signer list if you may reinstall,
-  because it is what verifies signed history. The cache can be deleted freely.
+**What stays, on purpose:**
 
-- **The command:** remove it with `uv tool uninstall ayuna-specmaker`.
-
-**Reinstalling** is the same as installing (1a to 1e). Changes made with
-this version carry on where they were.
-Run `doctor`, then `status`, to confirm.
-
-### 1g. Update
-
-You don't need to uninstall to move to a new release. Coming from 0.5.0 or older,
-install the command first (section 1); later, `uv tool upgrade ayuna-specmaker`
-updates it. Then update the skills the way you installed them. `doctor` reports it if the two are at different versions.
-
-| Installed with | Harnesses | Update |
-|---|---|---|
-| 1a, the skills CLI | OpenCode, Claude Code, Codex, Cursor and others | `npx skills update --source ayunaoss/ayuna-specmaker` (add `-g` for a global install). Plain `npx skills update` updates every skill the CLI manages. `npx skills check` shows what is out of date without changing anything |
-| 1b, a Claude Code plugin | Claude Code | `claude plugin marketplace update ayuna`, then `claude plugin update specmaker@ayuna` |
-| 1c, a Codex plugin | Codex | `codex plugin marketplace upgrade ayuna`, then check the version (below) |
-| 1d, an Antigravity plugin | Antigravity | No update command is documented: run `agy plugin install https://github.com/ayunaoss/ayuna-specmaker` again, then check the version (below) |
-| 1e, `install.sh` | Any | `git -C ../ayuna-specmaker pull`, then the same install command with `--force`. With `--link`, the pull alone is enough |
-
-Then, for every harness:
-
-1. Start a new agent session, so that it loads the new skill text. In a running
-   Claude Code session, `/reload-plugins` does the same for the plugin.
-2. Ask the agent to run `doctor`. Its `command` and `skills` lines show what
-   is in use, and it warns about an older copy in another folder that an agent might load
-   instead.
-3. If the skills are committed in your repository, commit the updated folders
-   (and `skills-lock.json`), so that the whole team moves together.
-
-Notes per harness:
-
-- **Claude Code:** automatic updates are off by default for third-party
-  marketplaces. Turn them on for `ayuna` under `/plugin` → Marketplaces if you
-  want them.
-- **Codex:** its documentation does not say whether the upgrade also refreshes a
-  plugin that is already installed. If `doctor` still shows the old version, run
-  `codex plugin add specmaker@ayuna`.
-- **Antigravity:** its documentation does not say whether installing again
-  replaces the old version. If `doctor` still shows it, uninstall the plugin
-  (1f) and install it again.
-- **`install.sh`:** `--force` replaces only the seven specmaker folders,
-  including any edits you made in them. Pass the options you installed with
-  again (`--agent`, `--global`, `--target`, `--explicit-only`).
-
-**What an update leaves alone:** your project's `docs/design/` and `specmaker/`
-folders, `AGENTS.md` and `CLAUDE.md`, and the signer list. There is no need to
-run `init` again. **Coming from 0.5.0 or older, first finish your open changes
-with that version:** this one can't read them, and it doesn't convert their specs. `doctor` names anything that needs a hand, for example a pending
-cold-read prompt written by an older version.
+- **`docs/design/`:** the design and every decision record. It is ordinary documentation.
+- **`specmaker/`:** changes, approvals and the archive. `audit` still works. To delete the record too:
+  `git rm -r specmaker docs/design`.
+- **Outside the repository:** the list of approvers (`~/.config/specmaker/allowed_signers`,
+  `/etc/specmaker/allowed_signers`, or the file named by `SPECMAKER_ALLOWED_SIGNERS`) and the results of the
+  isolation probe in `~/.cache/specmaker/`. Keep the list if you may come back, because it verifies
+  signed history. The cache can be deleted freely.
 
 ## 2. Talk to specmaker
 
-There are no slash commands. You talk to the agent, and it loads the right skill:
+You talk to the agent, and it loads the skill:
 
-- **By name** (most reliable):
-  - OpenCode: write `@specmaker` (or `@specmaker-sprint` and so on) in your
-    message.
-  - Claude Code with skills in `.claude/skills`: `/specmaker`,
-    `/specmaker-sprint` and so on.
-  - Claude Code with the plugin: `/specmaker:specmaker`,
-    `/specmaker:specmaker-sprint` and so on (plugin skills are namespaced).
-- **By intent:** the skill descriptions make the agent pick them up when you say
+- **By name** (most reliable): `@specmaker` in OpenCode, `/specmaker` in Claude Code and
+  Antigravity, `$specmaker` in Codex.
+- **By intent:** the agent picks the skill up when you say
   things like "let's design this feature with specmaker" or "where are we on the
-  session change?". If you installed with `--explicit-only`, use names.
+  session change?".
 
 Good opening messages:
 
 ```text
 @specmaker I want to add idle session timeouts to Acme Notes. Tokens never expire today.
 @specmaker where are we?
-@specmaker-sprint start sprint 2 of idle-session-timeout
-@specmaker-retro check identity/session for drift
+@specmaker start sprint 2 of idle-session-timeout
+@specmaker check identity/session for drift
 ```
+
+**What the agent does first**, in every session and at every change of phase, is run `S next`. Without an ID
+it lists the active changes and the features that are free to start. With one it prints the state of the change,
+what blocks it, the step to take and the guide for that step:
+
+```bash
+S next idle-session-timeout            # state, step and guide
+S next idle-session-timeout --brief    # without the guide, when the agent still has it
+S guide                                # all guides, topics and forms; `S guide sizing` prints one
+```
+
+You can run the same commands to see what the agent sees.
 
 ## 3. Set up a project
 
@@ -340,35 +213,27 @@ Good opening messages:
 @specmaker set this project up
 ```
 
-The agent runs `S init`, which creates:
+The setup itself is yours: `specmaker init --tools ...` (§1b). It creates:
 
 ```text
-AGENTS.md        <- a short marked block telling any agent to load the specmaker skill first
+.agents/skills/specmaker/SKILL.md, AGENTS.md, and the command rules of your tools
 docs/design/
   README.md      <- the master design: how the system is now, and the list of its pages
   decisions/     <- one decision record per change: why it is so
 specmaker/
-  project.md     <- charter template
+  project.md     <- charter template, with the version line and the tools
   changes/  archive/
 ```
 
 The **master design** in `docs/design/` describes the system as built. Each
 capability gets its page under `areas/`, and `components.md` holds the optional
 system map (§18). Nobody edits these pages by hand: a change proposes the exact new text
-in its record, you approve it, and `archive` copies it in. The format is in
-[`record-format.md`](../skills/specmaker/references/record-format.md).
+in its record, you approve it, and `archive` copies it in. `S guide page-format` prints
+the format.
 If `docs/design/` already holds other files, `init` lists them and stops: move
 them elsewhere first.
 
-The `AGENTS.md` block matters. Without it, agents often answer questions about
-`specmaker/` by reading the files directly and skip the skills, and with them
-the rules and the script. We observed this in testing with OpenCode. If the
-project also has a `CLAUDE.md`, the block is written to both files: Claude Code
-reads `AGENTS.md` only when there is no `CLAUDE.md`.
-Re-running `init` refreshes the block and never touches the rest of the file.
-Use `--no-agents-md` to skip it.
-
-It then fills in `project.md` with you. The section that matters most is
+The agent then fills in `project.md` with you. The section that matters most is
 **Quality Gates**: commands that must exit 0 before any sprint can be signed.
 The script runs them itself; the agent does not just claim they passed. At least one
 of them writes its test results as a JUnit XML file, named after the arrow. The script
@@ -444,8 +309,7 @@ example: [`examples/acme-notes/specmaker/project.md`](../examples/acme-notes/spe
 Commit `docs/design/` and `specmaker/`. They are meant to live in the repository
 next to the code.
 
-**Naming.** Every phase names things by the specmaker naming guide,
-[`skills/specmaker/references/naming.md`](../skills/specmaker/references/naming.md):
+**Naming.** Every phase names things by the specmaker naming guide (`S guide naming`):
 
 - English names, in each language's standard casing
 - short, descriptive names without abbreviations
@@ -454,7 +318,7 @@ next to the code.
 - functions named `action + context` (`getUserMessages`, `get_user_messages`)
 - singular and plural matched
 
-It has a casing table and examples for TypeScript, Python, Go, Java, Kotlin,
+`S guide naming-functions` and `S guide casing` add examples and a casing table for TypeScript, Python, Go, Java, Kotlin,
 C#, Rust, Swift, C++, Ruby, PHP and SQL. Your repository's own rules win. List
 the exceptions under `project.md` → Conventions:
 
@@ -545,7 +409,7 @@ S phase idle-session-timeout propose
 ### 4.3 Propose → decisions, build plan, changes to the design
 
 ```text
-@specmaker-propose
+@specmaker the sections are settled: go on with the design
 ```
 
 The agent works in this order:
@@ -560,8 +424,7 @@ The agent works in this order:
    (with a tripwire). Probes run before the review and need no approval, so
    their answers shape the design while changing it is still an edit.
    `check <id> design` fails a row without a class or an answer, and a probe
-   without an answered note. Details:
-   [unknowns.md](../skills/specmaker/references/unknowns.md); a replayed example:
+   without an answered note. Details: `S guide unknowns`; a replayed example:
    [the unknowns walkthrough](walkthrough-unknowns.md).
 2. **Decisions (section 6):** `D1`, `D2`… with why, who decided and the
    consequences. One that is costly to reverse, here server-side records versus
@@ -603,7 +466,7 @@ Result: [the record](../examples/acme-notes/docs/design/decisions/idle-session-t
 ### 4.4 Accredit → reviews
 
 ```text
-@specmaker-accredit
+@specmaker have it reviewed
 ```
 
 1. The agent runs `S check idle-session-timeout design --prepare-review`. The script
@@ -616,16 +479,20 @@ Result: [the record](../examples/acme-notes/docs/design/decisions/idle-session-t
      reviewer consistency -> reviews/accredit-r1-consistency.md
      reviewer readiness -> reviews/accredit-r1-readiness.md
      reviewer security -> reviews/accredit-r1-security.md
+   each gets exactly this prompt, with the name of its own file in reviews/instructions/:
+     Read specmaker/changes/idle-session-timeout/reviews/instructions/design-r1-consistency.md and do exactly what it says.
    ```
 
 2. It tells you how many reviewers will run, and spawns them. They are **fresh
    sessions**: they see only the files, the ledger and the charter, never your
-   conversation.
+   conversation. The script writes the instructions of each one, so the author of the
+   design doesn't decide what a reviewer is told. `ask` and `sign` check that nobody changed them.
 3. Each reviewer reads the whole design and marks every item on the list as **same**,
    **stronger** or **weaker**. That way no requirement gets softer unnoticed, not even
    in the third round of fixes. One "weaker" stays open until the item is
    restored or you accept it by name.
-4. The agent walks you through each Blocker or Major, one at a time (see
+4. The same command, run again, counts the findings, lists what isn't settled and says whether another
+   round is due. The agent walks you through each Blocker or Major, one at a time (see
    [§9](#9-handle-review-findings)). Any edit after a review gets reviewed again.
 
 There is no verdict in this phase. When every finding is settled, the change moves
@@ -645,17 +512,18 @@ Results: [`reviews/`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-s
 ### 4.5 Scrum → `backlog.md`
 
 ```text
-@specmaker-scrum sprints are 2 days, capacity about 5 points
+@specmaker plan it: sprints are 2 days, capacity about 5 points
 ```
 
 The agent turns the record's phases into stories. The epic is the roadmap milestone
 (§19) and the feature is the change itself, so a backlog needs neither; a large
 one may still group its stories under `## E1` and `### F1` headings. Each story
-lists the scenario IDs it **covers**, and each task lists its **files**:
+lists the scenario IDs it **covers** and the parts of the **design** it builds, and each task lists its **files**:
 
 ```markdown
 #### S1 - As a team member, I want idle sessions to end, so that a token left on a shared laptop stops working
 - **Covers**: SESS-02.1, SESS-02.2, SESS-02.3
+- **Design**: D1, D3, SESS-02, identity/session Data, identity/session Flows and errors
 - **Size**: M
 - **Priority**: Must
 - **Depends**: S3
@@ -676,6 +544,7 @@ lists the scenario IDs it **covers**, and each task lists its **files**:
 - has a story larger than L, a sprint over its capacity, or more sprints than
   the appetite
 - leaves a scenario uncovered
+- has a story without a `**Design**` line, or one that names something the design doesn't have
 - has a task without files
 - has a story without a `**Depends**` line or a task without `needs:` (`none` is an answer)
 - has a dependency cycle, or a dependency planned in a later sprint
@@ -701,7 +570,7 @@ The limits do not depend on how fast the agent writes. They are starting points:
 adjust them from what your retros show. Points leave out the effort of writing
 code, so if people write much of it, set a capacity that allows for that.
 
-Details: [sizing.md](../skills/specmaker/references/sizing.md).
+Details: `S guide sizing`.
 
 **One decision starts the build.** Nothing is built until you approve the design, the
 complete plan and the appetite, all in one signature. The agent asks:
@@ -716,7 +585,7 @@ To decide: the design and plan of idle-session-timeout
   design file: record
   changes in areas/identity/session.md: modified SESS-02
   ...
-  reviews: 1 round(s), preset quick, 4 report(s) in the last one
+  reviews: 2 round(s), preset quick, 4 report(s) in the last one
   sprint 1: S3 (XS, 3 file(s)) Enabler: injectable UTC clock for the session store
   sprint 1: S1 (M, 2 file(s)) As a team member, I want idle sessions to end, ...
   sprint 2: S2 (S, 2 file(s)) As a security officer, I want every session to end ...
@@ -803,11 +672,12 @@ Result: [`backlog.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-
 ### 4.6 Sprint → code, evidence, signature
 
 ```text
-@specmaker-sprint start sprint 1
+@specmaker start sprint 1
 ```
 
 ```bash
-S sprint-start idle-session-timeout 1    # records where the code stood
+S sprint-start idle-session-timeout 1    # records where the code stood, and writes sprints/sprint-01.md
+S next idle-session-timeout              # the work packet of the first story
 ```
 
 `sprint-start` refuses if code changed since the last signature that no approved
@@ -825,8 +695,12 @@ For each story, the agent:
 1. writes failing tests with the scenario IDs in their names
 2. implements the code
 3. runs the tests
-4. ticks the tasks
-5. logs progress in `sprints/sprint-01.md`
+4. reports the tasks: `S next idle-session-timeout --done T3.1 T3.2`
+
+The **work packet** holds the story, its tasks and scenarios, the text of the design it names and the files it
+may change. `--done` ticks the tasks, logs them in `sprints/sprint-01.md` and prints what follows; the last
+task closes the story and starts the clock of the next. It refuses while a file outside the story changed
+without being recorded, a deviation is open, or the story is stopped. Tasks of a person are never ticked this way.
 
 When the same problem has failed three times, or the agent has worked on a story
 for six hours (time spent waiting for you does not count), it stops and asks you
@@ -842,9 +716,12 @@ records a deviation (see [§13](#13-handle-deviations-and-change-requests)).
 Then it collects evidence:
 
 ```bash
-S gates idle-session-timeout 1     # runs the Quality Gates and reads which scenarios passed
-S trace idle-session-timeout       # scenario -> story -> result -> test
+S gates idle-session-timeout 1
 ```
+
+It runs the Quality Gates and reads which scenarios passed, writes the trace (scenario → story → result → test),
+checks the sprint and then writes the verifier's instructions. It stops at the first thing to correct, so no
+verifier looks at a sprint that isn't ready.
 
 A **fresh-context verifier** compares the record with the diff and
 the tests, in both directions: is everything the design fixes built with the
@@ -861,7 +738,7 @@ S ask idle-session-timeout sprint 1
 To decide: sprint 1 of idle-session-timeout
   stories: S3, S1
   changed files: 3
-  a person reads the code of S1 (M): git diff 34a5171959 -- src/notes/session.py tests/test_session.py
+  a person reads the code of S1 (M): git diff 34a5171959... -- src/notes/session.py tests/test_session.py
 ```
 
 **Read the code of every M and L story before you sign**, with the `git diff` command
@@ -871,6 +748,7 @@ approved. For XS and S stories the evidence is enough.
 `ask` refuses if:
 
 - a task is open, or a deviation is unresolved
+- the sprint file still has an empty field: TL;DR, scenarios verified by hand, known issues, demo
 - a gate failed, or the code changed since the gates or the verifier ran
 - the verifier said FAIL, or its report has no Design conformance table
 - the design was edited, or a file outside the plan changed without being recorded
@@ -899,15 +777,16 @@ Results: [`sprints/`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-s
 ### 4.7 Retro → lessons, archive
 
 ```text
-@specmaker-retro
+@specmaker close it with a retro
 ```
 
 The agent:
 
-1. gathers metrics (points, appetite, wrong sizes, stops, review findings, deviations, gate failures)
-2. asks what helped and what hurt
+1. runs `S phase idle-session-timeout retro`, which writes `retro.md` with the facts filled in (points, appetite, stops,
+   review findings, deviations, gate failures)
+2. asks what helped and what hurt, and fills in the rest; `archive` refuses empty fields
 3. proposes exact `project.md` rule edits for you to accept
-4. runs `S phase idle-session-timeout retro`, then
+4. archives the change:
 
 ```bash
 S archive idle-session-timeout --dry-run
@@ -945,7 +824,7 @@ Differences from the full track:
 | 2, 5 or 7 reviewers by preset; `security` also for login, secrets, personal data or payments | consistency and readiness; `security` for a new dependency or service |
 | appetite: 3 sprints by default | 1 sprint of at most 5 points |
 | you sign the design with its plan, then each sprint | you say yes in chat, and sign **once**, after the sprint |
-| retro: metrics table, what helped and hurt, lessons | a short `retro-lite.md`: what shipped, drift, one lesson (or `none: <why>`) |
+| retro: metrics table, what helped and hurt, lessons | a short form: what shipped, drift, one lesson (or `none: <why>`) |
 
 Before the build, the agent shows you the design, the review and the plan, and asks. Your
 answer goes on record in your words:
@@ -994,7 +873,7 @@ change.
 
 The agent:
 
-1. runs `S init` and fills `project.md` from what it can see (CI config, test
+1. asks you to run `specmaker init` (§1b) and fills `project.md` from what it can see (CI config, test
    command, stack), asking about anything it cannot verify
 2. runs `S new baseline-session --track lite --kind docs`: a change of the design that
    builds nothing
@@ -1046,7 +925,7 @@ attempt.
 ### Start again without `specmaker/`
 
 `docs/design/` is complete without the `specmaker/` folder. If that folder is
-gone, `S init` keeps the design as it is and creates a new, empty workspace:
+gone, `specmaker init` keeps the design as it is and creates a new, empty workspace:
 
 - The records that are there become history. They must be on your main branch
   unchanged. `init` lists them in `specmaker/old-records.json`; don't edit
@@ -1072,16 +951,17 @@ stopped:
 S status
 # idle-session-timeout - Idle session timeout
 #   track full, phase SPRINT, decisions: signed
-#   artifacts: record, backlog.md, retro.md (missing), 2 requirement(s), 3 decision(s), 9 review(s)
+#   artifacts: record, backlog.md, retro.md (missing), 2 requirement(s), 3 decision(s), 10 review(s)
 #   design: approved by Alex Chen at 2026-11-06T... (approvals/001-design.json)
 #   backlog: 2/3 stories, 4/6 tasks, 2 sprint(s) planned
 #   appetite: at most 3 sprint(s), 5 points each
 #   sprint 1: signed-off by Alex Chen
 #   sprint 2: active
-#   next: Continue sprint 2 (skill: specmaker-sprint); ...
+#   next: Build S2 of sprint 2; ...
 ```
 
-The agent also reads `ledger.md`, so it knows what was decided. A half-written
+`S next idle-session-timeout` adds the guide for that step, and in a sprint the work packet. `S status` without an ID
+lists all changes. The agent also reads `ledger.md`, so it knows what was decided. A half-written
 record keeps its open questions in section 4, and the next session starts from
 those.
 
@@ -1149,13 +1029,9 @@ names a new dependency or service and, on full, when it says that login, secrets
 personal data or payments are touched. The agent always states the reviewer count before
 dispatching. Check that number before you say yes.
 
-**What the skills cost in context.** Only the short descriptions of the seven
-skills are always loaded, about 1,100 tokens in all. A phase then loads its own
-`SKILL.md` plus the shared rules it names first: `conventions.md`, and
-`review-protocol.md` for the review phases. No phase loads more than about
-6,500 tokens, once. Reviewers load their
-own persona file, in their own fresh context. A test holds a ceiling on each
-phase's load, so a skill that grows past it gets noticed.
+**What specmaker costs in context.** Only the short description of the one skill is always
+loaded. The skill has at most 600 words and each guide at most 1,000; `next` prints the one that is needed now.
+Reviewers load their own instructions, in their own fresh context.
 
 **Different reviewer model in OpenCode (optional).** Define a subagent and tell
 specmaker to use it. Create `.opencode/agents/reviewer.md`:
@@ -1166,7 +1042,7 @@ description: Fresh-context specmaker reviewer. Reads only the files it is given 
 mode: subagent
 model: <provider>/<model>
 ---
-You are a fresh-context reviewer. Follow the persona and rules files named in your prompt exactly.
+You are a fresh-context reviewer. Follow the instruction file named in your prompt exactly.
 ```
 
 Then add this line to `project.md` under Review Policy:
@@ -1202,12 +1078,11 @@ stored, outside the repository, so a reviewer reading files cannot find it.
 
 If your agent cannot spawn subagents, or the isolation probe finds that a
 "fresh" reviewer can see your chat, the agent will not review the design in its
-own context. Instead it writes the reviewer prompt to a file and asks you to run
-it in a new session:
+own context. Instead it asks you to open a new session for each reviewer:
 
 ```text
 Agent: I can't run an isolated reviewer here. Open a NEW session in this project and send:
-       Run the reviewer prompt in specmaker/changes/idle-session-timeout/reviews/pending/accredit-r1-readiness.prompt.md
+       Read specmaker/changes/idle-session-timeout/reviews/instructions/design-r1-readiness.md and do exactly what it says.
        Tell me when the report exists.
 ```
 
@@ -1244,13 +1119,13 @@ Scenario: SESS-02.3 Idle session expires
 A scenario that only a person can check is accepted by name when the sprint is asked for
 approval: `--accept gap:SESS-02.3 "<how it was checked, and by whom>"`.
 
-Before the tests run, `trace` and `coverage` look for the IDs in test files: files whose path
+Before the tests run, `trace` looks for the IDs in test files: files whose path
 contains `test/`, `tests/`, `__tests__/`, `spec/`, `specs/`, `e2e/`, `it/` or `integration/`, whose name
 starts with `test_`, or ends in `test`, `tests`, `spec` or `steps` after a `.`, `_` or `-`, or in `Test` or `Tests`, and `.feature` files:
 
 ```bash
 S trace idle-session-timeout              # this change's scenarios
-S coverage --capability identity/session  # all scenarios of the master
+S trace --capability identity/session     # all scenarios of the master; without --capability, of all pages
 ```
 
 ## 13. Handle deviations and change requests
@@ -1285,8 +1160,7 @@ ERROR   boundary: src/unplanned.py changed but is outside the sprint's task file
 Requests that arrive mid-implementation and edit the design straight away are
 the main reason spec-driven projects drift. Specmaker handles them in four
 steps: **record**, **freeze**, **batch**, and **apply deliberately**. The full
-strategy is in
-[`skills/specmaker/references/change-requests.md`](../skills/specmaker/references/change-requests.md).
+strategy: `S guide requests`.
 
 **1. Record it.** It is parked, and nothing else changes.
 
@@ -1442,7 +1316,7 @@ E1,Epic,Sessions end when they should,,,,,,,,idle-session-timeout,
 F1,Feature,Idle expiry,E1,,,,,,,idle-session-timeout,
 F2,Feature,Absolute lifetime,E1,,,,,,,idle-session-timeout,
 S3,Enabler,Enabler: injectable UTC clock for the session store,F1,1,Must,1,,,Done,idle-session-timeout,XS
-T3.1,Task,Add `Clock` type and `utc_now()` - files: src/notes/clock.py,S3,,,1,,,Done,idle-session-timeout,
+T3.1,Task,Add `Clock` type and `utc_now()` - files: src/notes/clock.py - needs: none,S3,,,1,,,Done,idle-session-timeout,
 ...
 ```
 
@@ -1466,10 +1340,10 @@ Run this when code may have changed outside specmaker: hotfixes, other teams, or
 months later.
 
 ```text
-@specmaker-retro check identity/session for drift
+@specmaker check identity/session for drift
 ```
 
-1. A cheap signal: `S coverage --capability identity/session` lists
+1. A cheap signal: `S trace --capability identity/session` lists
    scenarios of the master that no test names.
 2. The agent then reads each area page and its code, one at a time, and
    writes `specmaker/drift-YYYY-MM-DD.md` listing only the differences, with
@@ -1511,8 +1385,7 @@ tools and applications that together make one system. The optional
 **system map**, the page `docs/design/components.md`, names those parts (**components**), so
 every change shows which parts it touches and no code lands outside a known
 part. Without the file, the whole project is one component and nothing in this
-section applies. The full rules are in
-`skills/specmaker/references/system-map.md`.
+section applies. The full rules: `S guide system-map`.
 
 | Kind | What it is | Path |
 |---|---|---|
@@ -1574,8 +1447,8 @@ Change: added
 After `archive`:
 
 ```bash
-S system --lint
-S system --owner libs/lib-a/client.go docs/guide.md
+S design --lint
+S design --owner libs/lib-a/client.go docs/guide.md
 ```
 
 ```text
@@ -1729,8 +1602,7 @@ another `roadmap` change, also taking out the rows of a signed `roadmap` change 
 An edit after the signature is refused until it is put back.
 
 `S roadmap` also shows the progress. A milestone is done when all its features are archived. A
-warning tells you when work runs ahead of an open milestone; it blocks nothing. The rules are in
-[roadmap.md](../skills/specmaker/references/roadmap.md), and the
+warning tells you when work runs ahead of an open milestone; it blocks nothing. `S guide roadmap` prints the rules, and the
 [system walkthrough](walkthrough-system.md) uses a roadmap from start to end.
 
 ### Spikes: a question that needs real work
@@ -1820,10 +1692,10 @@ clone is shallow) and the target branch as `--base`. On GitLab, use a merge requ
 pipeline and a project variable, which only maintainers edit. Don't mark it as protected: a
 pipeline of an unprotected branch wouldn't get it.
 
-**Options.** With a workspace in a subfolder, write `specmaker --root <folder>/specmaker audit ...`.
+**Options.** With a workspace in a subfolder, write `specmaker audit --root <folder>/specmaker ...`.
 `--require-hardware` insists on hardware keys. `--allow-unsigned` is for trials with
 `Human gates: unsigned`. To also check the documents and that every scenario has a test, add
-`specmaker spec --lint && specmaker coverage --strict`.
+`specmaker design --lint && specmaker trace --strict`.
 
 **What the host must enforce.** specmaker can't stop a push straight to main, or a person who
 approves their own pull request:
@@ -1903,7 +1775,7 @@ sprint, change requests, rewinds and dropping a change. Keep `Human gates: signe
 autopilot: the stop then needs a signature, not just the model obeying a rule.
 
 **Non-interactive runs** (`opencode run`, CI): the agent cannot ask anything.
-Specmaker skills tell it to record design assumptions in the ledger and carry
+The guides tell it to record design assumptions in the ledger and carry
 on within the phase. At any guided-mode phase gate, decision of a person, or
 irreversible step, it ends the run with its question written out. Continue
 with `opencode run -s <session-id> "<your answer>"`.
@@ -1913,9 +1785,9 @@ with `opencode run -s <session-id> "<your answer>"`.
 | Message | Meaning and fix |
 |---|---|
 | `specmaker: command not found` | Install the command (§1). If it is installed, run `uv tool update-shell` and start your terminal and agent again |
-| `no workspace found` | Run `S init` in the project root, or pass `--root path/to/specmaker` |
+| `no workspace found` | A person runs `specmaker init` in the project root, or pass `--root path/to/specmaker` |
 | `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to `components.md` in section 8 of the record; if it belongs to no part (docs, CI), add it to the block Shared paths there |
-| `(not part of this change: fix it with a change of its own ...)` | A warning: the system map has a problem with a component this change does not touch, so the change is not blocked. Fix the map with a change that modifies or removes that component; `doctor` and `system --lint` report it as an error until then |
+| `(not part of this change: fix it with a change of its own ...)` | A warning: the system map has a problem with a component this change does not touch, so the change is not blocked. Fix the map with a change that modifies or removes that component; `doctor` and `design --lint` report it as an error until then |
 | `'Changes' in milestone ... is not read` | A milestone in `roadmap.md` has a `- Goal:` bullet and one table of features (§19) |
 | `the user hasn't confirmed the impact (section 2)` | Settle section 2 first, then `S impact <id> --confirm "<your words>"` (§4.2) |
 | `section 2 (Impact) doesn't name ...` | The design touches more than you confirmed: extend section 2 and confirm it again |
@@ -1989,23 +1861,28 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `'Purpose' of ... must be under 'Overview' and have at least 50 characters` | A new area page starts with what the capability is for |
 | `heading ... would be hidden from checks` / `code block is never closed` | Use only `#### Scenario:` headings inside a requirement; close every fence |
 | `'...' on ... changed since the design was approved` | Another change was archived first: `cr add`, `ask <id> request ... --outcome amend`, `amend --cr ...`, update section 8 against the current text, and have it reviewed and approved again (§17) |
-| Skills don't trigger | Check they are side by side in a scanned folder (§1); name them explicitly (`@specmaker`) |
-| Agent says it cannot find the specmaker folder | Install to a standard location (§1), or set `SPECMAKER_HOME` to the installed `specmaker` skill folder before starting the agent |
+| `a signature was interrupted` / `this is signed already` | The terminal was closed while `sign` ran. A person runs `sign <id>` again: it clears away what was left and asks again, or names what to commit |
+| `project.md records no version line` / `this project is on the version line ...` | The project and the program are of different version lines: run the command that the message names (§1c) |
+| `is missing: ... writes the verifier's instructions` / `was changed` about a file in `reviews/instructions/` | The script writes these files and compares them. Run the command that the message names, and use a new reviewer |
+| `still empty: ...` | Fill in the fields of the sprint file or the retro; `none` is an answer |
+| The skill doesn't trigger | Name it (`@specmaker`, `/specmaker`), and run `specmaker doctor`: it compares the skill, the block and the rules with the installed version (§1b) |
 
 ## 23. Command reference
 
-Every command accepts `--root <dir>`, written **before** the command name:
-`S --root path/to/specmaker status`. Without it the workspace is
+Options come after the command name: `S status --root path/to/specmaker`. Most commands take `--root <dir>`. Without it the workspace is
 `$SPECMAKER_ROOT` if set, otherwise the nearest `specmaker/` containing
 `project.md`, searching upward from the current folder.
 
 | Command | Example | Notes |
 |---|---|---|
-| `init` | `S init` | Idempotent; never overwrites `project.md` or `docs/design/`; with an existing design it starts a new workspace for it (§7) |
+| `init` | `specmaker init --tools claude,opencode` | A **person** creates the workspace and sets up the tools (§1b). Idempotent; never overwrites `project.md` or `docs/design/`; with an existing design it starts a new workspace for it (§7) |
+| `update` | `specmaker update` | A **person** brings the skill, the blocks and the command rules to the installed version, and moves the project to a new version line (§1c) |
+| `uninstall` | `specmaker uninstall` | A **person** takes the skill, the blocks and the command rules out; the record stays (§1d) |
+| `next` | `S next` · `S next add-sso [--brief]` · `S next add-sso --done T1.1 T1.2` | What to do now, with the guide for it and, in a sprint, the work packet (§2, §4.6). `--done` ticks and logs finished tasks of the current story |
+| `guide` | `S guide` · `S guide sizing` · `S guide ci-github` | A guide, a topic, an empty form or the CI workflow; without a name, the list |
 | `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--kind docs` for a change of the design that builds nothing (§7), `--kind roadmap` for an idea with several features and `--kind spike` for one question (§19); `--appetite N` is the most sprints it is worth (§4.5); `--again` starts a dropped feature again as `<id>-2`, with the kind it had (§7); without `--kind`, a row `Spike: ...` starts a spike |
-| `list` | `S list --json` | Active changes, plus the latest archived |
-| `status` | `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step** |
-| `check` | `S check add-sso design backlog` · `S check add-sso design --prepare-review [--wording-only]` | `record system design backlog sprint:N all`, or nothing for automatic; `design` is the record with its section 8 and the map; exit 1 on errors. `--prepare-review` keeps this version of the design, lists what changed and names the reviewers (§4.4) |
+| `status` | `S status` · `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step**; without an ID all active changes, and the archived ones |
+| `check` | `S check add-sso design backlog` · `S check add-sso design --prepare-review [--wording-only]` | `record system design backlog sprint:N all`, or nothing for automatic; `design` is the record with its section 8 and the map; exit 1 on errors. `--prepare-review` keeps this version of the design, lists what changed and writes the instructions of the reviewers; run again, it says what is still open (§4.4). `--lenses cost-scale,ux` adds reviewers to a risky idea in ideate |
 | `set` | `S set add-sso appetite 2` | Keys: `title`, `track` (until the design is approved; the phase follows, since the full track opens with ideate and the lite track has none), `kind` (`code`, `docs`, `roadmap`, `spike`; until the design is agreed or approved), `preset` (only stronger than the default), `appetite` (sprints; signed again once the design is approved), `skip_specs`, `mode` (only `signed`; loosening is `ask <id> mode unsigned`) |
 | `approvers add` | `S approvers add --principal alex@example.com --name "Alex Chen" --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file, with the name that the design shows |
 | `approvers end` | `S approvers end --principal alex@example.com [--date 2026-12-01] [--file PATH]` | A lost key, or a person who left: signs nothing from that day on; earlier decisions still verify |
@@ -2026,13 +1903,11 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `impact` | `S impact add-sso [--reqs AUTH-01]` · `S impact add-sso --confirm "<the user's words>"` | `--confirm` records that you agreed with section 2, before anything else is designed (§4.2). Without it: changed requirements → scenarios, stories, files, tests, sprints; with a system map, also the touched and dependent components |
 | `amend` | `S amend add-sso --cr CR-001 --to ideate\|propose --reason "..."` | Reopen the approved design for accepted requests, or without `--cr` after a rejection that calls the design wrong. New reviews and a new approval follow; past the limit a person signs it first |
 | `sprint-start` | `S sprint-start add-sso 2 [--accept early-code:all "<reason>"]` | The design and plan are approved, and earlier sprints signed; refuses code that no approved design lists unless the user accepts it; starts an interrupted, reopened or changed sprint again as a new run |
-| `attempt` | `S attempt add-sso S3 --failed "timeout test still fails"` | Counts failed attempts and hours on a story (or `verifier`) of the active sprint; without an option it starts the clock, and `--wait "<what for>"` stops it while a person is needed. Exit 1 and STOP at a limit (§4.5); `--resume "<what the user decided>"` starts the counts again |
-| `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); reads their results files (§12); writes `reviews/sprint-NN-gates.json` and prints the `Code:` line for the verifier |
-| `trace` | `S trace add-sso --out reviews/trace.md --strict` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them |
+| `attempt` | `S attempt add-sso S3 --failed "timeout test still fails"` | Counts failed attempts and hours on a story (or `verifier`) of the active sprint; `sprint-start` and `next --done` start the clock; `--wait "<what for>"` stops it while a person is needed. Exit 1 and STOP at a limit (§4.5); `--resume "<what the user decided>"` starts the counts again |
+| `gates` | `S gates add-sso 2 --timeout 900` | Runs the gates that apply to the sprint: `project.md` Quality Gates, or with a system map each touched component's gates in its folder (§18); reads their results files (§12); writes `reviews/sprint-NN-gates.json` and the trace, checks the sprint, and writes the verifier's instructions |
+| `trace` | `S trace add-sso --out reviews/trace.md --strict` · `S trace --capability billing` | Scenario → story → test matrix, plus a Removals table of retired scenarios and anything still naming them. Without an ID, scenario → test of the master. `--strict` exits 1 when a test is missing |
 | `export` | `S export add-sso --format csv` | Backlog for trackers, with `points` and `size` (§15) |
-| `coverage` | `S coverage --capability billing --strict` | Test coverage of the master's scenarios |
-| `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
-| `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (now, or as it will be after a change), name the owner of paths (exit 1 if one is unowned), or lint it against the area pages and the files (exit 1 on errors) |
+| `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, the version line, the files of the tools, old copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
 | `roadmap` | `S roadmap` · `S roadmap --json` · `S roadmap --lint` | The features in the order they are built, and the progress of each milestone (§19), with warnings; `--lint` exits 1 on errors |
-| `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint `docs/design/`: its form, links, duplicate IDs, records and the system map, if any; exit 1 on errors |
+| `design` | `S design` · `S design SESS-02` · `S design --lint` · `S design --map [--change add-sso]` · `S design --owner apps/app-b/main.go` | The master: the list of requirements, one block (`<page>#<block>` when several pages have it), a check of its form, links, IDs, records and the system map (exit 1 on errors), the components (§18), or who owns a path (exit 1 if one is unowned) |
 | `archive` | `S archive add-sso --dry-run` · `S archive add-sso [--accept early-code:all "<reason>"]` · `S archive add-sso --dropped "<reason>"` | Update the master with section 8, check the result, mark the record Built, move to `archive/`; all or nothing (a failure restores every file). Refuses code that changed after the last signature unless the user accepts it. `--dropped` deletes a draft that nobody signed or agreed (§7) |

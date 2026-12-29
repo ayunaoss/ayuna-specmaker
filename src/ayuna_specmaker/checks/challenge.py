@@ -7,10 +7,10 @@ import re
 
 from ..model.parts import Challenge, challenges, plain
 from ..model.record import WHERE, Record
+from ..model.workspace import Change
 from ..rows import rows_to_sign
 from ..specs import delta_req_ids
 from ..util import Report
-from ..workspace import Change
 
 ID = r"\b(?:[A-Z][A-Z0-9]*-\d+|G\d+)\b"
 NOTHING_RE = re.compile(r"\W*(?:none(?: found)?|n/a|nothing)?\W*", re.IGNORECASE)

@@ -5,11 +5,11 @@ from __future__ import annotations
 import re
 
 from ..approvals.statement import approved, content, start_of
-from ..gates import security_gate
+from ..evidence.gates import security_gate
 from ..git.compare import Code
 from ..git.states import Repo
+from ..model.workspace import Change
 from ..util import Report
-from ..workspace import Change
 
 NO_GATE = "no-gate"
 IGNORE_FILE_RE = re.compile(r"(^|/)(\.[\w.-]*ignore|[\w.-]*\.ignore|\.?trivyignore[\w.]*|\.?gitleaks[\w.]*|\.snyk)$")

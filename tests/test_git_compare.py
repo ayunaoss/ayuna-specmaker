@@ -25,7 +25,7 @@ from ayuna_specmaker.git.compare import (
     unsigned_in_pull_request,
 )
 from ayuna_specmaker.git.states import NoComparison, Repo
-from ayuna_specmaker.workspace import Workspace
+from ayuna_specmaker.model.workspace import Workspace
 
 SAVE = "git add -A && git commit -qm x --allow-empty"
 

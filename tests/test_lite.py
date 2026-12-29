@@ -14,6 +14,7 @@ from support import (
     BACKLOG,
     CHANGES,
     LITE,
+    RETRO,
     TICKED,
     Project,
     built,
@@ -61,6 +62,7 @@ class Lite(unittest.TestCase):
 
     def test_one_signature_for_design_and_sprint(self) -> None:
         p = self.p
+        self.assertIn("at most 1 sprint(s), 5 points each", p.run("status", CID).stdout)        # the limit of lite, not of the project
         self.assertEqual(sorted(x.name for x in p.change().glob("reviews/accredit-*")), ["accredit-r1-consistency.md", "accredit-r1-readiness.md"])
         self.assertIn("agreed in chat", self.refused("ask", CID, "design"))
         self.assertIn("hasn't agreed", self.refused("phase", CID, "sprint"))
@@ -84,7 +86,7 @@ class Lite(unittest.TestCase):
         self.assertEqual(p.state()["approval"]["status"], "approved")
         p.run("audit", "--allow-unsigned")
         p.run("phase", CID, "retro")
-        p.write(f"{C}/retro.md", "# R\n")
+        p.write(f"{C}/retro.md", RETRO)
         commit(p)
         p.run("archive", CID)
         p.run("audit", "--allow-unsigned")
@@ -92,7 +94,7 @@ class Lite(unittest.TestCase):
     def test_what_needs_the_full_track(self) -> None:
         p = self.p
         two = BACKLOG.replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | More | S2 | 2 |").replace(
-            "\n## Sprint Plan", "\n#### S2 - As a user, I want x\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
+            "\n## Sprint Plan", "\n#### S2 - As a user, I want x\n- **Design**: Build\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
         self.p.write(f"{C}/backlog.md", two)
         self.assertIn("more than one sprint", self.refused("phase", CID, "sprint", "--agreed", "yes"))
         p.write(f"{C}/backlog.md", BACKLOG)

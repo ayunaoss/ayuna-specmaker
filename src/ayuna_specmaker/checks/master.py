@@ -10,9 +10,9 @@ from ..model.blocks import COMPONENTS, README, capability
 from ..model.header import read_head
 from ..model.master import Master, page_files, read_pages
 from ..model.record import record_ids, record_path
+from ..model.workspace import Workspace
 from ..specs import lint_requirement, parse_requirement
 from ..util import CHANGE_ID_RE, Report, read
-from ..workspace import Workspace
 
 OUTSIDE_RE = re.compile(r"[a-z][a-z0-9+.-]*:|//", re.IGNORECASE)          # a link that leaves the project
 

@@ -21,8 +21,8 @@ from ..model.record import (
     split_record,
     title,
 )
+from ..model.workspace import Change, Workspace
 from ..util import Report, has_content, read
-from ..workspace import Change, Workspace
 from .challenge import check_challenge
 from .changes import PLACEHOLDER_RE, check_changes
 from .dependencies import check_dependencies

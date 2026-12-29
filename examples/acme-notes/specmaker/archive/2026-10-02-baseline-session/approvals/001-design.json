@@ -4,9 +4,9 @@
   "release": "0.5.0",
   "seq": 1,
   "prev": null,
-  "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
+  "repo": "cc3b14a17ec91f9c63a5c851cc0b3fb96a22a948",
   "change": "baseline-session",
-  "change_uid": "42f9f8c7124544a79f529b34ac63a214",
+  "change_uid": "9b942317d5024d39b5566a4a64a540ce",
   "epic": null,
   "feature": "baseline-session",
   "settings": {
@@ -36,7 +36,9 @@
     "reviews/accredit-r1-readiness.md": "c5c5eea5632eb7d6f944b00b70968c2ed9bb9137c513aed55aae235e9898cfde",
     "reviews/design-r1-accreditation.md": "2a2444cdc08fc24414d3073352183cd3b5a44449ca6e43fcf0c9a567aa172623",
     "reviews/design-r1-changes.md": "afe752efd7a9098e39b5d4634c698324d07cf3e0934c5ef138c521a9b783059c",
-    "reviews/design-r1.json": "ef1b98f7343e13524a57eae9c073e849627a9028bdec3adc9cc4d9087bfb2998"
+    "reviews/design-r1.json": "ef1b98f7343e13524a57eae9c073e849627a9028bdec3adc9cc4d9087bfb2998",
+    "reviews/instructions/design-r1-consistency.md": "d2d455b656182cafe3e823bb90dc428b588c3702d6e1dcae7a45029372e5102f",
+    "reviews/instructions/design-r1-readiness.md": "6d2b070575051ed2e8a34880e50a5300d5f05d5783c0c2d415aa945cc22c6d8d"
   },
   "design": {
     "amendments": 0,
@@ -78,7 +80,7 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "f0257f0cdfa46857d944f4d99a0f4a598567826a",
+    "commit": "cda06812872da3505da4d3c3373623f8d5dcab66",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}

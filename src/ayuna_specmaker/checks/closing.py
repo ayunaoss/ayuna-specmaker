@@ -8,8 +8,8 @@ from ..evidence.code import kept, not_others, open_repo, signed_by_others, uncom
 from ..git.compare import altered_on_main, early_code
 from ..git.states import NoComparison, Repo
 from ..model.ledger import accepted_as
+from ..model.workspace import Change, append_ledger
 from ..util import Report
-from ..workspace import Change, append_ledger
 
 
 def unsigned_files(c: Change, repo: Repo) -> list[str]:

@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 
 from ..markdown import unclosed
+from ..model.workspace import Change, Workspace, without_comments
 from ..util import read
-from ..workspace import Change, Workspace, without_comments
 from .statement import chain
 
 MODES = ("unsigned", "signed")          # from weakest to strongest

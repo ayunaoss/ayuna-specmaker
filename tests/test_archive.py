@@ -16,6 +16,7 @@ from support import (
     LITE,
     NAMED_LINES,
     NO_TOPICS,
+    RETRO,
     Project,
     commit,
     docs_to_retro,
@@ -31,7 +32,7 @@ from support import (
 
 from ayuna_specmaker.model.master import Known, apply_changes, load_master
 from ayuna_specmaker.model.record import load_record
-from ayuna_specmaker.workspace import Workspace
+from ayuna_specmaker.model.workspace import Workspace
 
 SETTLED = "| Status | Settled |"
 PLAN = BACKLOG.replace("AUTH-01.1, AUTH-01.2", "AUTH-04.1")
@@ -93,7 +94,7 @@ class Archive(Case):
         p.run("archive", "two")
         text = self.page.read_text()
         self.assertEqual((text.count("by [one]"), text.count("by [two]")), (1, 1))
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
 
     def test_two_changes_of_the_same_block(self) -> None:
         p = self.p
@@ -115,7 +116,7 @@ class Archive(Case):
         p.run("archive", "end")
         self.assertFalse(self.page.exists())
         self.assertNotIn("areas/identity", (p.tmp / "docs/design/README.md").read_text())
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
 
     def test_what_archive_would_refuse_is_refused_before_approval(self) -> None:
         p = self.p
@@ -141,7 +142,7 @@ class Archive(Case):
         body = p.record("one").read_text().split("\n## ", 1)[1]
         self.approve("two", newer, new=False)
         p.run("phase", "two", "retro")
-        p.write("specmaker/changes/two/retro.md", "# R\n")
+        p.write("specmaker/changes/two/retro.md", RETRO)
         self.commit()
         self.assertNotIn("Superseded", self.head("one"))
         p.run("archive", "two")
@@ -189,7 +190,7 @@ class Drop(Case):
         self.assertEqual(json.loads((folder / "change.json").read_text())["dropped"]["by"], "Ravi")
         self.assertIn("change dropped by Ravi", (folder / "ledger.md").read_text())
         p.run("audit", "--allow-unsigned")
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
 
     def test_files_go_back_first(self) -> None:
         p = self.p
@@ -251,7 +252,7 @@ class Drop(Case):
         p.run("new", "idea-2", "--again", "--track", "lite")                 # any attempt names the feature
         self.approve("idea-3", {8: NO_TOPICS + on_page("identity/session", requirement("AUTH-09"))}, new=False)
         p.run("phase", "idea-3", "retro")
-        p.write("specmaker/changes/idea-3/retro.md", "# R\n")
+        p.write("specmaker/changes/idea-3/retro.md", RETRO)
         self.commit()
         self.assertIn("milestone 'm1-a' complete", p.run("archive", "idea-3").stdout)
         self.commit()
@@ -290,7 +291,7 @@ class StartingAgain(Case):
         self.assertEqual({f: f.read_text() for f in (p.tmp / "docs/design").rglob("*.md")}, master)
         self.assertEqual({k: v["status"] for k, v in self.entries().items()}, {"built": "Settled", "half": "Draft"})
         unsigned(p)
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
         self.assertIn("old record(s) never built: half", p.run("doctor").stdout)
         before = self.entries()
         p.run("init")                                                        # written once
@@ -310,7 +311,7 @@ class StartingAgain(Case):
         self.assertIn("| Status | Dropped |", self.head("half"))
         self.assertIn("started again as half-2", self.head("half"))
         self.assertEqual(self.entries()["half"]["dropped"]["again"], "half-2")
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
         self.assertNotIn("never built", p.run("doctor").stdout)
 
     def test_dropping_an_old_record_needs_no_change_folder(self) -> None:
@@ -320,7 +321,7 @@ class StartingAgain(Case):
         p.run("archive", "half", "--dropped", "no | need")
         self.assertIn("| Reason | no \\| need |", self.head("half"))
         self.assertIn("already", p.run("archive", "half", "--dropped", "x", ok=False).stderr)
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
 
     def test_history_is_not_edited(self) -> None:
         p = self.p
@@ -331,14 +332,14 @@ class StartingAgain(Case):
         for old, new in (("The smallest change", "A change"), ("Settled", "Built"), ("| Kind | docs |", "| Kind | code |"),
                          ("| Feature | built |", "| Feature | built |\n| Reason | x |")):
             f.write_text(good.replace(old, new, 1))
-            self.assertIn("is an old record and was changed", p.run("spec", "--lint", ok=False).stdout, old)
+            self.assertIn("is an old record and was changed", p.run("design", "--lint", ok=False).stdout, old)
         f.unlink()
-        self.assertIn("but is gone: restore it from Git", p.run("spec", "--lint", ok=False).stdout)
+        self.assertIn("but is gone: restore it from Git", p.run("design", "--lint", ok=False).stdout)
 
     def test_another_format_stops_before_anything_is_created(self) -> None:
         p = self.p
         shutil.rmtree(p.tmp / "specmaker")
-        (p.tmp / "AGENTS.md").unlink()
+        (p.tmp / "AGENTS.md").unlink(missing_ok=True)
         p.write("docs/design/overview.md", "# Ours\n")
         p.write("docs/design/areas/pay.md", "# Pay\n\nWe pay.\n")
         p.write("docs/design/.pages", "x\n")

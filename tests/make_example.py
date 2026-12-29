@@ -107,21 +107,29 @@ class Story:
         self.sh("git", "add", "-A")
         self.sh("git", "commit", "-qm", message)
 
-    def run(self, *args: str) -> str:
+    def run(self, *args: str, say: str = "") -> str:
         """One command, in this process: that way the clock can be set."""
         import contextlib
         import io
 
-        from ayuna_specmaker.cli import main
+        from ayuna_specmaker.cli.main import main
         out = io.StringIO()
-        with contextlib.chdir(self.w), contextlib.redirect_stdout(out):
-            code = main(list(args))
+        stdin, sys.stdin = sys.stdin, io.StringIO(say)
+        try:
+            with contextlib.chdir(self.w), contextlib.redirect_stdout(out):
+                code = main(list(args))
+        finally:
+            sys.stdin = stdin
         if code:
             raise SystemExit(f"specmaker {' '.join(args)}\n{out.getvalue()}")
         return out.getvalue()
 
     def archived(self, cid: str) -> str:
         return next(f"specmaker/archive/{f.name}" for f in (self.src / "specmaker/archive").iterdir() if f.name.endswith(cid))
+
+    def setup(self) -> str:
+        """The part of project.md that records the version line and the tools."""
+        return re.search(r"(?s)## Specmaker\n.*?(?=\n## |\Z)", (self.w / "specmaker/project.md").read_text())[0].strip()
 
     def file(self, cid: str, name: str, change=lambda text: text) -> None:
         self.write(f"specmaker/changes/{cid}/{name}", change(self.text(f"{self.archived(cid)}/{name}")))
@@ -168,9 +176,11 @@ def baseline(s: Story) -> None:
     s.write("tests/test_session.py", tests.rstrip().replace("\nif __name__", "\n\nif __name__") + "\n")
     s.commit("Acme Notes")
     s.at(2, 11, month=10)
-    s.run("init")
+    s.run("init", "--tools", "opencode", say="y\n" * 9)
     rules = "\n".join(ln for ln in s.text("specmaker/project.md").splitlines() if "(retro idle-session-timeout)" not in ln)
-    s.write("specmaker/project.md", rules + "\n")
+    rules = re.sub(r"(?s)\n## Specmaker\n.*?(?=\n## |\Z)", "", rules)       # `init` has just written this part
+    s.write("specmaker/project.md", rules.rstrip() + "\n\n" + s.setup() + "\n")
+    s.run("update", say="y\n" * 9)              # decisions are unsigned here, which changes one command rule
     s.commit("specmaker: workspace")
     s.sh("git", "checkout", "-qb", BASE)
     s.run("new", BASE, "--title", "Describe sessions as they are", "--track", "lite", "--kind", "docs")
@@ -236,11 +246,19 @@ def idle(s: Story) -> None:
           "--accept", "finding:G1", "a follow-up test for the last step of SESS-02.3 goes to the next change that touches sessions")
     s.run("phase", IDLE, "retro")
     s.at(13, 10)
-    s.file(IDLE, "retro.md")
-    s.write("specmaker/project.md", s.text("specmaker/project.md"))
+    s.file(IDLE, "retro.md", with_facts(s.w / f"specmaker/changes/{IDLE}/retro.md"))
+    rules = re.sub(r"(?s)\n## Specmaker\n.*?(?=\n## |\Z)", "", s.text("specmaker/project.md"))
+    s.write("specmaker/project.md", rules.rstrip() + "\n\n" + s.setup() + "\n")
     s.commit(f"{IDLE}: retro")
     s.run("archive", IDLE)
     s.commit(f"{IDLE}: archive")
+
+
+def with_facts(written: Path):
+    """The judgements of the finished retro, with the facts that `phase retro` wrote."""
+    new = written.read_text()
+    facts, changes = new[new.index("## Metrics"):new.index("- Stories sized wrong")], new[new.index("## Changes to the Master"):]
+    return lambda t: t[:t.index("## Metrics")] + facts + t[t.index("- Stories sized wrong"):t.index("## Changes to the Master")] + changes
 
 
 def build(s: Story, n: int, day: int, hour: int, code: dict[str, str], ticks, *accept: str) -> None:
@@ -260,7 +278,7 @@ def build(s: Story, n: int, day: int, hour: int, code: dict[str, str], ticks, *a
 
 def make(target: Path) -> None:
     from ayuna_specmaker import sizing, util
-    from ayuna_specmaker.commands import sign
+    from ayuna_specmaker.cli import sign
     util._dt, sizing.datetime = SimpleNamespace(datetime=Clock, date=Day), Clock
     sign.agents_around = list                       # whoever runs this script isn't part of the story
     os.environ.update(TZ="Asia/Kolkata", PATH=f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",

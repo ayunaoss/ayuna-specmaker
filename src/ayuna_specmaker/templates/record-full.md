@@ -157,9 +157,9 @@ Touches login, secrets, personal data or payments:
 
 ## 8. Changes to the design
 
-<!-- The exact new text for the pages in docs/design/; archive copies it word for word. Format: record-format.md.
+<!-- The exact new text for the pages in docs/design/; archive copies it word for word. Format: `guide page-format`.
      Answer six topics: structure, data, interfaces, flows and errors, cross-cutting, technology and deployment.
-     record-format.md lists what each covers (constraints, failure modes, security, performance, exact values...).
+     It lists what each covers (constraints, failure modes, security, performance, exact values...).
      A topic without a block gets a line here, before the first page:
 - Data: N/A: <reason>
 

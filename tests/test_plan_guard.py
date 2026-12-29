@@ -11,8 +11,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import SPRINT, VERIFIED, Project, commit, record, reviews, sign, start, verify_sprint
 
-from ayuna_specmaker import documents, files, workspace
+from ayuna_specmaker import documents, files
 from ayuna_specmaker.checks import sprint, verifier
+from ayuna_specmaker.checks.sprint import deviated_files
+from ayuna_specmaker.guides import GUIDES
+from ayuna_specmaker.instructions import Inputs, render
+from ayuna_specmaker.model import workspace
+from ayuna_specmaker.model.backlog import Backlog
+from ayuna_specmaker.model.workspace import Workspace
 
 C = "specmaker/changes/infra/"
 BOUNDARY = "| Path | C/M/D | Phase | Note |\n|---|---|---|---|\n{rows}"
@@ -22,6 +28,7 @@ BACKLOG = """\
 > **TL;DR** x
 
 #### S1 - As an operator, I want the app deployed, so that people can use it
+- **Design**: Build
 - **Points**: 3
 - **Type**: enabler
 - [ ] T1.1 Write the deployment - files: {files}
@@ -86,11 +93,25 @@ class PlanGuard(unittest.TestCase):
         s = self.signed()
         self.assertEqual((s["sprint"]["deviations"], s["sprint"]["departures"], s["accepted"]), ([], [], []))
 
+    def test_code_in_a_deviation_is_no_path(self) -> None:
+        c = self.p.change("infra")
+        (c / "sprints").mkdir(parents=True, exist_ok=True)
+        named = ["Clock.advance(**kw)", "src/gone.py", "app/(shop)/page.tsx", "my notes.py", "my *.py", "x(" + "y" * 300 + ")"]
+        (c / "sprints/sprint-01.md").write_text("## Deviations\n- [x] " + " and ".join(f"`{x}`" for x in named) + " - needed\n")
+        change = Workspace(self.p.tmp / "specmaker").change("infra")
+        self.assertEqual(deviated_files(change, 1, Backlog()), named)                       # no list to compare with, so nothing is hidden
+        code = {"app/(shop)/page.tsx": None, "my notes.py": None}              # deleted files count too
+        self.assertEqual(set(deviated_files(change, 1, Backlog(), code)), {"src/gone.py", "app/(shop)/page.tsx", "my notes.py", "my *.py"})
+        for bullet in ("Makefile - h", "helper.py - calls `run(x)`", "src/helper.py - uses `foo`", "**helper.py** - uses `foo`"):
+            (c / "sprints/sprint-01.md").write_text(f"## Deviations\n- [x] {bullet}\n")
+            f = next(x for x in ("Makefile", "src/helper.py", "helper.py") if x in bullet)
+            self.assertIn(f, deviated_files(change, 1, Backlog(), {f: None}))      # a changed file, however the bullet is written
+
     def test_boundary_names_files_not_folders(self) -> None:
         self.design("| deploy/ | C | P1 | |")
         self.assertIn("names the folder 'deploy/'", self.p.run("check", "infra", "design", ok=False).stdout)
         self.design("| | | | |")
-        self.assertIn("names no file", self.p.run("check", "infra", "record", ok=False).stdout)
+        self.assertIn("'### File boundary' in section 7 (Build) is empty", self.p.run("check", "infra", "record", ok=False).stdout)
         self.design("| `gen/*.pb.go` | C | P1 | generated |")
         self.p.run("check", "infra", "design")
 
@@ -298,13 +319,11 @@ class PlanGuard(unittest.TestCase):
 
     def test_every_reviewer_is_told_to_report_defects_only(self) -> None:
         """One shared rule reaches every design reviewer and the verifier; no persona asks for ideas."""
-        skills = Path(__file__).resolve().parent.parent / "skills"
-        rules = (skills / "specmaker/references/review-protocol.md").read_text()
-        section = rules[rules.index("## 3. Reviewer rules"):rules.index("## 4. Convergence")]
-        self.assertIn("**Report defects only**", section)
-        self.assertIn('section "Reviewer rules" only', rules)      # the dispatch prompt points every reviewer at it
-        for f in [*skills.glob("*/references/personas/*.md")]:
-            self.assertIn("review protocol", " ".join(f.read_text().split()), f.name)
+        for who in sorted(f.stem for f in (GUIDES / "reviewers").glob("*.md")):
+            if who in ("rules", "verifier-report") or who.endswith("-spike"):
+                continue            # parts of an instruction file, no reviewer
+            text = render(Inputs(change="x", who=who, mode="REVIEW", track="full", spike=False, round=1, report="r.md", files=["a.md"]))
+            self.assertIn("**Report defects only**", text, who)
 
 
 if __name__ == "__main__":

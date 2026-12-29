@@ -20,6 +20,7 @@ from support import (
     BACKLOG,
     NO_TOPICS,
     REPO,
+    RETRO,
     SPECMAKER,
     Project,
     area_page,
@@ -99,6 +100,7 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("src/unplanned.py", self.refused("ask", "session-expiry", "sprint", "1"))
         sp = p.change() / "sprints" / "sprint-01.md"
         sp.write_text(sp.read_text().replace("## Deviations\n", "## Deviations\n- [x] src/unplanned.py - shared helper needed (L-001)\n"))
+        verify_sprint(p)                                                  # `gates` hands over only what the check accepts
         sign(p, "sprint", "1")
         self.assertEqual(p.state()["sprints"]["1"]["status"], "signed-off")
 
@@ -112,7 +114,7 @@ class EndToEnd(unittest.TestCase):
         p.run("archive", "session-expiry", ok=False)  # wrong phase
         p.run("phase", "session-expiry", "retro")
         p.run("archive", "session-expiry", ok=False)  # no retro.md
-        p.write("specmaker/changes/session-expiry/retro.md", "# Retro\n")
+        p.write("specmaker/changes/session-expiry/retro.md", RETRO)
         commit(p)
         p.run("archive", "session-expiry", "--dry-run")
         p.run("archive", "session-expiry")
@@ -120,11 +122,11 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("[AUTH-01] Idle expiry", living)
         self.assertIn("## Requirements", living)
         self.assertNotIn("Change:", living)
-        self.assertNotIn("AUTH-99", p.run("spec").stdout)
+        self.assertNotIn("AUTH-99", p.run("design").stdout)
         self.assertIn("| Status | Built |", p.record().read_text())
         self.assertFalse(p.change().exists())
         self.assertEqual(len([d for d in (p.tmp / "specmaker/archive").iterdir() if d.is_dir()]), 1)
-        self.assertIn("2 with tests", p.run("coverage").stdout)
+        self.assertIn("2 with tests", p.run("trace").stdout)
         p.run("audit", "--allow-unsigned")
 
     def test_modify_remove_and_base_drift(self) -> None:
@@ -159,7 +161,7 @@ class EndToEnd(unittest.TestCase):
             reviews(p, cid)
             sign(p, "design", cid=cid)
             p.run("phase", cid, "retro")
-            p.write(f"specmaker/changes/{cid}/retro.md", "# R\n")
+            p.write(f"specmaker/changes/{cid}/retro.md", RETRO)
             commit(p)
         p.run("archive", "tighten-expiry")
         spec = page.read_text()
@@ -222,11 +224,13 @@ class Lint(unittest.TestCase):
             # Backlog
             #### S1 - story one
             - **Covers**: AR-01.1, AR-09.9
+            - **Design**: Build
             - **Points**: 4
             - **Depends**: S2
             - [ ] T1.1 do it - files: a.py
             #### S2 - story two
             - **Covers**: AR-01.1
+            - **Design**: Build
             - **Points**: 2
             - **Depends**: S1
             - [ ] T3.1 wrong number - files: b.py
@@ -260,14 +264,14 @@ class Example(unittest.TestCase):
     def test_example_instruction_block_is_current(self) -> None:
         rows = json.loads(subprocess.run([SPECMAKER, "doctor", "--json"], cwd=self.dir,
                                          capture_output=True, text=True, check=False).stdout)
-        self.assertIn("AGENTS.md has the current specmaker block",
-                      [r["message"] for r in rows if r["area"] == "instructions"])
+        self.assertIn("the skill, the blocks and the command rules are up to date for OpenCode",
+                      [r["message"] for r in rows if r["area"] == "tools"])
 
     def test_example_works_as_its_readme_says(self) -> None:
-        self.assertIn("2 archived", self.run_s("list").stdout)
-        self.assertIn("idle for 30 minutes", self.run_s("spec", "SESS-02").stdout)
-        self.assertIn("5 with tests", self.run_s("coverage").stdout)
-        self.assertIn("master design: PASS", self.run_s("spec", "--lint").stdout)
+        self.assertIn("2 archived", self.run_s("status").stdout)
+        self.assertIn("idle for 30 minutes", self.run_s("design", "SESS-02").stdout)
+        self.assertIn("5 with tests", self.run_s("trace").stdout)
+        self.assertIn("master design: PASS", self.run_s("design", "--lint").stdout)
         tests = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:xdist"], cwd=self.dir,
                                env={**os.environ, "PYTHONPATH": "src"}, capture_output=True, text=True, check=False)
         self.assertEqual(tests.returncode, 0, tests.stdout)
@@ -279,7 +283,7 @@ class Example(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
         def files(folder: Path) -> dict[str, str]:
-            plain = lambda t: re.sub(r"\b[0-9a-f]{16,64}\b", "ID", re.sub(r" in \d+\.\d+s", "", t))
+            plain = lambda t: re.sub(r"\b[0-9a-f]{12,64}\b", "ID", re.sub(r" in \d+\.\d+s", "", t))
             names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "."], cwd=REPO / "examples/acme-notes",
                                    capture_output=True, text=True, check=True).stdout.split() if folder == self.dir else \
                 [f.relative_to(folder).as_posix() for f in folder.rglob("*") if f.is_file()]

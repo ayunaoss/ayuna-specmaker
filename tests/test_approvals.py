@@ -4,6 +4,7 @@ Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ import forked
 from signing import add_key, signer, terminal
 from support import (
     BACKLOG,
+    RETRO,
     Project,
     approved,
     built,
@@ -28,6 +30,10 @@ from support import (
 )
 
 from ayuna_specmaker.approvals.signers import Approver, parse_signers
+from ayuna_specmaker.asks.common import read_pending
+from ayuna_specmaker.asks.rewind import prepare_rewind
+from ayuna_specmaker.git.states import Repo
+from ayuna_specmaker.model.workspace import Workspace
 
 CID = "session-expiry"
 C = f"specmaker/changes/{CID}"
@@ -48,6 +54,39 @@ def signed_to_ask(p: Project) -> None:
     p.write(f"{C}/backlog.md", BACKLOG)
     run(p, "ask", CID, "design")
     commit(p, "ready")
+
+
+# kills the program before its n-th write
+CUT = ("import os, signal, sys; n = [int(sys.argv.pop(1))]; real = os.replace\n"
+       "def cut(*a):\n    n[0] -= 1\n    n[0] or os.kill(os.getpid(), signal.SIGKILL)\n    real(*a)\n"
+       "os.replace = cut\nfrom ayuna_specmaker.cli.main import main; sys.exit(main(sys.argv[1:]))")
+
+
+def rewinding(p: Project, to: str) -> None:
+    """A rewind waits for its signature: of uncommitted code, or of a sprint that was built and signed."""
+    asked_unsigned(p)
+    p.run("sign", CID, "--approve", "--by", "Ravi")
+    commit(p)
+    p.run("phase", CID, "sprint")
+    p.run("sprint-start", CID, "1")
+    built(p)
+    if to == "head":
+        p.write("src/session.py", "x = 'not committed'\n")
+    else:
+        sign(p, "sprint", "1")
+    p.run("ask", CID, "rewind", "--to", to, "--reason", "bad")
+
+
+def asked_unsigned(p: Project) -> None:
+    start(p)
+    p.run("new", CID)
+    design(p)
+    p.run("phase", CID, "accredit")
+    reviews(p)
+    p.run("phase", CID, "scrum")
+    p.write(f"{C}/backlog.md", BACKLOG)
+    p.run("ask", CID, "design")
+    commit(p)
 
 
 def signed_sprint(p: Project) -> None:
@@ -148,6 +187,145 @@ class Signing(unittest.TestCase):
         run(self.p, "ask", CID, "design")
         self.assertIn("ended on 2026-01-01", by_hand(self.p, ok=False))
 
+    def test_a_signature_that_was_cut_off_can_be_repeated(self) -> None:
+        """Killed before any of its writes, `sign` leaves nothing that a second one doesn't put right."""
+        for n in range(1, 20):
+            with self.subTest(n):
+                p = ready(asked_unsigned)
+                self.addCleanup(p.cleanup)
+                r = subprocess.run([sys.executable, "-c", CUT, str(n), "sign", CID, "--approve", "--by", "Ravi"], cwd=p.tmp, capture_output=True, text=True, check=False)
+                if r.returncode == 0:
+                    break
+                self.assertIn("a person runs `sign", p.run("next", CID).stdout.replace("A person", "a person"))
+                p.run("sign", CID, "--approve", "--by", "Ravi")
+                commit(p)
+                p.run("phase", CID, "sprint")
+                self.assertEqual(p.sh("git ls-files | grep -c tmp || true").strip(), "0")
+                p.run("audit", "--allow-unsigned")
+        self.assertGreater(n, 4)
+
+    def test_a_rewind_that_was_cut_off_can_be_repeated(self) -> None:
+        """The code is taken back before the signature, so a second `sign` first puts it back."""
+        for to in ("head", "sprint:1"):
+            whole = None
+            for n in range(20):
+                with self.subTest(to=to, n=n):
+                    p = ready(rewinding, to)
+                    self.addCleanup(p.cleanup)
+                    r = subprocess.run([sys.executable, "-c", CUT, str(n), "sign", CID, "--approve", "--by", "Ravi"], cwd=p.tmp, capture_output=True, text=True, check=False)
+                    if n and r.returncode == 0:
+                        break
+                    if n:
+                        again = p.run("sign", CID, "--approve", "--by", "Ravi", ok=None)
+                        self.assertTrue(again.returncode == 0 or "signed already" in again.stderr, again.stdout + again.stderr)
+                    commit(p)
+                    s = json.loads(max((p.change() / "approvals").glob("*-rewind.json")).read_text())
+                    kept = p.sh(f"git show {s['rewind']['backup']}:src/session.py")
+                    whole = whole or (s["code"], kept)
+                    self.assertEqual((s["code"], kept), whole)
+                    self.assertFalse((p.change() / "rewinding.json").exists())
+                    p.run("audit", "--allow-unsigned")
+                    p.run("next", CID)
+            self.assertGreater(n, 5)
+
+    def test_work_done_after_a_rewind_was_cut_off_stays(self) -> None:
+        for to in ("head", "sprint:1"):
+            with self.subTest(to):
+                p = ready(rewinding, to)
+                self.addCleanup(p.cleanup)
+                f = p.tmp / "src/session.py"
+                before = f.read_text()
+                subprocess.run([sys.executable, "-c", CUT, "2", "sign", CID, "--approve", "--by", "Ravi"], cwd=p.tmp, capture_output=True, check=False)
+                self.assertTrue((p.change() / "rewinding.json").is_file())
+                f.parent.mkdir(exist_ok=True)
+                f.write_text("mine, and new\n")
+                branch = p.sh("git branch --show-current").strip()
+                p.sh("git checkout -qb elsewhere")
+                self.assertIn(f"it began on {branch}", p.run("sign", CID, "--approve", "--by", "Ravi", ok=False).stderr)
+                p.sh(f"git checkout -q {branch}")
+                said = p.run("sign", CID, "--approve", "--by", "Ravi", ok=False).stderr
+                self.assertIn("src/session.py changed since then and stays as it is now", said)
+                self.assertEqual(f.read_text(), "mine, and new\n")
+                self.assertEqual(p.sh(f"git show {re.search(r'specmaker-backup/[-/a-z0-9]+', said)[0]}:src/session.py"), before)
+                p.run("sign", CID, "--approve", "--by", "Ravi")
+                s = json.loads(max((p.change() / "approvals").glob("*-rewind.json")).read_text())
+                self.assertEqual(p.sh(f"git show {s['rewind']['backup']}:src/session.py"), "mine, and new\n")
+
+    def test_a_rewind_that_isnt_signed_leaves_what_was_staged(self) -> None:
+        for to in ("head", "sprint:1"):
+            with self.subTest(to):
+                p = ready(rewinding, to)
+                self.addCleanup(p.cleanup)
+                p.write("src/session.py", "staged\n")
+                p.write("src/more.py", "new\n")
+                p.sh("git add src")
+                p.write("src/session.py", "staged and more\n")
+                state = "git status --porcelain; git ls-files -s; git rev-parse HEAD; cat src/*.py"
+                before = p.sh(state)
+                c = Workspace(p.tmp / "specmaker").change(CID)
+                ask, repo = read_pending(c), Repo(c.ws)
+                rewind = prepare_rewind(c, ask, repo)
+                rewind.act()
+                self.assertNotEqual(p.sh("git status --porcelain; git rev-parse HEAD; ls src || true"), before)
+                rewind.undo()
+                self.assertEqual(p.sh(state), before)
+
+    def test_a_rewind_when_a_deletion_is_staged(self) -> None:
+        p = ready(rewinding, "sprint:1")
+        self.addCleanup(p.cleanup)
+        p.sh("git rm -q --cached src/session.py && rm src/session.py")
+        (p.change() / "pending.json").unlink()
+        p.run("ask", CID, "rewind", "--to", "sprint:1", "--reason", "x")
+        p.run("sign", CID, "--approve", "--by", "Ravi")
+        commit(p)
+        p.run("audit", "--allow-unsigned")
+        self.assertEqual(p.sh("git ls-files src tests/test_session.py"), "")
+
+    def test_a_clone_inside_the_project_is_named_before_anything_happens(self) -> None:
+        p = ready(rewinding, "head")
+        self.addCleanup(p.cleanup)
+        p.sh("git init -q tool && cd tool && git -c user.name=x -c user.email=x@example.com commit -q --allow-empty -m a")
+        (p.change() / "pending.json").unlink()
+        self.assertIn("tool is a submodule or a clone inside this project", p.run("ask", CID, "rewind", "--to", "head", "--reason", "x", ok=False).stdout)
+        self.assertEqual(p.sh("cat src/session.py"), "x = 'not committed'\n")
+
+    def test_a_decision_that_a_merge_brings_is_never_cleared_away(self) -> None:
+        p = ready(asked_unsigned)
+        self.addCleanup(p.cleanup)
+        p.sh("git checkout -qb theirs")
+        p.run("sign", CID, "--approve", "--by", "Ravi")
+        commit(p)
+        p.sh("git checkout -q - && git checkout -qb mine")
+        p.run("set", CID, "title", "Another title")
+        commit(p)
+        p.sh("git merge -q theirs || true; git checkout -q --ours specmaker docs; git add -A")
+        f = p.change() / "approvals/001-design.json"
+        self.assertTrue(f.is_file())
+        self.assertNotIn("interrupted", p.run("next", CID, ok=None).stdout)
+        p.run("sign", CID, "--approve", "--by", "Ravi", ok=None)
+        self.assertTrue(f.is_file())
+        p.sh("rm .git/MERGE_HEAD")                                                       # their branch still holds it
+        p.run("sign", CID, "--approve", "--by", "Ravi", ok=None)
+        self.assertTrue(f.is_file())
+
+    def test_another_file_beside_the_statements_ends_no_question(self) -> None:
+        p = ready(asked_unsigned)
+        self.addCleanup(p.cleanup)
+        p.write(f"{C}/approvals/.DS_Store", "x")
+        self.assertNotIn("signed already", p.run("sign", CID, "--approve", "--by", "Ravi", ok=None).stderr)
+        self.assertTrue((p.change() / "pending.json").is_file() or (p.change() / "approvals/001-design.json").is_file())
+
+    def test_half_a_statement_is_never_committed(self) -> None:
+        """What an older program left when its terminal was closed at the passphrase."""
+        f = self.p.write(C + "/approvals/001-design.json", "{}\n")
+        self.assertIn("A person runs `sign", run(self.p, "next", CID))
+        self.assertIn("a signature was interrupted", run(self.p, "ask", CID, "design", ok=False))
+        self.assertIn("cleared away", by_hand(self.p))
+        self.assertGreater(f.stat().st_size, 100)
+        commit(self.p)
+        run(self.p, "phase", CID, "sprint")
+        run(self.p, "audit")
+
     def test_the_approver_list(self) -> None:
         f = self.p.tmp / ".git/keys/allowed"
         pub = (self.p.tmp / ".git/keys/alex.pub").read_text().split()[1]
@@ -208,7 +386,7 @@ class Forgeries(unittest.TestCase):
         self.assertEqual(sorted(s["code"]), ["src/session.py", "tests/test_session.py"])
         self.assertEqual(sorted(s["code"]["src/session.py"]), ["id", "mode", "sha256"])
         self.assertEqual(set(s["files"]), {"sprints/sprint-01.md", "reviews/sprint-01-gates.json", "reviews/sprint-01-trace.md",
-                                          "reviews/sprint-01-verification.md"})
+                                          "reviews/sprint-01-verification.md", "reviews/instructions/sprint-01-verification.md"})
         self.assertEqual((s["seq"], s["line"], s["name"], s["by"]), (2, "1.0", "Alex Doe", "alex@example.com"))
         first = json.loads((self.p.change() / "approvals/001-design.json").read_text())
         self.assertTrue({"reviews/design-r2.json", "reviews/design-r2-changes.md", "reviews/design-r2-accreditation.md",
@@ -308,7 +486,7 @@ class Forgeries(unittest.TestCase):
 
     def test_archived_changes_count_too(self) -> None:
         run(self.p, "phase", CID, "retro")
-        self.p.write(f"{C}/retro.md", "# R\n")
+        self.p.write(f"{C}/retro.md", RETRO)
         commit(self.p)
         run(self.p, "archive", CID)
         run(self.p, "audit")

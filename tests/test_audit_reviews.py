@@ -19,7 +19,7 @@ from test_pull_request import CID, C, archived, design_signed, merged, sprint_si
 from test_ways_around import begin, build
 
 from ayuna_specmaker.model.header import refresh_head
-from ayuna_specmaker.workspace import Workspace
+from ayuna_specmaker.model.workspace import Workspace
 
 
 def restamp(p: Project, name: str, at: str, cid: str = CID) -> None:

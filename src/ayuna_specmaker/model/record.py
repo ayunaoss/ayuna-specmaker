@@ -10,8 +10,8 @@ from typing import NamedTuple
 
 from ..markdown import Line, scan, strip_comments, text_lines
 from ..util import CHANGE_ID_RE, read
-from ..workspace import Change, Workspace
 from .blocks import Block, read_blocks
+from .workspace import Change, Workspace
 
 SECTIONS = {1: "Why", 2: "Impact", 3: "Challenge", 4: "Unknowns and risks", 5: "Approach", 6: "Decisions", 7: "Build",
             8: "Changes to the design"}

@@ -6,8 +6,8 @@ import hashlib
 import re
 
 from ..util import Report, read, sha256
-from ..workspace import Change
 from .record import WHERE, body_digest, record_path
+from .workspace import Change
 
 BUILDS = ("code", "spike")             # the kinds that have a plan and a sprint
 

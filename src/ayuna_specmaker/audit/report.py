@@ -11,9 +11,9 @@ from ..model.header import status_of
 from ..model.ledger import FINDING_KINDS, entries
 from ..model.parts import DEPENDENCY_COLUMNS, dependency_checks
 from ..model.record import decisions, load_record
+from ..model.workspace import Change
 from ..unknowns import design_unknowns
 from ..util import read
-from ..workspace import Change
 from .project import Project
 from .statements import signed_with
 
@@ -109,6 +109,8 @@ def _evidence(c: Change) -> list[str]:
         if m := re.fullmatch(r"accredit-r(\d+)-(.+)\.md", f.name):
             rounds.setdefault(int(m[1]), []).append(m[2])
     out += [f"design review round {n}: {', '.join(names)}" for n, names in sorted(rounds.items())]
+    if ideas := sorted(f.stem for f in folder.glob("ideate-r*.md")) if folder.is_dir() else []:
+        out.append(f"reviews of the idea: {', '.join(ideas)}")
     for f in sorted(folder.glob("sprint-*-verification*.md")) if folder.is_dir() else []:
         out.append(f"{f.name}: {verification_verdict(read(f)) or 'no verdict'}")
     for f in sorted(folder.glob("sprint-*-gates.json")) if folder.is_dir() else []:

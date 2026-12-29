@@ -149,7 +149,7 @@ added    components.md: Shared paths
 added    components.md: Component: notes-api
 archived to specmaker/archive/2026-11-30-describe-parts
 
-$ S system --lint
+$ S design --lint
 == system map: PASS (0 error(s), 0 warning(s))
 ```
 
@@ -205,11 +205,11 @@ Change: modified
 ```
 
 A modified block replaces the whole component, so the agent copies `notes-api`
-from the map and changes one line. `system --change` shows the map as it will
-be once this change is archived:
+from the map and changes one line. `design --map --change` shows the map as it
+will be once this change is archived:
 
 ```text
-$ S system --change extract-notes-core
+$ S design --map --change extract-notes-core
 notes-api  (application, src/notes)
   capabilities: identity/session
   depends on: notes-core
@@ -346,7 +346,7 @@ depends on both libraries and exposes an HTTP contract. Once it is archived,
 the map shows who uses what:
 
 ```text
-$ S system
+$ S design --map
 notes-api  (application, src/notes)
   capabilities: identity/session
   depends on: notes-core
@@ -515,7 +515,7 @@ m3-admin  CURRENT  0/1 archived  - operators manage accounts from a command line
 ## Where Acme Notes ends up
 
 ```text
-$ S system
+$ S design --map
 notes-api  (application, src/notes)
   capabilities: identity/session
   depends on: notes-core
@@ -563,6 +563,5 @@ Step 9. Its progress came from the changes themselves.
   schema) owns no capability; whatever depends on it is a user.
 
 The rules behind each step are in the
-[system map reference](../skills/specmaker/references/system-map.md), the
-[roadmap reference](../skills/specmaker/references/roadmap.md) and
+guides `specmaker guide system-map` and `specmaker guide roadmap`, and
 [how-to §18 and §19](how-to.md#18-grow-into-a-system-the-system-map).

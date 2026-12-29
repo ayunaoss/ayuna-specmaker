@@ -6,10 +6,11 @@ import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Collection
 from pathlib import Path
 from typing import NamedTuple
 
-from ..workspace import Workspace, project_setting
+from ..model.workspace import Workspace, project_setting
 
 
 class Content(NamedTuple):
@@ -119,8 +120,8 @@ class Repo:
     def is_ancestor(self, older: str, newer: str) -> bool:
         return self.ask("merge-base", "--is-ancestor", older, newer) is not None
 
-    def files_on_disk(self) -> Files:
-        """What a commit of everything would hold now: also new files, without those that Git ignores.
+    def files_on_disk(self, also: Collection[str] = ()) -> Files:
+        """What a commit of everything would hold now: also new files, without those that Git ignores, except `also`.
 
         Git builds it in an index and object store of its own. So line endings and large-file filters are applied,
         flags and file times that hide a change don't count, and the user's index stays as it is."""
@@ -131,13 +132,35 @@ class Repo:
             raise NoComparison("a merge is unfinished: commit it, or run `git merge --abort`")
         objects = str((self.ws.project / self.run("rev-parse", "--git-path", "objects").rstrip("\n")).resolve())
         quoted = '"' + objects.replace("\\", "\\\\").replace('"', '\\"') + '"'      # it may hold a colon
-        staged = self.run("ls-files", "--stage", "--full-name", "-z")
         with tempfile.TemporaryDirectory(prefix="specmaker-") as d:
             env = {"GIT_INDEX_FILE": str(Path(d) / "index"), "GIT_OBJECT_DIRECTORY": d,
                    "GIT_ALTERNATE_OBJECT_DIRECTORIES": quoted}
-            self.run("update-index", "-z", "--index-info", env=env, given=staged)
-            self.run("add", "--all", "--", ".", env=env)
-            return _entries(self.run("ls-files", "--stage", "-z", env=env), r"(\d+) (\w+) \d\t(.*)")
+            self.stage_all(env, also)
+            return self.staged(env)
+
+    def staged(self, env: dict[str, str] | None = None) -> Files:
+        """What Git's index holds, or another index that `env` names."""
+        return _entries(self.run("ls-files", "--stage", "-z", env=env), r"(\d+) (\w+) \d\t(.*)")
+
+    def stage_all(self, env: dict[str, str], also: Collection[str] = ()) -> None:
+        """Fill the empty index that `env` names with everything on disk. It begins as the user's, so that a file
+        that is staged although Git ignores it is seen too. All of the repository: the project may be a folder of it."""
+        self.run("update-index", "-z", "--index-info", env=env, given=self.run("ls-files", "--stage", "--full-name", "-z", "--", ":/"))
+        self.run("add", "--all", "--", ".", env=env)
+        if there := [f for f in also if is_file_at(self.ws.project, f)]:
+            self.run("add", "--force", "--", *there, env={**env, "GIT_LITERAL_PATHSPECS": "1"})
+
+
+def is_file_at(top: Path, name: str) -> bool:
+    """A file or a link is right there, not behind a link."""
+    p = top / name
+    return (p.is_symlink() or p.is_file()) and not behind(top, name)
+
+
+def behind(top: Path, name: str) -> Path | None:
+    """The file or link that is where this name needs a folder."""
+    above = [top / x for x in reversed(Path(name).parents) if x.name]
+    return next((x for x in above if x.is_symlink() or x.is_file()), None)
 
 
 def _both(branch: str) -> list[str]:

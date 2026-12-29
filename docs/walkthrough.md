@@ -3,7 +3,7 @@
 This follows one real change through all six phases. Every file mentioned
 exists in [`examples/acme-notes`](../examples/acme-notes). Open them side by
 side as you read. The conversation excerpts are shortened but faithful to how
-the skills behave.
+the agent behaves.
 
 The story keeps its design in one file, the **record**
 [`docs/design/decisions/idle-session-timeout.md`](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md),
@@ -17,7 +17,7 @@ approved.
 **The setup.** Acme Notes is a small Python service. Its sessions never expire.
 A security review found five-week-old tokens on a shared laptop that still
 worked. Alex, the tech lead, opens OpenCode in the repository, where specmaker
-is installed under `.agents/skills/`. Alex works on a branch, `idle-session-timeout`.
+is set up (`specmaker init --tools opencode`). Alex works on a branch, `idle-session-timeout`.
 
 ---
 
@@ -32,8 +32,8 @@ is installed under `.agents/skills/`. Alex works on a branch, `idle-session-time
 >
 > **Alex:** Yes.
 
-The agent runs `specmaker new idle-session-timeout`, loads
-`specmaker-ideate`, and starts asking questions, **one at a time**:
+The agent runs `specmaker new idle-session-timeout`. From here on, `specmaker next` prints
+the step to take and the guide for it. The agent starts asking questions, **one at a time**:
 
 > **Agent:** What does "time out" mean to security: after inactivity, after a fixed period, or
 > both? A fixed period alone would still leave a stolen token usable for that whole period.
@@ -87,7 +87,7 @@ without new evidence. The agent runs `phase idle-session-timeout propose`.
 
 ## Day 2: propose
 
-> **Alex:** @specmaker-propose
+> **Alex:** @specmaker let's propose
 >
 > **Agent:** Section plan: modify `SESS-02 Session validity` (it currently says "until sign-out")
 > and add `SESS-03 Absolute session lifetime`, both on the page `identity/session`, with its
@@ -129,7 +129,8 @@ in the master, with the old text next to the new.
 
 The agent first spawns an isolation probe to confirm that the subagents cannot
 see the conversation. Then it spawns the fresh-context reviewers in parallel.
-Each gets only file paths: its persona, the design files, the list of changes, the
+Each gets one sentence: read this instruction file and do what it says. The script wrote the
+file. It names what this reviewer looks for, the design files, the list of changes, the
 ledger and the charter. The comprehension reviewer gets only the design files.
 The others mark each item on the list as same, stronger or weaker. One "weaker"
 would hold the design until the item is restored or Alex accepts it by name.
@@ -156,7 +157,7 @@ again. There is no verdict yet: Alex will decide on the design and the plan toge
 
 ## Day 3, later: scrum, and the first signature
 
-> **Alex:** @specmaker-scrum two-day sprints, about 5 points each.
+> **Alex:** @specmaker plan it: two-day sprints, about 5 points each.
 
 The agent builds the
 [backlog](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/backlog.md):
@@ -167,8 +168,8 @@ The agent builds the
 | S1: idle sessions end | SESS-02.1, SESS-02.2, SESS-02.3 | M, 3 points | S3 |
 | S2: 12-hour limit | SESS-03.1 | S, 2 points | S1 |
 
-Each story's first task writes the failing tests, and every task names its
-files and what it needs. The Sprint Plan follows the record's two phases. `check backlog` confirms
+Each story names the parts of the design it builds, its first task writes the failing tests, and every
+task names its files and what it needs. The Sprint Plan follows the record's two phases. `check backlog` confirms
 that every scenario is covered, there are no cycles, and no dependency is
 planned in a later sprint.
 
@@ -192,24 +193,27 @@ header stops the work until someone runs `amend` on purpose.
 
 ## Days 4 and 5: two sprints
 
-> **Alex:** @specmaker-sprint start sprint 1
+> **Alex:** @specmaker start sprint 1
 
-`sprint-start` records where the code stood. For S3 and then S1, the agent:
+`sprint-start` records where the code stood and writes the sprint file. For S3 and then S1, `next`
+prints a work packet: tasks, scenarios, the text of the design it builds, and the files that may change.
+The agent:
 
 1. writes tests with the scenario in their names, such as `test_idle_session_expires__SESS_02_3`
 2. watches them fail
 3. implements [`session.py`](../examples/acme-notes/src/notes/session.py)
    exactly as the record says
-4. ticks the tasks and logs progress in
-   [`sprint-01.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/sprints/sprint-01.md)
+4. reports them with `next idle-session-timeout --done T1.1 T1.2`; the script ticks the tasks and
+   logs progress in [`sprint-01.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/sprints/sprint-01.md)
 
 One small, local choice (a test helper's signature) is noted as a resolved
 deviation.
 
 Evidence, not claims:
 
-- `gates idle-session-timeout 1` runs the two Quality Gates from `project.md`,
-  reads in the test results which scenarios passed, and stores it all:
+- `gates idle-session-timeout 1` does all that needs no judgement: it runs the two Quality Gates from
+  `project.md`, reads in the test results which scenarios passed, checks the sprint, and writes the
+  instructions of the verifier:
   [`sprint-01-gates.json`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-gates.json).
 - The trace maps each scenario to its story, its result and its test:
   [`sprint-01-trace.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-trace.md).
@@ -237,10 +241,10 @@ holds the reason. That slip becomes a retro lesson.
 
 ## Day 6: retro and archive
 
-> **Alex:** @specmaker-retro
+> **Alex:** @specmaker close it with a retro
 
-The agent collects the numbers (6/6 points, 1 review round, 0 gate failures)
-and asks what helped and what hurt. Two lessons become new rules in
+`phase idle-session-timeout retro` writes the retro with the numbers filled in (6/6 points, 2 review
+rounds, 0 gate failures). The agent asks what helped and what hurt. Two lessons become new rules in
 `project.md`, after Alex agrees:
 
 - "Every client-visible error code appears in a scenario."

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from typing import NamedTuple
@@ -9,13 +10,14 @@ from typing import NamedTuple
 from ..approvals.statement import Statement, content, point_of, signed_work, start_of
 from ..evidence.code import all_code, kept, signed_by_others, sprint_code, uncommitted
 from ..git.compare import Code, Signed, Start, differ, expected, last_signed, latest, next_start, not_on, others_since
-from ..git.restore import back_up, commit_files, write_files
-from ..git.states import Files, NoComparison, Repo
+from ..git.restore import back_up, commit_files, go_back, unstage, write_files
+from ..git.states import Content, Files, NoComparison, Repo
+from ..model.workspace import Change
 from ..requests import set_aside, untick
-from ..util import Report, now
-from ..workspace import Change
+from ..util import Report, now, read, write_text
 from .common import Ask, Prepared
 
+NOTE = "rewinding.json"                 # there while a rewind is carried out and not signed yet
 RUNNING = ("active", "signed-off", "interrupted", "reopened")
 
 
@@ -67,6 +69,14 @@ def make_plan(c: Change, repo: Repo, n: int | None) -> Plan:
         raise NoComparison(f"a teammate changed {', '.join(theirs)} on main, and going back would replace that: settle it with them first")
     want = {f: then.get(f) for f in changed} | {f: head.get(f) for f in dirty if f not in own}
     return Plan(want, sorted(f for f in own if f in all_code(repo, {**disk, **head, **then})), disk, start)
+
+
+def with_staged(repo: Repo, plan: Plan) -> Plan:
+    """Also what is staged of files that are on disk as they shall be, or the next commit would bring it back. And how the
+    files are now, even if Git ignores them."""
+    now, staged, head = repo.files_on_disk(plan.want), repo.staged(), repo.files("HEAD")
+    more = [f for f in differ(repo, head, staged) if f not in plan.want and all(x.get(f, ("",))[0] != "160000" for x in (now, staged, head))]
+    return plan._replace(want={**plan.want, **{f: now.get(f) for f in more}}, was=now)
 
 
 def signed_since(repo: Repo, start: Start, before: list[Signed], carried: set[str]) -> Code:
@@ -121,6 +131,7 @@ def prepare_rewind(c: Change, ask: Ask, repo: Repo) -> Prepared:
     except NoComparison as e:
         rep.err("rewind", str(e))
         return p
+    plan = with_staged(repo, plan)
     cr = ask.requests[0] if ask.requests else None
     if cr and cr not in c.state["requests"]:
         rep.err("--cr", f"unknown request {cr}")
@@ -130,15 +141,24 @@ def prepare_rewind(c: Change, ask: Ask, repo: Repo) -> Prepared:
         rep.err("rewind", "Git has no name and e-mail to commit with: set user.name and user.email first")
     p.what = "uncommitted code" if n is None else f"all code since before sprint {n}"
     p.what = f"TAKING BACK {p.what} of {c.id}"
-    p.show = [f"{'deletes' if x is None else 'restores'} {f}" for f, x in sorted(plan.want.items())]
+    p.show = [f"{'unstages' if x == plan.was.get(f) else 'deletes' if x is None else 'restores'} {f}" for f, x in sorted(plan.want.items())]
     p.show.append("everything as it is now stays in a backup branch")
     name = f"specmaker-backup/{c.id}/{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    old_head = repo.commit("HEAD")
+    while repo.ask("rev-parse", "--verify", "--quiet", f"refs/heads/{name}"):        # one of the same second
+        name += "-2"
+    if links := sorted(f for f, x in plan.want.items() if any(y and y.mode == "160000" for y in (x, plan.was.get(f)))):
+        rep.err("rewind", f"{', '.join(links)} is a submodule or a clone inside this project, which can't be taken back: check out its earlier "
+                "commit, move it away or name it in .gitignore, then ask again")
+    old_head, index = repo.commit("HEAD"), repo.ask("write-tree") or "HEAD"
 
     def act() -> dict:
-        back_up(repo, name)
+        write_text(c.p(NOTE), json.dumps({
+            "head": old_head, "branch": repo.ask("symbolic-ref", "--quiet", "HEAD") or "", "index": index, "backup": name,
+            "wrote": {f: list(x) if x else None for f, x in sorted(plan.want.items())}}) + "\n")
+        back_up(repo, name, plan.want)
         write_files(repo, plan.want)
-        commit_files(repo, differ(repo, repo.files("HEAD"), repo.files_on_disk()), f"specmaker: rewind {c.id} to {to} (backup: {name})")
+        commit_files(repo, differ(repo, repo.files("HEAD"), repo.files_on_disk(plan.want)), f"specmaker: rewind {c.id} to {to} (backup: {name})")
+        unstage(repo, "HEAD", plan.want)            # what was staged of these files is taken back too
         after = Repo(c.ws)
         code = kept(after, {f: after.files("HEAD").get(f) for f in plan.own})
         start = point_of(next_start(after, plan.start._replace(sprint_on_main=None))) if plan.start else None
@@ -146,8 +166,11 @@ def prepare_rewind(c: Change, ask: Ask, repo: Repo) -> Prepared:
                 "rewind": {"to": to, "sprint": n, "request": cr, "backup": name, "began": point_of(plan.start) if plan.start else None}}
 
     def undo() -> None:
-        repo.run("reset", "--quiet", "--soft", old_head)
-        write_files(repo, {f: plan.was.get(f) for f in plan.want})
+        try:
+            go_back(repo, old_head, {f: plan.was.get(f) for f in plan.want}, index, plan.want)
+        except NoComparison as e:
+            raise NoComparison(f"{e}. Everything as it was is in the branch {name}") from e
+        c.p(NOTE).unlink(missing_ok=True)
 
     p.act, p.undo = act, undo
     p.carry_out = lambda s, name: after_rewind(c, s, name)
@@ -155,6 +178,32 @@ def prepare_rewind(c: Change, ask: Ask, repo: Repo) -> Prepared:
                                                  ("approvals", "change.json", "backlog.md", "ledger.md")],
                                     f"specmaker: signed rewind of {c.id} to {to}")
     return p
+
+
+def undo_half(c: Change) -> tuple[bool, str]:
+    """A rewind takes the code back before it is signed. If `sign` was cut off then, put the code back as it was, from the
+    backup. What someone changed since stays. Returns (whether the rewind was recorded after all, what to tell)."""
+    if not c.p(NOTE).is_file():
+        return False, ""
+    note = json.loads(read(c.p(NOTE)))
+    if any(r["backup"] == note["backup"] for r in c.state["rewinds"]):
+        c.p(NOTE).unlink()
+        return True, ""
+    repo, name, theirs = Repo(c.ws), note["backup"], []
+    if repo.ask("rev-parse", "--verify", "--quiet", f"refs/heads/{name}"):
+        if (repo.ask("symbolic-ref", "--quiet", "HEAD") or "") != note["branch"]:
+            raise NoComparison(f"it began on {note['branch'].removeprefix('refs/heads/') or 'no branch'}: check that out first. "
+                               f"Everything as it was before is in the branch {name}")
+        was, now, head = repo.files(f"refs/heads/{name}"), repo.files_on_disk(note["wrote"]), repo.commit("HEAD")
+        wrote = {f: Content(*x) if x else None for f, x in note["wrote"].items()}
+        theirs = [f for f, x in wrote.items() if now.get(f) not in (None, x, was.get(f))]
+        ours = (repo.ask("log", "-1", "--format=%P %s") or "").startswith(f"{note['head']} specmaker: rewind ")
+        go_back(repo, note["head"] if ours else head, {f: was.get(f) for f in wrote}, note["index"], wrote, theirs)
+    c.p(NOTE).unlink()
+    if theirs:
+        raise NoComparison(f"{', '.join(theirs)} changed since then and stays as it is now; how it was before is in the branch {name}. "
+                           f"All else is back. Look at it, then sign again: the rewind would take it back too, after a new backup")
+    return False, "the code is back as it was before the rewind that wasn't signed"
 
 
 def after_rewind(c: Change, s: Statement, name: str) -> list[str]:

@@ -16,6 +16,7 @@ from support import (
     CHANGES,
     LITE,
     NO_TOPICS,
+    RETRO,
     SPRINT,
     TICKED,
     Project,
@@ -32,11 +33,13 @@ from support import (
     write_area,
 )
 
-from ayuna_specmaker import backlog, gates, workspace
+from ayuna_specmaker.checks import backlog as backlog_checks
 from ayuna_specmaker.checks.sprint import check_boundary
-from ayuna_specmaker.commands import archive
+from ayuna_specmaker.cli import archive
+from ayuna_specmaker.evidence import gates
 from ayuna_specmaker.evidence.code import sprint_code
 from ayuna_specmaker.git.states import Repo
+from ayuna_specmaker.model import workspace
 from ayuna_specmaker.model.design_files import design_digests
 from ayuna_specmaker.model.master import base_hashes
 from ayuna_specmaker.system import check as system_check
@@ -152,7 +155,7 @@ class SystemMap(unittest.TestCase):
 
     def lint(self, text: str, ok: bool) -> str:
         self.p.write(PAGE, text)
-        return self.p.run("system", "--lint", ok=ok).stdout
+        return self.p.run("design", "--lint", ok=ok).stdout
 
     # ---- format and kinds
 
@@ -166,14 +169,14 @@ class SystemMap(unittest.TestCase):
 
     def test_no_map_changes_nothing(self) -> None:
         p = self.p
-        self.assertIn("one component", p.run("system").stdout)
+        self.assertIn("one component", p.run("design", "--map").stdout)
         self.assertIn("no system map", p.run("doctor").stdout)
         p.run("new", "x", "--track", "lite")
         self.assertEqual(system_check.check_system(workspace.Workspace(p.tmp / "specmaker").change("x")).errors, [])
 
     def test_kind_rules(self) -> None:
         self.living_repo()
-        self.assertIn("PASS", self.p.run("system", "--lint").stdout)
+        self.assertIn("PASS", self.p.run("design", "--lint").stdout)
         p = self.p
         p.write("tools/tool-c/run.sh", "x\n")
         cases = [
@@ -218,11 +221,11 @@ class SystemMap(unittest.TestCase):
 
     def test_owner_lookup(self) -> None:
         self.living_repo()
-        out = self.p.run("system", "--owner", "libs/lib-a/x.go", "README.md", "docs/x.md", ok=False).stdout
+        out = self.p.run("design", "--owner", "libs/lib-a/x.go", "README.md", "docs/x.md", ok=False).stdout
         self.assertIn("libs/lib-a/x.go: lib-a", out)
         self.assertIn("README.md: shared", out)
         self.assertIn("docs/x.md: UNOWNED", out)
-        rows = json.loads(self.p.run("system", "--json").stdout)
+        rows = json.loads(self.p.run("design", "--map", "--json").stdout)
         self.assertEqual(rows["components"]["app-b"]["depends_on"], ["lib-a"])
 
     # ---- deltas
@@ -237,7 +240,7 @@ class SystemMap(unittest.TestCase):
     def test_delta_rules(self) -> None:
         self.living_repo()
         self.delta(component("added", "script-d", SCRIPT_D), ok=True)
-        self.assertIn("script-d", self.p.run("system", "--change", "x").stdout)
+        self.assertIn("script-d", self.p.run("design", "--map", "--change", "x").stdout)
         self.assertIn("is in components.md already", self.delta(component("added", "lib-a", SCRIPT_D), ok=False))
         self.assertIn("so it can't be modified", self.delta(component("modified", "script-d", SCRIPT_D), ok=False))
         self.assertIn("needs the line 'Reason: ...'", self.delta(component("removed", "tool-c", ""), ok=True))
@@ -313,7 +316,7 @@ class SystemMap(unittest.TestCase):
         self.assertIn("setup.sh does not exist", p.run("phase", "session-expiry", "retro", ok=False).stdout)
         os.rename(p.tmp / "setup.txt", p.tmp / "setup.sh")
         p.run("phase", "session-expiry", "retro")
-        p.write("specmaker/changes/session-expiry/retro.md", "# Retro\n")
+        p.write("specmaker/changes/session-expiry/retro.md", RETRO)
         commit(p)
         out = p.run("archive", "session-expiry").stdout
         self.assertIn("components.md: Component: app-s", out)
@@ -321,7 +324,7 @@ class SystemMap(unittest.TestCase):
         self.assertIn("- `tests/`\n- `README.md`", living)
         self.assertIn("### Component: script-d", living)
         self.assertNotIn("Change:", living)
-        self.assertIn("PASS", p.run("system", "--lint").stdout)
+        self.assertIn("PASS", p.run("design", "--lint").stdout)
         self.assertIn("2 component(s)", p.run("doctor").stdout)
 
     def test_archive_changes_only_the_named_component(self) -> None:
@@ -355,7 +358,7 @@ class SystemMap(unittest.TestCase):
         self.living_repo()
         p = self.p
         shutil.rmtree(p.tmp / "tools")                                   # living-map drift nobody planned
-        self.assertIn("tools/tool-c does not exist", p.run("system", "--lint", ok=False).stdout)
+        self.assertIn("tools/tool-c does not exist", p.run("design", "--lint", ok=False).stdout)
         p.run("new", "x", "--track", "lite")
         c = workspace.Workspace(p.tmp / "specmaker").change("x")
         rep = system_check.check_system(c, disk=True)                               # no delta: a warning only
@@ -394,15 +397,15 @@ class SystemMap(unittest.TestCase):
         p.write("README.md", "# r\n")
         p.write(PAGE, "# Components\n\n## Shared paths\n\n### Shared paths\n\n- `README.md`\n\n## Components\n\n"
                 "### Component: app\n- Kind: application\n- Path: .\n- Capabilities: area-x/core\n")
-        p.run("system", "--lint")
-        self.assertIn("README.md: shared", p.run("system", "--owner", "README.md", "src/x.go").stdout)
-        self.assertIn("src/x.go: app", p.run("system", "--owner", "src/x.go").stdout)
+        p.run("design", "--lint")
+        self.assertIn("README.md: shared", p.run("design", "--owner", "README.md", "src/x.go").stdout)
+        self.assertIn("src/x.go: app", p.run("design", "--owner", "src/x.go").stdout)
 
     def test_gate_names_and_json(self) -> None:
         self.living_repo()
         text = MAP.replace("- Supports: app-b", "- Supports: app-b\n- Gates:\n  - test: `true`\n  - lint: `true`")
         self.lint(text, ok=True)
-        listed = json.loads(self.p.run("system", "--json").stdout)["components"]["tool-c"]["gates"]
+        listed = json.loads(self.p.run("design", "--map", "--json").stdout)["components"]["tool-c"]["gates"]
         self.assertEqual(listed, [{"name": "test", "command": "true", "results": ""}, {"name": "lint", "command": "true", "results": ""}])
         self.assertIn("more than one gate named 'test'", self.lint(text.replace("- lint:", "- test:"), ok=False))
 
@@ -440,7 +443,7 @@ class SystemMap(unittest.TestCase):
         p.write("libs/lib-a/a.go", "x\n")                                   # a library pulls in what depends on it
         self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0] if g["name"] != "security"], ["app-b", "lib-a", "tool-c"])
         p.sh("git add -A && git commit -qm work")
-        out = p.run("gates", "x", "1").stdout                                # each gate runs in its folder
+        out = p.run("gates", "x", "1", ok=None).stdout                                # each gate runs in its folder
         self.assertIn("--> lib-a/test: test -f README (in libs/lib-a)", out)
         self.assertNotIn("project-gate", out)
         self.assertEqual(gates.check_gates_evidence(c, 1, Repo(c.ws)).errors, [])
@@ -477,7 +480,7 @@ class SystemMap(unittest.TestCase):
         self.assertEqual(([g["component"] for g in plan if g["name"] != "security"], uncovered), ([None], []))
         self.assertTrue(any("no gates of their own: tool-c" in n for n in notes))
         # a gate whose command changed after the run needs a new run
-        p.run("gates", "x", "1")
+        p.run("gates", "x", "1", ok=None)
         pm = p.tmp / "specmaker/project.md"
         pm.write_text(pm.read_text().replace("echo project-gate", "echo other"))
         self.assertIn("ran `echo project-gate` but is now `echo other`", "\n".join(gates.check_gates_evidence(c, 1, Repo(c.ws)).errors))
@@ -525,12 +528,12 @@ class SystemMap(unittest.TestCase):
     def test_contract_map_rules(self) -> None:
         self.contract_repo()
         p = self.p
-        out = p.run("system").stdout
+        out = p.run("design", "--map").stdout
         self.assertIn("contract api: libs/lib-a/api (used by app-b)", out)
         self.assertIn("contract http: apps/app-b/openapi.yaml (used by tool-c)", out)
-        js = json.loads(p.run("system", "--json").stdout)["components"]
+        js = json.loads(p.run("design", "--map", "--json").stdout)["components"]
         self.assertEqual(js["tool-c"]["uses"], ["app-b/http"])
-        self.assertIn("PASS", p.run("system", "--lint").stdout)
+        self.assertIn("PASS", p.run("design", "--lint").stdout)
         text = (p.tmp / PAGE).read_text()
         for old, new, msg in (
                 ("  - api: `libs/lib-a/api`", "  - api: `apps/app-b/api`", "must lie inside the component"),
@@ -542,7 +545,7 @@ class SystemMap(unittest.TestCase):
         # a contract library (a .proto set, say) owns no capability; its dependents are its users
         lib = text.replace("- Capabilities: area-x/core\n", "- Capabilities: none\n", 1)
         self.assertNotIn("must own at least one capability", self.lint(lib, ok=True))
-        self.assertIn("contract api: libs/lib-a/api (used by app-b)", p.run("system").stdout)
+        self.assertIn("contract api: libs/lib-a/api (used by app-b)", p.run("design", "--map").stdout)
         bare = lib.replace("- Contracts:\n  - api: `libs/lib-a/api`\n", "", 1)
         self.assertIn("or, as a library of shared definitions, list them under Contracts", self.lint(bare, ok=False))
         app = text.replace("- Capabilities: area-x/api\n", "- Capabilities: none\n", 1)
@@ -569,11 +572,11 @@ class SystemMap(unittest.TestCase):
         c = self.contract_repo("- app-b/http: breaking (D1)\n")
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml")
                 .replace("src/session.py", "apps/app-b/main.go"))
-        errs = "\n".join(backlog.check_backlog(c)[0].errors)
+        errs = "\n".join(backlog_checks.check_backlog(c)[0].errors)
         self.assertIn("'tool-c' uses 'app-b/http', which this change breaks, but no task changes 'tool-c'", errs)
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml")
                 .replace("src/session.py", "tools/tool-c/run.sh"))
-        self.assertNotIn("which this change breaks", "\n".join(backlog.check_backlog(c)[0].errors))
+        self.assertNotIn("which this change breaks", "\n".join(backlog_checks.check_backlog(c)[0].errors))
         self.assertIn("app-b/http (breaking, D1): used by tool-c", p.run("impact", "x").stdout)
 
     def test_changed_contract_must_be_declared(self) -> None:
@@ -581,15 +584,15 @@ class SystemMap(unittest.TestCase):
         c = self.contract_repo()
         p.write("apps/app-b/openapi.yaml", "changed\n")
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-b/openapi.yaml"))
-        b = backlog.check_backlog(c)[1]
+        b = backlog_checks.check_backlog(c)[1]
         errs = "\n".join(check_boundary(c, 1, b, sprint_code(c, Repo(c.ws), c.state["sprints"]["1"], Repo(c.ws).files_on_disk())).errors)
         self.assertIn("contract 'app-b/http' changed, but the record does not declare it", errs)
         self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0] if g["name"] != "security"], ["app-b", "tool-c"])  # its user joins
         self.assertIn("S1 changes contract 'app-b/http', which the record does not declare",   # caught at scrum
-                      "\n".join(backlog.check_backlog(c)[0].errors))
+                      "\n".join(backlog_checks.check_backlog(c)[0].errors))
         self.section(7, self.body[7] + "- **app-b/http**: compatible\n")                  # bold is fine
         self.assertNotIn("does not declare", "\n".join(check_boundary(c, 1, b, sprint_code(c, Repo(c.ws), c.state["sprints"]["1"], Repo(c.ws).files_on_disk())).errors))
-        self.assertNotIn("does not declare", "\n".join(backlog.check_backlog(c)[0].errors))
+        self.assertNotIn("does not declare", "\n".join(backlog_checks.check_backlog(c)[0].errors))
 
     def test_new_contract_needs_no_declaration(self) -> None:
         p = self.p
@@ -598,9 +601,9 @@ class SystemMap(unittest.TestCase):
                                   "- Contracts:\n    - http: `apps/app-c/openapi.yaml`\n"))
         p.write("apps/app-c/openapi.yaml", "x\n")
         p.write("specmaker/changes/x/backlog.md", BACKLOG.replace("tests/test_session.py", "apps/app-c/openapi.yaml"))
-        b = backlog.check_backlog(c)[1]
+        b = backlog_checks.check_backlog(c)[1]
         self.assertNotIn("does not declare", "\n".join(check_boundary(c, 1, b, sprint_code(c, Repo(c.ws), c.state["sprints"]["1"], Repo(c.ws).files_on_disk())).errors))
-        self.assertNotIn("does not declare", "\n".join(backlog.check_backlog(c)[0].errors))
+        self.assertNotIn("does not declare", "\n".join(backlog_checks.check_backlog(c)[0].errors))
         impact = p.run("impact", "x").stdout                       # no requirement changes: task files count
         self.assertIn("- Touched: app-c", impact)
         self.assertIn("  - app-c/http (new): used by nobody", impact)          # not "undeclared"
@@ -618,7 +621,7 @@ class SystemMap(unittest.TestCase):
         plan, notes, _ = gates.gate_plan(c, 1)
         self.assertEqual([g["component"] for g in plan if g["name"] != "security"], [None, "app-b"])  # tool-c has no gates
         self.assertTrue(any("skipped (path invalid or not a folder yet): tool-d" in n for n in notes))
-        p.run("gates", "x", "1")
+        p.run("gates", "x", "1", ok=None)
         # a hand-edited living map path outside the project is never used as a working folder
         sm = p.tmp / PAGE
         sm.write_text(sm.read_text().replace("- Path: apps/app-b", "- Path: /tmp/app-b"))

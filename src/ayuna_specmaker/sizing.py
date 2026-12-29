@@ -6,8 +6,8 @@ import re
 from datetime import UTC, datetime
 
 from .markdown import strip_comments
+from .model.workspace import Change, Workspace, project_setting
 from .util import now, whole_number
-from .workspace import Change, Workspace, project_setting
 
 # Size is the human effort to review and verify a story. Points are the same thing for trackers and capacity sums.
 SIZE_POINTS = {"XS": 1, "S": 2, "M": 3, "L": 5, "XL": 8}

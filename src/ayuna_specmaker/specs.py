@@ -9,8 +9,8 @@ from .markdown import scan, strip_comments
 from .model.blocks import Block, capability
 from .model.master import load_master
 from .model.record import load_record
+from .model.workspace import Change, Workspace
 from .util import ID_RE, Report
-from .workspace import Change, Workspace
 
 REQ_RE = re.compile(r"^###\s+Requirement:\s*\[(" + ID_RE + r")\]\s*(.*?)\s*$")
 SCN_RE = re.compile(r"^####\s+Scenario:\s*\[(" + ID_RE + r")\.(\d{1,3})\]\s*(.*?)\s*$")

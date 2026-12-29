@@ -1,25 +1,24 @@
-"""The gates between phases, and the next step."""
+"""The gates between phases."""
 
 from __future__ import annotations
 
-from .approvals.statement import last_statement, not_committed
+from .approvals.statement import not_committed
 from .approvals.verify import check_approvals
-from .backlog import check_backlog, parse_backlog
 from .checks.accreditation import check_challenger
-from .checks.impact import confirmations
+from .checks.backlog import check_backlog
 from .checks.record import check_record
 from .checks.reviews import check_reviews
 from .documents import check_boundary_paths
+from .model.backlog import parse_backlog
 from .model.versions import stage_of
-from .needs import check_row, edited_after, unapproved
+from .model.workspace import Change
+from .needs import check_row, unapproved
 from .requests import check_signed_plan
-from .roadmap import ROADMAP_FILE
 from .specs import check_removals
 from .spikes import check_answer
 from .system.check import check_system
 from .unknowns import check_unknowns
 from .util import PHASES, Report, read
-from .workspace import Change
 
 OPEN = ("parked", "amend", "applying")      # requests that still wait for something
 
@@ -113,68 +112,6 @@ def _all_done(change: Change) -> Report:
     rep.extend(check_removals(change))
     rep.extend(check_system(change, disk=True))
     return rep
-
-
-def next_step(change: Change) -> str:
-    """One line; <id> stands for the change."""
-    if change.p("pending.json").is_file():
-        return "A person runs `sign <id>`: a question waits for their decision."
-    if not_committed(change):
-        return "Commit the last decision (approvals/) before more work."
-    if why := edited_after(change):
-        return f"{ROADMAP_FILE} {why}."
-    ph, reqs, asked = change.phase, change.state["requests"], unapproved(change)
-    if change.kind == "roadmap":
-        return ("The rows are signed: `archive <id>`." if asked.ok else "Settle sections 1 to 5 and roadmap.md with the user (skill: specmaker-ideate), "
-                "have the challenger review them (`check <id> design --prepare-review`), then `ask <id> design`.")
-    if ph in ("ideate", "propose") and not confirmations(change):
-        return "Settle the impact (section 2) with the user first: `impact <id>`, then `impact <id> --confirm \"<their words>\"`."
-    if ph == "ideate":
-        return "Settle sections 1 to 5 of the record with the user (skill: specmaker-ideate)" + (
-            ", have the challenger review them (`check <id> design --prepare-review`)" if change.kind == "code" else "") + ", then `phase <id> propose`."
-    if ph == "propose":
-        if change.kind == "spike":
-            return "Complete the record up to Experiment (skill: specmaker-propose), then `phase <id> accredit`."
-        return "Complete the record, sections 6 to 8 last (skill: specmaker-propose), then `phase <id> accredit`."
-    if ph == "accredit":
-        if change.kind == "docs":
-            return ("Run the reviews (skill: specmaker-accredit), then `ask <id> design`." if not asked.ok else "`phase <id> retro`.")
-        return "Run the reviews: `check <id> design --prepare-review` (skill: specmaker-accredit), then `phase <id> scrum`."
-    if ph == "scrum":
-        if asked.ok:
-            return "The design and the plan are approved: `phase <id> sprint` (skill: specmaker-sprint)."
-        if change.kind == "spike":
-            return "The plan is written. Ask the user, and `phase <id> sprint --agreed \"<their words>\"`."
-        return "Build backlog.md with the sprint plan (skill: specmaker-scrum), then " + (
-            "`ask <id> design`." if change.track == "full" else "ask the user, and `phase <id> sprint --agreed \"<their words>\"`.")
-    if blockers := sorted(k for k, r in reqs.items() if r["status"] == "parked" and r["blocker"]):
-        return f"Triage blocker request(s) {', '.join(blockers)} now: `impact <id>`, then `ask <id> request` (skill: specmaker)."
-    if to_apply := ",".join(sorted(k for k, r in reqs.items() if r["status"] == "amend")):
-        return f"Apply {to_apply}: if needed `ask <id> rewind`, then `amend <id> --cr {to_apply} --to ideate|propose`."
-    if ph == "sprint":
-        return _next_sprint(change, sorted(k for k, r in reqs.items() if r["status"] == "parked"), asked)
-    if ph == "retro":
-        if change.p("retro.md").is_file():
-            return "Review `archive <id> --dry-run` with the user, then `archive <id>` (skill: specmaker-retro)."
-        return "Write retro.md (skill: specmaker-retro), then `archive <id>`."
-    return "Archived."
-
-
-def _next_sprint(change: Change, parked: list[str], asked: Report) -> str:
-    sprints = change.state["sprints"]
-    if not asked.ok:
-        return "The design or the plan changed after it was approved: put it back, `amend`, or `ask <id> design`."
-    if active := [n for n, s in sprints.items() if s["status"] == "active"]:
-        last = last_statement(change)
-        if last and (last.action, last.verdict, last.wrong) == ("sprint", "rejected", "design"):
-            return f"Sprint {active[0]} was rejected because the design is wrong: `amend <id> --reason \"{last.reason}\"`, then correct it."
-        return f"Continue sprint {active[0]} (skill: specmaker-sprint); finish with `ask <id> sprint {active[0]}`."
-    if parked:
-        return f"Sprint boundary: decide the parked requests {', '.join(parked)} together (`cr list`, `ask <id> request`) before the next sprint."
-    if n := next_sprint(change):
-        st = sprints.get(str(n), {}).get("status")
-        return f"Start sprint {n}{f' (it was {st})' if st else ''}: `sprint-start <id> {n}` (skill: specmaker-sprint)."
-    return "All sprints are signed: `phase <id> retro`."
 
 
 def next_sprint(change: Change) -> int | None:

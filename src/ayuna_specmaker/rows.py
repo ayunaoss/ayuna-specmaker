@@ -8,10 +8,10 @@ from typing import NamedTuple
 
 from .approvals.statement import NAME_RE, RoadmapPart, Statement, read_statement
 from .model.attempts import attempts, newest
+from .model.roadmap import ROADMAP_FILE, feature_order, living_roadmap, row_from
 from .model.state import Row
-from .roadmap import ROADMAP_FILE, feature_order, living_roadmap, row_from
+from .model.workspace import Change, Workspace
 from .util import Report
-from .workspace import Change, Workspace
 
 
 class Plan(NamedTuple):

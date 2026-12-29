@@ -159,7 +159,7 @@ class Amendments(Base):
         self.assertIn("is not signed (it is reopened)", self.refused("phase", CID, "retro"))
         old = (p.change() / "reviews/sprint-01-gates.json").read_bytes()
         p.run("sprint-start", CID, "1")
-        self.assertIn("sprints/sprint-01-run2.md: missing", self.refused("ask", CID, "sprint", "1"))
+        self.assertIn("reviews/sprint-01-run2-verification.md: missing", self.refused("ask", CID, "sprint", "1"))
         built(p)
         sign(p, "sprint", "1")
         self.assertEqual((p.change() / "reviews/sprint-01-gates.json").read_bytes(), old)      # evidence is never written over

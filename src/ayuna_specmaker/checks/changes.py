@@ -11,9 +11,9 @@ from ..model.blocks import AREA_RE, COMPONENTS, README, Block, capability, group
 from ..model.header import FINISHED, record_status
 from ..model.master import Known, Pages, apply_changes, differences, find, load_master
 from ..model.record import WHERE, Record, load_record, parse_record, read_fields, record_ids, record_path
+from ..model.workspace import Change, Workspace
 from ..specs import check_removals, lint_requirement, load_living, other_change_ids, parse_requirement
 from ..util import Report, has_content, read
-from ..workspace import Change, Workspace
 from .master import OUTSIDE_RE, check_master, repeated_ids
 
 # topic of section 8 -> where its blocks are: (page, or "areas" for any area page; group, or "" for any)

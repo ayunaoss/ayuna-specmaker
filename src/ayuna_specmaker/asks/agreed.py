@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from ..approvals.statement import not_committed, point_of, start_of
 from ..approvals.verify import check_approvals
-from ..backlog import check_backlog
 from ..checks.accreditation import write_accreditation
+from ..checks.backlog import check_backlog
 from ..checks.lite import check_lite
 from ..checks.reviews import dropped_weaker
 from ..evidence.code import design_edits, fingerprint, kept, uncommitted
@@ -14,11 +14,11 @@ from ..git.states import Repo
 from ..model.design_files import BUILDS
 from ..model.ledger import agreement, agreement_text
 from ..model.versions import versions
+from ..model.workspace import Change, append_ledger
 from ..needs import check_needs
 from ..requests import reopen_sprints
 from ..spikes import results_needed
 from ..util import Report, now
-from ..workspace import Change, append_ledger
 from .common import one_at_a_time, read_accepts
 from .design import check_design, code_before_design, design_part, design_start, put_in_force
 

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from ..approvals.statement import Statement, point_of, signed_code, start_of
-from ..backlog import check_backlog, footprint
 from ..checks.accreditation import check_challenger, open_majors, write_accreditation
+from ..checks.backlog import check_backlog, footprint
 from ..checks.impact import confirmed
 from ..checks.lite import check_lite
 from ..checks.reviews import check_reviews, dropped_weaker, preset_of
 from ..evidence.code import kept, not_others
-from ..gates import gate_lines
+from ..evidence.gates import gate_lines
 from ..git.compare import Code, Start, early_code, first_start
 from ..git.states import Repo
 from ..markdown import strip_comments
@@ -20,6 +20,7 @@ from ..model.record import LINES, load_record, named_line
 from ..model.state import Code as KeptCode
 from ..model.state import Row
 from ..model.versions import settled_version, versions
+from ..model.workspace import Change
 from ..needs import check_needs, check_row, row_changed
 from ..phases import design_report
 from ..requests import check_signed_plan, delta_req_hashes, reopen_sprints
@@ -27,7 +28,6 @@ from ..rows import check_own_edits, own_row, roadmap_part, show_rows, signed_pla
 from ..spikes import check_needed_results
 from ..unknowns import design_unknowns
 from ..util import Report, read
-from ..workspace import Change
 from .common import Ask, Prepared, one_at_a_time
 from .shown import argued_lines
 
@@ -73,9 +73,9 @@ def design_part(c: Change, early: KeptCode, changed: list[str], wording_only: bo
 
 
 def design_evidence(c: Change) -> list[str]:
-    """The reviews: every report, and the versions and lists the reviewers were given."""
+    """The reviews: every report, and the instructions, versions and lists that the reviewers were given."""
     found = c.p("reviews")
-    return sorted(c.rel(f) for pattern in ("accredit-r*.md", "design-r*") for f in found.glob(pattern) if f.is_file())
+    return sorted(c.rel(f) for pattern in ("accredit-r*.md", "ideate-r*.md", "design-r*", "instructions/design-r*", "instructions/ideate-r*") for f in found.glob(pattern) if f.is_file())
 
 
 def check_design(c: Change, accepted: dict[str, str], wording_only: bool) -> Report:

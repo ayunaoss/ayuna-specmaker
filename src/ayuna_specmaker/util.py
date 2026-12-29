@@ -68,7 +68,11 @@ def today() -> str:
 
 
 def read(p: Path) -> str:
-    return p.read_text(encoding="utf-8")
+    try:
+        return p.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        e.add_note(str(p))              # main() names the file
+        raise
 
 
 def write_text(p: Path, text: str) -> None:
@@ -105,7 +109,7 @@ def has_content(body: str) -> bool:
             table.append(ln)
             continue
         if table:
-            if len(table) > 2:  # header + separator alone is scaffolding
+            if any(re.search(r"\w", x) for x in table[2:]):  # header, separator and empty rows are scaffolding
                 real = True
             table = []
         st = ln.strip()

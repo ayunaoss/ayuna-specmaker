@@ -6,14 +6,14 @@ import re
 
 from ..approvals.statement import approved, last_statement
 from ..approvals.verify import check_approvals
-from ..backlog import parse_backlog
+from ..model.backlog import parse_backlog
 from ..model.design_files import BUILDS
 from ..model.header import build_head
 from ..model.ledger import agreed_entries
 from ..model.record import record_path, split_record
+from ..model.workspace import Change
 from ..needs import unapproved
 from ..util import Report, read
-from ..workspace import Change
 from .project import Project
 
 START_RE = re.compile(r"\[start ([0-9a-f]{40,64}) on (?:main|a branch)\]")

@@ -12,7 +12,7 @@ from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import parse
 
 from ..files import spelled
-from ..workspace import Workspace, git_z
+from ..model.workspace import Workspace, git_z
 
 MAX_BYTES = 50_000_000
 GATE_LINE_RE = re.compile(r"`([^`]+)`(?:\s*->\s*`([^`]+)`)?")

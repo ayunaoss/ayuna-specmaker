@@ -44,7 +44,7 @@ nobody; in practice Alex signs.
 | Every task names its files | - | yes | yes |
 | Gates, test evidence, trace and a fresh verifier for each sprint | - | yes | yes |
 | Signatures | none | **1**, after the sprint; it covers the design too | **1**, and one for each sprint |
-| Retro | - | short form (`retro-lite.md`) | full form |
+| Retro | - | short form | full form |
 | Archive updates the master | - | yes | yes |
 
 **Lite has limits, and the script checks them.** It refuses the go-ahead, and names
@@ -87,8 +87,8 @@ of the master can be wrong afterwards.
 Before calling the rename a skip, the agent reads the requirement:
 
 ```text
-$ S spec SESS-02
-# capability: identity/session
+$ S design SESS-02
+# areas/identity/session.md
 
 ### Requirement: [SESS-02] Session validity
 ...
@@ -143,9 +143,12 @@ round 1, version 2496742554a2afc6: 3 item(s) to mark
 list: specmaker/changes/idle-reason-code/reviews/design-r1-changes.md
   reviewer consistency -> reviews/accredit-r1-consistency.md
   reviewer readiness -> reviews/accredit-r1-readiness.md
+each gets exactly this prompt, with the name of its own file in reviews/instructions/:
+  Read specmaker/changes/idle-reason-code/reviews/instructions/design-r1-consistency.md and do exactly what it says.
 ```
 
-Each reviewer marks every item on the list as same, stronger or weaker. One
+The script writes one instruction file for each reviewer, so the agent that wrote the design can't
+colour what they are asked. Each reviewer marks every item on the list as same, stronger or weaker. One
 "weaker" would hold the change until the item is restored or Alex accepts it by name.
 
 The backlog is a flat list of stories. Its first
@@ -175,7 +178,7 @@ $ S phase idle-reason-code sprint --agreed "Yes, both look right. Build it."
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
 agreed in chat, not signed (L-002): the signature after the sprint confirms it
 idle-reason-code: phase scrum -> sprint
-next: Start sprint 1: `sprint-start idle-reason-code 1` (skill: specmaker-sprint).
+next: Start sprint 1: `sprint-start idle-reason-code 1`.
 ```
 
 ## 3. A skip while a change is in flight
@@ -208,8 +211,18 @@ for its next sprint, or on a branch of its own. Otherwise, expect this question.
 
 ## 4. The lite change finishes like any other
 
-The sprint is one line of code and one test assertion. Then the evidence
-counts as much as on the full track:
+`next` printed the story, its tasks, the scenarios, the text of the design it builds and the files
+it may change. The sprint is one line of code and one test assertion. The agent reports it, and the
+script ticks the tasks and logs them:
+
+```text
+$ S next idle-reason-code --brief --done T1.1 T1.2
+T1.1, T1.2 done, noted in sprints/sprint-01.md
+S1 is built
+...
+```
+
+Then the evidence counts as much as on the full track:
 
 ```text
 $ S gates idle-reason-code 1
@@ -220,10 +233,15 @@ $ S gates idle-reason-code 1
 --> security: trivy fs --exit-code 1 .
     PASS
 PASS - recorded in reviews/sprint-01-gates.json
-Code: 310589821d4516e6   (the verifier writes this line into its report: - Code: 310589821d4516e6)
+Code: 310589821d4516e6
+trace: reviews/sprint-01-trace.md
+== sprint 1: PASS (0 error(s), 0 warning(s))
+verifier: one new reviewer -> reviews/sprint-01-verification.md, with exactly this prompt:
+  Read specmaker/changes/idle-reason-code/reviews/instructions/sprint-01-verification.md and do exactly what it says.
 ```
 
-A fresh verifier compares the code with the design. Its report names the code it
+That one command ran the gates, traced the scenarios, checked the sprint and wrote the
+instructions of the verifier. A fresh verifier follows them and compares the code with the design. Its report names the code it
 looked at, so a later edit needs a new report. Then the agent asks, and Alex signs
 **once**, for the design and the sprint together:
 
@@ -315,7 +333,7 @@ created specmaker/changes/note-templates/ (track=lite, phase=propose)
 
 $ S set note-templates track full
 appetite: now 3 sprint(s), the full track's default; `set note-templates appetite <sprints>` changes it
-note-templates: phase propose -> ideate, because the full track opens with sections 1 to 5 (skill: specmaker-ideate)
+note-templates: phase propose -> ideate, because the full track opens with sections 1 to 5
 note-templates: track = full
 
 $ S status note-templates
@@ -335,7 +353,7 @@ the design first.
 
 ## Choosing, in short
 
-- **Check the master before calling anything a skip.** `S spec <ID>`
+- **Check the master before calling anything a skip.** `S design <ID>`
   shows the requirement in one command. If the request contradicts it, it's
   lite at least.
 - **Lite is lighter in design, not in evidence.** It drops the ideate phase and one

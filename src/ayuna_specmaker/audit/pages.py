@@ -7,12 +7,12 @@ import re
 from ..checks.changes import open_departures, updated_master
 from ..model.blocks import COMPONENTS, README, Block, Page, read_page
 from ..model.header import FINISHED
-from ..model.master import new_readme
+from ..model.master import has_master, is_master_page, new_readme
 from ..model.oldrecords import OLD_FILE, fingerprint, load_old
 from ..model.record import load_record, record_ids, record_path
-from ..system.map import COMP_FIELD_RE
+from ..model.workspace import MASTER_PAGE_RE, Change, Workspace
+from ..system.page import COMP_FIELD_RE
 from ..util import Report, read
-from ..workspace import MASTER_PAGE_RE, Change, Workspace
 from .project import Project
 
 Texts = dict[str, str]
@@ -25,17 +25,6 @@ def _pages(ws: Workspace) -> Texts:
             if MASTER_PAGE_RE.fullmatch(path) and not path.startswith("docs/design/decisions/")}
 
 
-def has_workspace(ws: Workspace) -> bool:
-    """Is this a 1.0 workspace? 0.x had a project.md too, but no master."""
-    readme = ws.design / README
-    return (ws.root / "project.md").is_file() and readme.is_file() and is_master(read(readme))
-
-
-def is_master(text: str) -> bool:
-    page, odd = read_page(README, text)
-    return bool(page.blocks) and not odd
-
-
 def check_pages_written(p: Project, before: Workspace, archived: list[Change], alone: bool, rep: Report) -> None:
     """`alone`: the pull request touches no change and no code, so shared paths and gates may be edited directly."""
     for cid in record_ids(p.ws):            # the update links to them
@@ -43,7 +32,7 @@ def check_pages_written(p: Project, before: Workspace, archived: list[Change], a
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(record_path(p.ws, cid).read_bytes())
     readme = before.design / README
-    first = not readme.is_file() or not is_master(read(readme))
+    first = not readme.is_file() or not is_master_page(read(readme))
     for c in archived:
         texts, _, problems = updated_master(before, load_record(c), c.id, open_departures(c))
         for x in problems:
@@ -96,7 +85,7 @@ def check_old_list(p: Project, before: Workspace, rep: Report) -> None:
     """The list of old records is written once, by the pull request that starts again, from records that main had."""
     was, now, had = load_old(before), load_old(p.ws), (before.root / OLD_FILE).is_file()
     if not had:
-        if now and has_workspace(before):
+        if now and (before.root / "project.md").is_file() and has_master(before):
             rep.err(OLD_FILE, "is new, but the base has a workspace already: only `init` writes it, when a project starts again")
         for cid, e in now.items():
             f = record_path(before, cid)

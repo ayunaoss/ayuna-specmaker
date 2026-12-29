@@ -12,8 +12,8 @@ from ..approvals.mode import project_mode
 from ..approvals.signature import verify_signature
 from ..approvals.signers import Approver, parse_signers, signers_file
 from ..approvals.statement import Link, Statement, chain
+from ..model.workspace import Change
 from ..util import Report, today
-from ..workspace import Change
 from .project import Project, mode_at
 
 KEY_RE = re.compile(r"with (\S+) key SHA256:(\S+)")

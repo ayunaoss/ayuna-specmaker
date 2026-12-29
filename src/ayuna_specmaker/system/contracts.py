@@ -9,10 +9,11 @@ import re
 
 from ..markdown import strip_comments
 from ..model.record import WHERE, decisions, load_record
+from ..model.workspace import Change
 from ..util import Report
-from ..workspace import Change
 from .delta import component_changes, effective_system
-from .map import SystemMap, inside, living_system, path_problem
+from .map import SystemMap, inside, path_problem
+from .page import living_system
 
 CONTRACT_DECL_RE = re.compile(r"^\s*[-*]\s+[*_`]*([a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*)[*_`]*\s*:[*_`]*\s*(.*?)\s*$")
 CONTRACT_KIND_RE = re.compile(r"^[*_`]*(compatible|breaking)[*_`]*(?![\w-])(.*)$", re.IGNORECASE)

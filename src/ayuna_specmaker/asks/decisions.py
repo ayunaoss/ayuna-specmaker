@@ -8,10 +8,10 @@ from ..approvals.statement import Statement, point_of
 from ..approvals.verify import check_approvals
 from ..git.compare import first_start
 from ..git.states import Repo
+from ..model.workspace import Change, active_sprint, append_ledger, freeze_on
 from ..requests import DEFAULT_CLASS, OUTCOME_STATUS
 from ..sizing import max_amendments
 from ..util import Report
-from ..workspace import Change, active_sprint, append_ledger, freeze_on
 from .common import Ask, Prepared
 
 

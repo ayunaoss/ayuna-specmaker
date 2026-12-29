@@ -70,3 +70,9 @@ memory. A restart signs everyone out, and that is accepted.
 ## Approvers
 
 - Alex Chen (tech lead)
+
+## Specmaker
+
+<!-- Written by `specmaker init` and `specmaker update`. Don't edit it. -->
+- Version line: 1.0
+- Tools: opencode

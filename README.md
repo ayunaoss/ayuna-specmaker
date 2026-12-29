@@ -2,7 +2,7 @@
 
 # Ayuna specmaker
 
-**Spec-driven development for coding agents, as plain Agent Skills.** Specmaker
+**Spec-driven development for coding agents: one command and one small skill.** Specmaker
 takes an idea through six phases:
 
 - a design settled in conversation: why, impact, unknowns and approach
@@ -12,30 +12,29 @@ takes an idea through six phases:
 - verified sprints
 - one master design that grows with your system, and a decision record per change
 
-It is built first for [OpenCode](https://opencode.ai) and works with any harness
-that reads `SKILL.md` folders (Claude Code, Codex and others). There are no
-slash commands to learn: you talk to your agent, and it loads the right phase.
+It is built first for [OpenCode](https://opencode.ai) and sets up Claude Code, Codex and
+Antigravity too. There is nothing to learn by heart: you talk to your agent, and
+`specmaker next` tells it the step to take and prints the guide for it.
 
 ```mermaid
 flowchart LR
   I[ideate<br/>why · impact · approach] --> P[propose<br/>decisions · build plan · changes to the design] --> A[accredit<br/>fresh-eyes review] --> S[scrum<br/>stories · tasks · sprint plan<br/>+ you approve] --> SP[sprint ×N<br/>build · verify<br/>+ you sign] --> R[retro<br/>learn · update the master · archive]
 ```
 
-| Phase | Skill | You get |
-|---|---|---|
-| ideate | `specmaker-ideate` | Sections 1 to 5 of the change's decision record: why, impact, challenge, unknowns and risks, approach. Shaped by a challenging, one-question-at-a-time conversation, and argued against by a fresh reviewer. For an idea with several features: the roadmap |
-| propose | `specmaker-propose` | An unknowns register, settled by reading, asking or time-boxed probes before the design is approved; sections 6 to 8 of the record: decisions, build plan, and the exact new text for the master design, with requirement and scenario IDs |
-| accredit | `specmaker-accredit` | Reports from context-free reviewers, who mark every change to the design as same, stronger or weaker; triage to convergence |
-| scrum | `specmaker-scrum` | `backlog.md`: stories (covering scenario IDs) → tasks (with exact files), sizes, a sprint plan within the agreed limits, CSV export. You approve the design and the plan in one decision, and the design is then **locked** (hashed) |
-| sprint | `specmaker-sprint` | Test-first code inside the agreed file boundary; script-run quality gates; proof from the test results that each scenario passes; a fresh verifier; a named person's signature |
-| retro | `specmaker-retro` | Metrics and lessons fed back into `project.md`; the master design updated with the approved text; the change archived. Also runs drift checks |
+| Phase | You get |
+|---|---|
+| ideate | Sections 1 to 5 of the change's decision record: why, impact, challenge, unknowns and risks, approach. Shaped by a challenging, one-question-at-a-time conversation, and argued against by a fresh reviewer. For an idea with several features: the roadmap |
+| propose | An unknowns register, settled by reading, asking or time-boxed probes before the design is approved; sections 6 to 8 of the record: decisions, build plan, and the exact new text for the master design, with requirement and scenario IDs |
+| accredit | Reports from context-free reviewers, who mark every change to the design as same, stronger or weaker; triage to convergence |
+| scrum | `backlog.md`: stories (covering scenario IDs) → tasks (with exact files), sizes, a sprint plan within the agreed limits, CSV export. You approve the design and the plan in one decision, and the design is then **locked** (hashed) |
+| sprint | Test-first code inside the agreed file boundary; script-run quality gates; proof from the test results that each scenario passes; a fresh verifier; a named person's signature |
+| retro | Metrics and lessons fed back into `project.md`; the master design updated with the approved text; the change archived. Also runs drift checks |
 
-The core skill, `specmaker`, sets up the workspace, decides how much process a
-change deserves (**skip / lite / full**, see
-[the tracks walkthrough](docs/walkthrough-tracks.md)), and resumes work from
-the files. It
-also carries a multi-language
-[naming convention](skills/specmaker/references/naming.md) that every phase and
+The skill holds the safety rules and decides how much process a
+change deserves: **skip, lite or full** (see
+[the tracks walkthrough](docs/walkthrough-tracks.md)). Everything else comes from the command when its
+turn comes, so the text always matches the program. That includes a
+[naming convention](src/ayuna_specmaker/guides/topics/naming.md) for many languages, which every phase and
 reviewer applies.
 
 ## Why specmaker
@@ -104,123 +103,59 @@ Version 1.0 isn't released yet. What `audit` can't prove, in any version:
 
 ## Install
 
-You need Linux, macOS or WSL2, with [uv](https://docs.astral.sh/uv/) and OpenSSH
-8.1+ (used to sign human approvals). Git is required. There are two parts: the
-command that checks and records, and the skills your agent reads.
+You need Linux, macOS or WSL2, with [uv](https://docs.astral.sh/uv/), Git and OpenSSH
+8.1+ (used to sign human approvals). uv also fetches Python 3.12 if you don't have it.
 
-**First the command.** uv also fetches Python 3.12 if you don't have it:
-
-```bash
-uv tool install git+https://github.com/ayunaoss/ayuna-specmaker
-```
-
-**Then the skills.** Always install **all seven** skills: the phase skills rely on the
-core `specmaker` skill.
-
-**Any agent, with the [skills CLI](https://skills.sh)** (OpenCode, Claude Code,
-Codex, Cursor and 70+ more), run in your project:
+**The command, once per computer:**
 
 ```bash
-npx skills add ayunaoss/ayuna-specmaker --skill '*' -a opencode -a claude-code
+uv tool install ayuna-specmaker
 ```
 
-**Claude Code plugin:**
+The package is `ayuna-specmaker`: `specmaker` on PyPI, and so `uvx specmaker`, is someone else's project.
+Until version 1.0 is released, install it from here:
+`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`.
+
+**Your project**, with the tools your team uses:
 
 ```bash
-claude plugin marketplace add ayunaoss/ayuna-specmaker
+specmaker init --tools claude,opencode,codex,antigravity
 ```
 
-```bash
-claude plugin install specmaker@ayuna
-```
-
-Inside a session: `/plugin marketplace add ayunaoss/ayuna-specmaker`, then
-`/plugin install specmaker@ayuna`.
-
-**Codex plugin:** `codex plugin marketplace add ayunaoss/ayuna-specmaker`, then
-install `specmaker` from the `ayuna` marketplace.
-
-**Antigravity plugin:**
-
-```bash
-agy plugin install https://github.com/ayunaoss/ayuna-specmaker
-```
-
-**Without Node, from a clone:**
-
-```bash
-../ayuna-specmaker/install.sh
-```
-
-This installs into `.agents/skills/`, the shared folder that OpenCode, Codex,
-Cursor and others read. Use `--agent claude` for Claude Code,
-`--agent opencode` for `.opencode/skills/`, `--agent antigravity --global`
-for `~/.gemini/config/skills/`, `--global` for
-your user folder, `--link` to symlink, and `--explicit-only` so the skills
-load only when you name them.
-
-Then check the installation with `specmaker doctor`. Details and invocation per agent are in [HOW-TO §1–2](docs/how-to.md#1-install).
+A person runs this, not the agent. It creates the workspace and writes one skill, a block in `AGENTS.md`
+and the rules that say which commands the agent may run. It shows every change to a settings file and asks
+first. `specmaker doctor` checks the result. Details for each tool are in [HOW-TO §1](docs/how-to.md#1-install).
 
 ## Update
 
-Coming from 0.5.0 or older, first [install the command](#install). Then, and for
-every later release, update both and start a new agent session:
-
 ```bash
-uv tool upgrade ayuna-specmaker
+uv tool upgrade ayuna-specmaker    # the command
+specmaker update                   # the skill, the block and the rules in your project
 ```
 
-```bash
-npx skills update --source ayunaoss/ayuna-specmaker    # the skills CLI (any agent); add -g for a global install
-```
-
-```bash
-claude plugin marketplace update ayuna && claude plugin update specmaker@ayuna    # the Claude Code plugin
-```
-
-```bash
-codex plugin marketplace upgrade ayuna    # the Codex plugin
-```
-
-```bash
-agy plugin install https://github.com/ayunaoss/ayuna-specmaker    # the Antigravity plugin: install again
-```
-
-```bash
-git -C ../ayuna-specmaker pull && ../ayuna-specmaker/install.sh --force    # from a clone; same options as the install
-```
-
-An update doesn't touch `docs/design/` or `specmaker/`. **Coming from 0.5.0 or older,
-first finish your open changes with that version:** this one can't read them, and
-it doesn't convert their specs. Ask the agent to run `doctor` to confirm
-the version. Details per harness are in [HOW-TO §1g](docs/how-to.md#1g-update).
+An update doesn't touch your design, changes or approvals. **Coming from 0.5.0 or older,
+first finish your open changes with that version:** this one can't read them.
+More in [HOW-TO §1c](docs/how-to.md#1c-update).
 
 ## Uninstall
 
-Remove the skills the way you installed them:
-
 ```bash
-npx skills remove                              # choose the seven specmaker skills
-claude plugin uninstall specmaker@ayuna        # the Claude Code plugin
-../ayuna-specmaker/install.sh --uninstall      # from a clone; same --agent, --global or --target as the install
-uv tool uninstall ayuna-specmaker              # the command
+specmaker uninstall                    # in the project, first
+uv tool uninstall ayuna-specmaker      # the command
 ```
 
-Your project's `docs/design/` and `specmaker/` folders (design, changes, approvals,
-archive) are never touched, so a later reinstall carries on where you left off. If you are done
-with specmaker, also delete the block between `<!-- specmaker:start -->` and
-`<!-- specmaker:end -->` in `AGENTS.md` and `CLAUDE.md`. Codex, Antigravity and what stays on disk are in
-[HOW-TO §1f](docs/how-to.md#1f-uninstall).
+`docs/design/` and `specmaker/` stay: they are your project's record. What else stays is in
+[HOW-TO §1d](docs/how-to.md#1d-uninstall).
 
 ## Quick start
 
-In OpenCode, inside your project:
+After `specmaker init`, in OpenCode (`/specmaker` in Claude Code and Antigravity, `$specmaker` in Codex):
 
 ```text
 @specmaker set this project up
 ```
 
-The agent creates `specmaker/` and fills in `project.md` with you. Most
+The agent fills in `specmaker/project.md` with you. Most
 importantly, it fills in **Quality Gates**: the commands that must pass before
 any sprint is signed, one of them with test results. Then:
 
@@ -260,24 +195,14 @@ To pick up later, in any new session:
 
 ```text
 src/ayuna_specmaker/    the command: checks, lock, gates, test evidence, master design, signed decisions
-skills/
-  specmaker/            core: triage, routing, conventions, record format, review protocol
-    references/
-  specmaker-ideate/     SKILL.md, references/lenses.md
-  specmaker-propose/    SKILL.md, references/decision-guide.md, assets/templates/probe.md
-  specmaker-accredit/   SKILL.md, references/personas/*.md
-  specmaker-scrum/      SKILL.md, references/agile-guide.md, assets/templates/backlog.md
-  specmaker-sprint/     SKILL.md, references/personas/verifier.md, assets/templates/sprint.md
-  specmaker-retro/      SKILL.md, assets/templates/retro.md, retro-lite.md
+  skill/SKILL.md        the one skill that `init` writes into a project
+  guides/               phases, topics and reviewers: what `next`, `guide` and the instruction files print
+  templates/            the record, the backlog, the sprint file, the retro and the CI workflow
 examples/acme-notes/    worked example project
 docs/                   how-to, walkthroughs, design
-tests/                  script tests by feature (test_*.py, shared support.py), including checks that the example stays valid
-.claude-plugin/          Claude Code plugin and marketplace manifests
-.codex-plugin/          Codex plugin manifest (marketplace: .agents/plugins/marketplace.json)
-.antigravity-plugin/    Antigravity plugin manifest
-assets/specmaker.{svg,png} logo and plugin icon
-pyproject.toml, uv.lock  the Python package and its exact library versions
-install.sh
+tests/                  tests by feature (test_*.py, shared support.py), including checks that the example stays valid
+assets/                 logo
+pyproject.toml, uv.lock the Python package and its exact library versions
 LICENSE                 MIT
 ```
 

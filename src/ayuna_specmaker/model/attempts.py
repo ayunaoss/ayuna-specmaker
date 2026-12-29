@@ -8,9 +8,9 @@ import re
 from typing import NamedTuple
 
 from ..util import STATE_FILE, read
-from ..workspace import Workspace
 from .header import FINISHED
 from .oldrecords import load_old, old_status
+from .workspace import Workspace
 
 ARCHIVE_DIR_RE = re.compile(r"\d{4}-\d{2}-\d{2}-(.+)")
 

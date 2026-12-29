@@ -84,8 +84,9 @@ def answered(p: Project, cid: str = "spike-parser", said: str = "streams") -> No
     p.write(f"specmaker/changes/{cid}/experiment/try.py", "print('40 MB')\n")
     b = p.change(cid) / "backlog.md"
     b.write_text(b.read_text().replace("- [ ]", "- [x]"))
-    p.write(f"specmaker/changes/{cid}/sprints/sprint-01.md", "# Sprint 1\n\n## Sprint Goal\nAnswer it.\n\n## Committed Stories\nS1\n\n"
-            "## Deviations\nNone\n\n## Verification\n- repeated once\n")
+    p.write(f"specmaker/changes/{cid}/sprints/sprint-01.md", "# Sprint 1\n\n> **TL;DR** Answered.\n\n## Sprint Goal\nAnswer it.\n\n## Committed Stories\nS1\n\n"
+            "## Deviations\nNone\n\n## Verification\n- repeated once\n- Manually verified scenarios: none\n"
+            "- Known issues carried forward: none\n\n## Demo\nRun experiment/try.py.\n")
 
 
 __all__ = ["answered", "challenge", "milestone", "plan", "planned", "roadmap", "row", "set_row", "spike", "write_sections"]

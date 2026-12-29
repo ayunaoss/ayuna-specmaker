@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from ..model.parts import experiment, plain, table
 from ..model.record import WHERE, Record
+from ..model.workspace import Change
 from ..util import CHANGE_ID_RE, Report, has_content
-from ..workspace import Change
 from .template import without_blanks
 
 

@@ -12,8 +12,8 @@ from pydantic import Field, ValidationError
 from ..approvals.statement import ACTIONS, Accepted, Statement
 from ..git.states import Repo
 from ..model.state import Strict, first_problem
+from ..model.workspace import Change, decided
 from ..util import Report, die, read, write_text
-from ..workspace import Change, decided
 
 PENDING = "pending.json"
 ACCEPTS = {"design": ("weaker",), "sprint": ("weaker", "gap", "finding", "unchanged", "security"), "drop": ("unchanged",),

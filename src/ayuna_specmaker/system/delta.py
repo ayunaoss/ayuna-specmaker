@@ -7,10 +7,11 @@ from __future__ import annotations
 from ..model.blocks import COMPONENTS, Block, capability
 from ..model.master import apply_changes, load_master
 from ..model.record import WHERE, load_record
+from ..model.workspace import Change
 from ..specs import change_requirements, load_living
 from ..util import Report
-from ..workspace import Change
-from .map import SHARED, SystemMap, build_map, living_system, unowned
+from .map import SystemMap, unowned
+from .page import SHARED, build_map, living_system
 
 
 def component_changes(change: Change) -> list[Block]:

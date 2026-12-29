@@ -153,7 +153,7 @@ class StopRule(Base):
         self.assertIn("S2: stopped", self.asked())
         p.run("attempt", CID, "S2", "--resume", "moved to sprint 2")
         self.edit(lambda st: st["sprints"]["1"]["work"]["S2"].update(started="2026-01-01T00:00:00+00:00"))
-        self.backlog(FLAT + "| 2 | later | S2 | 1 |\n\n#### S2 - later\n- **Size**: XS\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n")
+        self.backlog(FLAT + "| 2 | later | S2 | 1 |\n\n#### S2 - later\n- **Design**: Build\n- **Size**: XS\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n")
         self.assertNotIn("STOPPED", p.run("status", CID).stdout)            # nobody works on it in this sprint
         self.assertNotIn("S2: stopped", self.asked())
 
@@ -283,7 +283,7 @@ class StopRule(Base):
         f.write_text(good)
         self.assertIn("STOP: gates", p.run("gates", CID, "1", ok=False).stderr)
         p.run("attempt", CID, "gates", "--resume", "the gate command was wrong")
-        p.run("gates", CID, "1")
+        self.assertIn("PASS - recorded", p.run("gates", CID, "1", ok=None).stdout)
 
 
 class OlderChanges(Base):

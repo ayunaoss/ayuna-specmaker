@@ -9,8 +9,8 @@ import subprocess
 from collections.abc import Iterable
 from pathlib import Path
 
+from .model.workspace import MASTER_PAGE_RE, Workspace
 from .util import ID_RE
-from .workspace import MASTER_PAGE_RE, Workspace
 
 SCENARIO_ID_RE = re.compile(r"\b(" + ID_RE + r"\.\d{1,3})\b")
 

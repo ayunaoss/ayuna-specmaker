@@ -13,11 +13,11 @@ from .model.design_files import design_digests
 from .model.parts import UNCLEAR, answer, experiment
 from .model.record import answer_at, load_record, parse_record, record_path
 from .model.state import Row
+from .model.workspace import Change, Workspace
 from .rows import changed_rows, dependents, drafts, plan_now, rows_to_sign, signed_plan
 from .sizing import max_hours
 from .unknowns import design_unknowns
 from .util import STATE_FILE, Report, digest, has_content, read, sha256
-from .workspace import Change, Workspace
 
 ASSUMED_RE = re.compile(r"(?is)(?=.*\bassum)(?=.*\btripwire)")
 STORY = """\

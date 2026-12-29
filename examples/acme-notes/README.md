@@ -11,21 +11,22 @@ track. Both are archived, so you see everything a finished change leaves behind.
 | `docs/design/decisions/idle-session-timeout.md` | The record of the change: why, decisions, build, and the text it brought into the master |
 | `specmaker/project.md` | A filled project charter, including Quality Gates and two rules added by the retro |
 | `specmaker/archive/2026-11-13-idle-session-timeout/` | The work and the proof: ledger, reviews, decisions, backlog, sprints, retro |
+| `.agents/skills/specmaker/`, `AGENTS.md`, `opencode.json` | What `specmaker init --tools opencode` wrote for the agent: the skill, the block of instructions and the command rules |
 | `src/notes/`, `tests/` | The implementation; the name of a test says which scenario it proves (`__SESS_02_3`) |
 
 Try it from this repository:
 
 ```bash
 cd examples/acme-notes
-specmaker list
-specmaker spec SESS-02
-specmaker coverage
+specmaker status
+specmaker design SESS-02
+specmaker trace
 ```
 
 The decisions in the `approvals/` folders are **unsigned**, so that
 the example needs nobody's SSH key. New projects sign theirs.
 
-You can't continue the archived changes here, and `specmaker verify` refuses them:
+You can't continue the archived changes here, and `specmaker audit` can't check them:
 both need the Git history they were made in, and this folder comes without it. To
 try a change of your own, copy the folder, run `git init`, commit, and start with `specmaker new`.
 

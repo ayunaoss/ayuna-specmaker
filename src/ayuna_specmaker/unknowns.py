@@ -11,9 +11,9 @@ from pathlib import Path
 from .markdown import sections, strip_comments
 from .model.attempts import attempts, newest
 from .model.record import WHERE, load_record
+from .model.workspace import Change
 from .rows import plan_now
 from .util import Report, find_section, has_content, read
-from .workspace import Change
 
 CLASSES = ("resolve", "probe", "spike", "assume")
 UID_RE = re.compile(r"^U\d{1,3}$")

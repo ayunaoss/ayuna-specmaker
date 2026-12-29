@@ -1,0 +1,150 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    {
+      "action": "shell",
+      "resource": "specmaker sign *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker approvers add *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker init *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker update *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker uninstall *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker gates *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker new *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker next *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker check *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker set *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker phase *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker ask *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker amend *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker cr *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker impact *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker sprint-start *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker attempt *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker ledger *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker trace *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker export *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker archive *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker design *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker roadmap *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker guide *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker status *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker audit *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker doctor *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker approvers list *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "specmaker approvers check *",
+      "effect": "allow"
+    }
+  ]
+}

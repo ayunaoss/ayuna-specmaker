@@ -308,13 +308,13 @@ class Order(Case):
         head, plan = BACKLOG.split("#### S1", 1)[0], "\n## Sprint Plan\n\n| Sprint | Goal | Stories | Points |\n|---|---|---|---|\n| 1 | All | S1, S2, S3 | 3 |\n"
 
         def story(n: int, needs: str, priority: str = "Must", file: str = "") -> str:
-            return (f"#### S{n} - As a user, I want {n}, so that x\n- **Covers**: {'AUTH-01.1, AUTH-01.2' if n == 1 else 'none'}\n- **Points**: 1\n- **Priority**: "
+            return (f"#### S{n} - As a user, I want {n}, so that x\n- **Covers**: {'AUTH-01.1, AUTH-01.2' if n == 1 else 'none'}\n- **Design**: Build\n- **Points**: 1\n- **Priority**: "
                     f"{priority}\n- **Depends**: {needs}\n- **Type**: {'story' if n == 1 else 'chore'}\n- [ ] T{n}.1 Do - files: {file or f'src/{n}.py'} - needs: none\n\n")
         self.assertIn("dependency cycle: S1 -> S2 -> S1", self.backlog(head + story(1, "S2") + story(2, "S1") + story(3, "none") + plan))
         out = self.backlog(head + story(1, "none", file="src/a.py") + story(2, "none", file="src/a.py") + story(3, "S2", file="src/a.py") + plan)
         self.assertIn("S1 and S2 both change src/a.py", out)
         self.assertNotIn("S2 and S3 both", out)
-        from ayuna_specmaker.backlog import parse_backlog
+        from ayuna_specmaker.model.backlog import parse_backlog
         from ayuna_specmaker.plan_order import story_order
         b = parse_backlog(head + story(1, "S3") + story(2, "none", "Could") + story(3, "none", "Should") + plan)[0]
         self.assertEqual(story_order(b, 1), ["S3", "S1", "S2"])
@@ -370,10 +370,7 @@ class Scanner(Case):
     def test_a_new_line_in_the_ignore_file_is_accepted_by_name(self) -> None:
         self.p.write(".scanner-ignore", "# why\nCVE-2026-1\n")
         self.p.write(".gitleaksignore", "abc\n")
-        built(self.p)
-        f = self.p.change() / "sprints/sprint-01.md"
-        f.write_text(f.read_text().replace("## Deviations\n", "## Deviations\n- `.scanner-ignore`: a false alarm\n- `.gitleaksignore`: a test key\n"))
-        commit(self.p)
+        built(self.p, deviations="- `.scanner-ignore`: a false alarm\n- `.gitleaksignore`: a test key\n")
         out = self.out("ask", CID, "sprint", "1", ok=False)
         self.assertIn('security:.scanner-ignore: CVE-2026-1', out)
         self.assertNotIn("why", out)
@@ -406,10 +403,7 @@ class EarlyIgnores(Case):
         pm = p.tmp / "specmaker/project.md"
         pm.write_text(pm.read_text().replace("`true` ignores `.scanner-ignore`", "`true` ignores `.other-ignore`"))
         p.write(".scanner-ignore", "CVE-2026-9\n")
-        built(p)
-        f = p.change() / "sprints/sprint-01.md"
-        f.write_text(f.read_text().replace("## Deviations\n", "## Deviations\n- `.scanner-ignore`: a false alarm\n"))
-        commit(p)
+        built(p, deviations="- `.scanner-ignore`: a false alarm\n")
         out = self.out("ask", CID, "sprint", "1", ok=False)
         self.assertIn("security:.scanner-ignore: CVE-2026-9", out)
         out = self.out("ask", CID, "sprint", "1", "--accept", "security:.scanner-ignore: CVE-2026-9", "false alarm", ok=True)

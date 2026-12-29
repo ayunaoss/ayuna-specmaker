@@ -86,9 +86,9 @@ Touches login, secrets, personal data or payments:
 
 ## 8. Changes to the design
 
-<!-- The exact new text for the pages in docs/design/; archive copies it word for word. Format: record-format.md.
+<!-- The exact new text for the pages in docs/design/; archive copies it word for word. Format: `guide page-format`.
      Answer structure and interfaces, and any other topic this changes (data, flows and errors, cross-cutting,
-     technology and deployment): record-format.md lists what each covers. A topic without a block gets a line here, before the first page:
+     technology and deployment): `guide page-format` lists what each covers. A topic without a block gets a line here, before the first page:
 - Structure: N/A: <reason>
 
 ## Page: areas/<capability>.md

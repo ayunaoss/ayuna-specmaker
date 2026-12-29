@@ -40,7 +40,7 @@ class Roadmap(unittest.TestCase):
         return self.p.run("roadmap", "--lint", ok=ok).stdout
 
     def archived(self, cid: str, day: str = "2026-01-01") -> None:
-        self.p.write(f"specmaker/archive/{day}-{cid}/change.json", json.dumps({"id": cid, "phase": "archived"}))
+        self.p.write(f"specmaker/archive/{day}-{cid}/change.json", json.dumps({"id": cid, "phase": "archived", "format": 1}))
 
     def test_no_roadmap_changes_nothing(self) -> None:
         p = self.p

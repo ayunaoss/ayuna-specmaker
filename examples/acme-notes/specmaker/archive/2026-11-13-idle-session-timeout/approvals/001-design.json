@@ -4,9 +4,9 @@
   "release": "0.5.0",
   "seq": 1,
   "prev": null,
-  "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
+  "repo": "cc3b14a17ec91f9c63a5c851cc0b3fb96a22a948",
   "change": "idle-session-timeout",
-  "change_uid": "f9243c90950f4b7682c64b9d79eb2849",
+  "change_uid": "37504e87ec4a42eb942ef63c4d08ead1",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -41,7 +41,11 @@
     "reviews/design-r1.json": "690930f688f81401146f22dbd2d7f3899433533d88893e8125c289fe2345974a",
     "reviews/design-r2-accreditation.md": "3849e30439fbd0768302232c8f08f5f0fd417634cc2cc65e5f17652cc2b36927",
     "reviews/design-r2-changes.md": "303f367bc3271f74e12bb99d632069294214a521b0b5e8d56a64969faa2c908a",
-    "reviews/design-r2.json": "47a937ec384f536b014e0686a5eed8a00b3ec39f3c973ac1555c229b54b7e6c2"
+    "reviews/design-r2.json": "47a937ec384f536b014e0686a5eed8a00b3ec39f3c973ac1555c229b54b7e6c2",
+    "reviews/instructions/design-r1-challenger.md": "05c8eba0508a4c05065bc6493f7d401c3d43f9d7983f0fcaf404865d4ee3d6ee",
+    "reviews/instructions/design-r2-consistency.md": "54c849834485978d9cb7d9731b6c0b1bb6599240702e7ead343c3170ccaca790",
+    "reviews/instructions/design-r2-readiness.md": "25ef01ba8901646ad11d83d9327660d8c16cc85be87bc2cd5b214c4c2c8620c0",
+    "reviews/instructions/design-r2-security.md": "7a9fe0e8949c62fb4977830e5c445f128fa6734cf86d758798b34c82c89791e0"
   },
   "design": {
     "amendments": 0,
@@ -61,7 +65,7 @@
       "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
       "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
     },
-    "plan": "eacee90ae67e73639696d7b8a855e2111e2d3134ca63e09f503a3ca0e136ea1d",
+    "plan": "d1d7cdb0ae30f56c2c0ecbe4005b0bdf108ccc748978360fe7e68d4b8ca7d33e",
     "sprints": {
       "1": [
         "S3",
@@ -99,7 +103,7 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
+    "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}

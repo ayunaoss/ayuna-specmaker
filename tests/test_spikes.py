@@ -14,6 +14,7 @@ from support import (
     BACKLOG,
     LITE,
     NO_TOPICS,
+    RETRO,
     approved,
     commit,
     design,
@@ -226,7 +227,7 @@ class Spikes(Case):
         self.assertEqual(s["roadmap"]["rows"]["import"]["sprints"], 6)
         self.assertTrue(any(f.endswith("experiment/try.py") for f in s["files"]), s["files"])
         p.run("phase", "spike-parser", "retro")
-        p.write("specmaker/changes/spike-parser/retro.md", "# R\n")
+        p.write("specmaker/changes/spike-parser/retro.md", RETRO)
         commit(p)
         p.run("archive", "spike-parser")
         commit(p, "archived")
@@ -258,7 +259,7 @@ class Spikes(Case):
         verify_sprint(p, cid="spike-parser")
         sign(p, "sprint", "1", cid="spike-parser")
         p.run("phase", "spike-parser", "retro")
-        p.write("specmaker/changes/spike-parser/retro.md", "# R\n")
+        p.write("specmaker/changes/spike-parser/retro.md", RETRO)
         commit(p)
         p.run("archive", "spike-parser")
         commit(p, "archived")
@@ -290,6 +291,8 @@ class Spikes(Case):
         self.assertIn("a spike changes no product code and no page of the design: revert src/x.py", self.out("ask", "spike-parser", "sprint", "1", ok=False))
         p.sh("git rm -q src/x.py && git commit -qm back")
         verify_sprint(p, cid="spike-parser")
+        told = max((p.change("spike-parser") / "reviews/instructions").glob("sprint-01-*.md"), key=lambda x: x.stat().st_mtime_ns)
+        self.assertIn("- specmaker/roadmap.md\n", told.read_text())
         f = p.record("spike-parser")
         good = f.read_text()
         f.write_text(good.replace("Result: streams", "Result: maybe"))

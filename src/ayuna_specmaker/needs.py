@@ -7,11 +7,11 @@ from .git.states import Repo
 from .model.attempts import attempts, newest
 from .model.design_files import unapproved as unapproved_files
 from .model.master import base_hashes
-from .roadmap import ROADMAP_FILE, check_roadmap, living_roadmap
+from .model.roadmap import ROADMAP_FILE, check_roadmap, feature_order, living_roadmap
+from .model.workspace import Change, Workspace
 from .rows import own_edits, own_row, plan_now
 from .spikes import is_spike
 from .util import STATE_FILE, Report
-from .workspace import Change
 
 
 def check_row(c: Change) -> Report:
@@ -28,19 +28,37 @@ def check_row(c: Change) -> Report:
 
 
 def unmet_needs(c: Change, repo: Repo) -> list[str]:
-    """Why a feature that this one needs isn't there yet. It must be archived on main, and not dropped."""
-    row, found, out = own_row(c), attempts(c.ws), []
-    for name in row.needs if row else ():
+    """Why a feature that this one needs isn't there yet."""
+    row = own_row(c)
+    return unmet(c.ws, tuple(row.needs) if row else (), repo)
+
+
+def unmet(ws: Workspace, needs: tuple[str, ...], repo: Repo) -> list[str]:
+    """Why these features aren't there yet. Each must be archived on main, and not dropped."""
+    found, out = attempts(ws), []
+    for name in needs:
         a = newest(found, name)
         if a is None:
-            what = " (`--kind spike`)" if is_spike(c.ws, name, plan_now(c.ws).rows) else ""
+            what = " (`--kind spike`)" if is_spike(ws, name, plan_now(ws).rows) else ""
             out.append(f"'{name}' was never started{what}: it is built first, or the row is wrong and `Needs` is corrected")
         elif a.state == "active":
             out.append(f"'{a.id}' isn't archived yet, and its real result replaces a guess: finish it first")
         elif a.state != "archived":
             out.append(f"'{a.id}' was {'dropped' if a.state == 'dropped' else 'never built'}: start it again (`new {name} --again`), or correct `Needs`")
-        elif a.folder and (c.ws.archive / a.folder / STATE_FILE).relative_to(c.ws.project).as_posix() not in _main(repo):
+        elif a.folder and (ws.archive / a.folder / STATE_FILE).relative_to(ws.project).as_posix() not in _main(repo):
             out.append(f"'{a.id}' is archived here, and not on main yet: merge it first")
+    return out
+
+
+def free_features(ws: Workspace, repo: Repo) -> list[str]:
+    """`new ...` for each feature of the roadmap that can be started now, in the order to build them."""
+    rows, found, out = plan_now(ws).rows, attempts(ws), []
+    for x in feature_order(living_roadmap(ws)[0]):
+        a = newest(found, x)
+        if (a and a.state in ("active", "archived")) or unmet(ws, tuple(rows[x].needs), repo):
+            continue
+        out.append(f"new {x}" + (" --again" if a else " --kind spike" if is_spike(ws, x, rows) else "") + f"   {rows[x].gives} ({rows[x].priority}, "
+                   f"{rows[x].sprints} sprint(s))")
     return out
 
 

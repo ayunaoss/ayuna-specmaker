@@ -25,7 +25,7 @@ from ayuna_specmaker.evidence.results import (
     scenario_outcomes,
     stamp,
 )
-from ayuna_specmaker.workspace import Workspace
+from ayuna_specmaker.model.workspace import Workspace
 
 DATA = Path(__file__).resolve().parent / "data/results"
 LINKS = " (files behind a link don't count)"

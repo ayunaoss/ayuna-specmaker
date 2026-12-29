@@ -5,12 +5,12 @@ from __future__ import annotations
 from ..checks.challenge import argued
 from ..checks.dependencies import checked_dependencies
 from ..checks.impact import confirmed
-from ..gates import security_gate
+from ..evidence.gates import security_gate
 from ..model.ledger import kept
 from ..model.parts import experiment, regression_checks
 from ..model.record import Record, named_line
+from ..model.workspace import Change
 from ..spikes import results_needed
-from ..workspace import Change
 
 
 def argued_lines(c: Change, record: Record) -> list[str]:

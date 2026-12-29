@@ -14,7 +14,7 @@ from support import BACKLOG, Project, approved, built, commit, ready, sign, star
 
 CID = "session-expiry"
 TWO = BACKLOG.replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | More | S2 | 2 |").replace(
-    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
+    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Design**: Build\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
 ONE_DONE = TWO.replace("- [ ] T1", "- [x] T1")
 
 
@@ -29,9 +29,8 @@ def two_signed(p: Project) -> None:
     built(p, backlog=ONE_DONE)
     sign(p, "sprint", "1")
     p.run("sprint-start", CID, "2")
-    built(p, 2, backlog=TWO.replace("- [ ]", "- [x]"), code={"src/session.py": "two = 2\n", "src/log.py": "l = 1\n"})
-    sp = p.change() / "sprints/sprint-02.md"
-    sp.write_text(sp.read_text().replace("## Deviations\n", "## Deviations\n- [x] src/log.py - its own file\n"))
+    built(p, 2, backlog=TWO.replace("- [ ]", "- [x]"), code={"src/session.py": "two = 2\n", "src/log.py": "l = 1\n"},
+          deviations="- [x] src/log.py - its own file\n")
     sign(p, "sprint", "2")
 
 

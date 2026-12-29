@@ -14,10 +14,10 @@ from ..files import path_named
 from ..git.compare import Signed, differ, in_order, latest, not_on, unsigned_in_pull_request
 from ..git.history import blobs
 from ..git.states import Files
-from ..roadmap import ROADMAP_FILE
+from ..model.roadmap import ROADMAP_FILE
+from ..model.workspace import MASTER_PAGE_RE, Change, Workspace, active_sprint, decided, read_state
 from ..rows import uncovered
 from ..util import STATE_FILE, Report, read
-from ..workspace import MASTER_PAGE_RE, Change, Workspace, active_sprint, decided, read_state
 from .pages import check_old_list, check_pages_written
 from .project import Project, change_folder, named
 

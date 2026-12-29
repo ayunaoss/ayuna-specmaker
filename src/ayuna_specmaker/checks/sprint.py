@@ -6,28 +6,31 @@ import re
 
 from ..approvals.statement import approved, not_committed
 from ..approvals.verify import check_approvals
-from ..backlog import Backlog, check_backlog
 from ..documents import list_entry, tidy_path
 from ..evidence.code import fingerprint
+from ..evidence.gates import check_gates_evidence
 from ..files import OUTPUT_DIRS, path_named, task_paths
-from ..gates import check_gates_evidence
 from ..git.compare import Code
 from ..git.states import Repo
+from ..instructions import FOLDER, Inputs, design_files, problem_of
 from ..markdown import outline, sections, unclosed
+from ..model.backlog import Backlog
 from ..model.record import load_record
+from ..model.roadmap import ROADMAP_FILE
+from ..model.workspace import Change
 from ..needs import unapproved
-from ..spikes import spike_mark
+from ..spikes import experiment_files, spike_mark
 from ..system.contracts import undeclared_contracts
 from ..system.delta import change_unowned
 from ..util import Report, find_section, has_content, read
-from ..workspace import Change
+from .backlog import check_backlog
 from .verifier import check_conformance, code_line, departing, earlier_marks, verification_verdict, verifier_findings
 
-__all__ = ["check_sprint", "departures", "deviated_files", "sprint_deviations", "verifier_findings"]
+__all__ = ["check_sprint", "check_verifier", "departures", "deviated_files", "sprint_deviations", "verifier_findings"]
 
 
-def check_sprint(c: Change, n: int, repo: Repo | None = None, code: Code | None = None) -> Report:
-    """The sprint file, and with the sprint's own `code` everything a signature needs."""
+def check_sprint(c: Change, n: int, repo: Repo | None = None, code: Code | None = None, verifier: bool = True) -> Report:
+    """The sprint file, and with the sprint's own `code` everything a signature needs. `verifier`: with the verifier's report."""
     rep, f = Report(), c.sprint_file(n)
     where = c.rel(f)
     if not f.is_file():
@@ -45,7 +48,8 @@ def check_sprint(c: Change, n: int, repo: Repo | None = None, code: Code | None 
     for s in (b.stories[x] for x in b.plan[n] if x in b.stories):
         if not s.done:
             rep.err("backlog.md", f"{s.id} has open tasks: {', '.join(t[0] for t in s.tasks if not t[1])}")
-    _check_verifier(c, n, code, rep)
+    if verifier:
+        rep.extend(check_verifier(c, n, code))
     rep.extend(unapproved(c))
     rep.extend(check_boundary(c, n, b, code))
     rep.extend(check_gates_evidence(c, n, repo))
@@ -74,13 +78,15 @@ def _check_file(c: Change, n: int, where: str, rep: Report) -> None:
                 f"'- [x] <path or decision> - <reason>', so that the person signing sees it")
 
 
-def _check_verifier(c: Change, n: int, code: Code, rep: Report) -> None:
-    mark = spike_mark(c) if c.kind == "spike" else fingerprint(code)
+def check_verifier(c: Change, n: int, code: Code) -> Report:
+    """Can the verifier's last report be signed?"""
+    rep = Report()
+    mark = code_mark(c, code)
     vf = c.verification_file(n)
     where = c.rel(vf)
     if not vf.is_file():
         rep.err(where, "missing fresh-context verification report")
-        return
+        return rep
     text = read(vf)
     verdict = verification_verdict(text)
     if not verdict:
@@ -91,6 +97,8 @@ def _check_verifier(c: Change, n: int, code: Code, rep: Report) -> None:
     if code_line(text) != mark:
         rep.err(where, f"needs the line '- Code: {mark}' that `gates` printed for this code"
                 + (f"; it is about {code_line(text)}, so the code changed since: run a new verifier round" if code_line(text) else ""))
+    elif why := problem_of(c.p(f"{FOLDER}/{vf.name}"), for_verifier(c, n, vf.name, mark)):
+        rep.err(f"{FOLDER}/{vf.name}", f"{why}: `gates {c.id} {n}` writes the verifier's instructions, and a new verifier uses them")
     blocks = {f"{page}#{b.key}" for page, b in load_record(c).changes}
     for page, key, title in departing(text):
         if f"{page}#{key}" not in blocks:
@@ -98,6 +106,26 @@ def _check_verifier(c: Change, n: int, code: Code, rep: Report) -> None:
     marks = earlier_marks(text)
     if open_ones := [k for k in (f"{d['page']}#{d['key']}" for d in _earlier(c)) if k not in marks]:
         rep.err(where, f"must say under '## Earlier departures' whether each is open or resolved: {', '.join(open_ones)}")
+    return rep
+
+
+def code_mark(c: Change, code: Code) -> str:
+    """Ties a verifier's report to what it looked at."""
+    return spike_mark(c) if c.kind == "spike" else fingerprint(code)
+
+
+def for_verifier(c: Change, n: int, report: str, mark: str) -> Inputs:
+    """What the verifier of a sprint gets."""
+    here, m = c.dir.relative_to(c.ws.project).as_posix(), re.search(r"-r(\d+)\.md$", report)
+    old = [f"reviews/{f.name}" for f in sorted(c.p("reviews").glob("sprint-*-verification*.md"))
+           if not f.name.startswith(f"{c.run_name(n)}-verification")] if _earlier(c) else []
+    own = [c.rel(c.sprint_file(n)), "backlog.md", f"reviews/{c.run_name(n)}-gates.json", f"reviews/{c.run_name(n)}-trace.md",
+           *(c.rel(f) for f in (experiment_files(c) if c.kind == "spike" else ())), *old]
+    rows = [(c.ws.root / ROADMAP_FILE).relative_to(c.ws.project).as_posix()] if c.kind == "spike" and (c.ws.root / ROADMAP_FILE).is_file() else []
+    return Inputs(change=c.id, who="verifier", mode="VERIFY", track=c.track, spike=c.kind == "spike", round=int(m[1]) if m else 1, report=f"{here}/reviews/{report}",
+                  files=[*design_files(c), *rows, *(f"{here}/{x}" for x in own)], ledger=f"{here}/ledger.md" if c.p("ledger.md").is_file() else "",
+                  charter=(c.ws.root / "project.md").relative_to(c.ws.project).as_posix(), code=mark, base=c.state["sprints"][str(n)]["base_sha"],
+                  departures=[f"{d['page']}#{d['key']}" for d in _earlier(c)])
 
 
 def _earlier(c: Change) -> list[dict]:
@@ -163,22 +191,29 @@ def deviation_paths(text: str) -> list[str]:
     return out
 
 
-def deviated_files(c: Change, n: int) -> list[str]:
-    """What the sprint's deviations name, less what git would refuse as a path. A name that is no file matches nothing."""
-    return [p for x in sprint_deviations(c, n) for p in deviation_paths("- " + x)
-            if p[0] not in ":/-" and ".." not in p.split("/")]
+def deviated_files(c: Change, n: int, b: Backlog, code: Code | None = None) -> list[str]:
+    """What the sprint's deviations name, less what git would refuse as a path. With the sprint's own `code` also each
+    changed file outside the tasks, however the bullet names it, and no name that looks like code (`Clock.advance(x)`)."""
+    tasks = [p for x in b.plan.get(n, []) if x in b.stories for p in task_paths(b.stories[x])]
+    return [*(f for f in code or () if not path_named(f, tasks)), *(p for x in sprint_deviations(c, n) for p in deviation_paths("- " + x)
+            if p[0] not in ":/-" and ".." not in p.split("/")
+            and (code is None or "/" in p or not re.search(r"[\s()=]", p) or any(path_named(f, [p, tidy_path(p)]) for f in code)))]
+
+
+def outside_files(c: Change, n: int, stories: list, code: Code) -> list[str]:
+    """Files of the sprint that no task of these stories names, and no deviation."""
+    allowed = [p for s in stories for p in task_paths(s)]
+    declared = [tidy_path(p) for x in sprint_deviations(c, n) for p in deviation_paths(f"- {x}") + list_entry(x, judge=False)[0]]
+    return [f for f in sorted(code) if not path_named(f, allowed) and not path_named(f, declared)]
 
 
 def check_boundary(c: Change, n: int, b: Backlog, code: Code) -> Report:
     """The sprint's own files must be inside its tasks or declared as deviations."""
     rep, changed = Report(), sorted(code)
-    allowed = [p for sid in b.plan.get(n, []) if sid in b.stories for p in task_paths(b.stories[sid])]
-    declared = [tidy_path(p) for x in sprint_deviations(c, n) for p in deviation_paths(f"- {x}") + list_entry(x, judge=False)[0]]
-    for f in changed:
-        if not path_named(f, allowed) and not path_named(f, declared):
-            rep.err("boundary", f"{f} changed but is outside the sprint's task files; "
-                    f"revert it or record it under '## Deviations' in {c.rel(c.sprint_file(n))}"
-                    + (" (generated output belongs in .gitignore)" if set(f.split("/")[:-1]) & OUTPUT_DIRS else ""))
+    for f in outside_files(c, n, [b.stories[x] for x in b.plan.get(n, []) if x in b.stories], code):
+        rep.err("boundary", f"{f} changed but is outside the sprint's task files; "
+                f"revert it or record it under '## Deviations' in {c.rel(c.sprint_file(n))}"
+                + (" (generated output belongs in .gitignore)" if set(f.split("/")[:-1]) & OUTPUT_DIRS else ""))
     stray = change_unowned(c, changed, True)
     if stray is None:
         rep.err("boundary", f"changed files not checked against the system map: it does not merge with this "

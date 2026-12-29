@@ -6,9 +6,9 @@ from collections.abc import Iterable
 from typing import NamedTuple
 
 from ..util import read
-from ..workspace import Change, Workspace
 from .blocks import AREA_RE, COMPONENTS, README, Block, Page, area_page, capability, groups_of, read_page, write_page
 from .record import PageChange, load_record
+from .workspace import Change, Workspace
 
 UNCOVERED = Block("Not covered yet", "### Everything else\n\nThis project isn't described here yet. Read the code.\n")
 KNOWN = "### Known differences\n"          # holds accepted departures that belong to no block
@@ -46,6 +46,17 @@ def read_pages(texts: dict[str, str]) -> Master:
         if odd:
             out.odd[path] = odd
     return out
+
+
+def has_master(ws: Workspace) -> bool:
+    """Has docs/design/ its first page, as the script writes it?"""
+    f = ws.design / README
+    return f.is_file() and is_master_page(read(f))
+
+
+def is_master_page(text: str) -> bool:
+    page, odd = read_page(README, text)
+    return bool(page.blocks) and not odd
 
 
 def new_readme(ws: Workspace) -> Page:

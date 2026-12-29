@@ -19,13 +19,12 @@ No session outlives 12 hours.
 
 ## Deviations
 
-None.
-
 ## Verification
 
-- Gates: [reviews/sprint-02-gates.json](../reviews/sprint-02-gates.json) - PASS
-- Trace: [reviews/sprint-02-trace.md](../reviews/sprint-02-trace.md) - 1/1 sprint scenario proven by a test
-- Verifier: [reviews/sprint-02-verification.md](../reviews/sprint-02-verification.md) - PASS-WITH-NOTES
+- Gates: reviews/sprint-02-gates.json - PASS
+- Trace: reviews/sprint-02-trace.md - 1/1 sprint scenario proven by a test
+- Verifier: reviews/sprint-02-verification.md - PASS-WITH-NOTES
+- Manually verified scenarios: none
 - Code read by a person: no M or L story
 - Known issues carried forward: SESS-02.3 AND step not asserted (sprint-01 verifier G1); a follow-up for the next change that touches sessions.
 

@@ -216,7 +216,7 @@ class StartingAgain(test_archive.Case):
         p.write("specmaker/project.md", "# P\n\n- Main branch: trunk\n- Human gates: unsigned\n")
         p.run("init")
         self.assertIn("built", json.loads((p.tmp / "specmaker/old-records.json").read_text()))
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
 
     def test_a_file_that_is_no_text_is_listed(self) -> None:
         p = self.p

@@ -16,7 +16,6 @@ from ..rows import plan_now, row_text, rows_to_sign, signed_plan
 from ..specs import parse_requirement
 from ..unknowns import parse_unknowns
 from ..util import die, digest, read, write_text
-from ..workspace import Change
 from .blocks import Block, capability
 from .design_files import design_digests
 from .ledger import agreements
@@ -24,6 +23,7 @@ from .master import find, load_master
 from .parts import KEEP, regression_checks, without_outcomes
 from .record import DECISION_RE, NAMES, WHERE, body_digest, decisions, load_record, record_path
 from .state import Strict, first_problem
+from .workspace import Change
 
 VERSION_RE = re.compile(r"design-r(\d+)\.json")
 Items = dict[str, str]
@@ -200,7 +200,7 @@ def keep_version(c: Change, wording_only: bool) -> tuple[Version, bool]:
     rounds = len(c.state["amendments"])
     if last and (last.fingerprint, last.amendments, last.wording_only, last.stage) == (mark, rounds, wording_only, stage_of(c)):
         return last, False
-    if last and not any(c.p("reviews").glob(f"accredit-r{last.round}-*.md")):
+    if last and not any(f for who in ("accredit", "ideate") for f in c.p("reviews").glob(f"{who}-r{last.round}-*.md")):
         found.pop()
         n = last.round
     else:

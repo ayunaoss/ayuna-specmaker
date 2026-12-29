@@ -14,6 +14,7 @@ from support import (
     ADD_REQUIREMENT,
     LITE,
     NO_TOPICS,
+    RETRO,
     Project,
     docs_to_retro,
     on_page,
@@ -24,10 +25,11 @@ from support import (
     write_area,
 )
 
-from ayuna_specmaker import specs, workspace
+from ayuna_specmaker import specs
 from ayuna_specmaker.checks.master import check_pages
 from ayuna_specmaker.checks.verifier import verification_verdict
-from ayuna_specmaker.commands import archive
+from ayuna_specmaker.cli import archive
+from ayuna_specmaker.model import workspace
 from ayuna_specmaker.util import find_cycle
 
 
@@ -67,7 +69,7 @@ class AuditRegressions(unittest.TestCase):
         added = requirement(change="") + "\nLast changed by [add-idle](../../decisions/add-idle.md)\n\n"
         self.assertEqual(text.replace(added, ""), before)               # last in its group, and nothing else moved
         self.assertLess(text.index("[AUTH-04]"), text.index("## Data"))
-        reqs = json.loads(p.run("spec", "--json").stdout)["identity/session"]
+        reqs = json.loads(p.run("design", "--json").stdout)["identity/session"]
         self.assertEqual([r["id"] for r in reqs], ["AUTH-02", "AUTH-03", "AUTH-04"])
 
     def test_failed_archive_writes_nothing(self) -> None:
@@ -88,7 +90,7 @@ class AuditRegressions(unittest.TestCase):
         page = self.living()
         docs_to_retro(p, "add-idle", self.ADD)
         import datetime
-        p.write(f"specmaker/archive/{datetime.date.today().isoformat()}-add-idle/retro.md", "# R\n")
+        p.write(f"specmaker/archive/{datetime.date.today().isoformat()}-add-idle/retro.md", RETRO)
         r = p.run("archive", "add-idle", ok=False)
         self.assertIn("already exists", r.stdout)
         self.assertEqual(p.state("add-idle")["phase"], "retro")
@@ -110,10 +112,12 @@ class AuditRegressions(unittest.TestCase):
             # Backlog
             #### S1 - one
             - **Covers**: AR-01.1
+            - **Design**: Build
             - **Points**: 2
             - [ ] T1.1 do - files: a.py
             #### S2 - two
             - **Covers**: AR-01.2
+            - **Design**: Build
             - **Points**: 2
             - **Priority**: Won't
             - [ ] T2.1 do - files: b.py
@@ -186,9 +190,9 @@ class LogicReview(unittest.TestCase):
     def test_master_lint(self) -> None:
         p = self.p
         text = self.living().read_text()
-        p.run("spec", "--lint")
+        p.run("design", "--lint")
         write_area(p, "identity/token", text=text.replace("# identity/session", "# identity/token", 1))
-        self.assertIn("defined more than once", p.run("spec", "--lint", ok=False).stdout)
+        self.assertIn("defined more than once", p.run("design", "--lint", ok=False).stdout)
         rep = check_pages({"areas/a.md": "# a\n\n## Requirements\n\n### Requirement: [A-01] x\n\nNo normative word.\n"}, {})
         self.assertIn("SHALL or MUST", "\n".join(rep.errors))
 
@@ -217,10 +221,10 @@ class LogicReview(unittest.TestCase):
         p.run("phase", "trim", "accredit")
         reviews(p, "trim")
         p.run("phase", "trim", "scrum")
-        story = ("#### S1 - Idle sessions end\n- **Covers**: AUTH-04.1\n- **Points**: 2\n"
+        story = ("#### S1 - Idle sessions end\n- **Covers**: AUTH-04.1\n- **Design**: Build\n- **Design**: Build\n- **Points**: 2\n"
                  "- [ ] T1.1 Expire idle sessions - files: src/session.py\n\n")
         plan = "## Sprint Plan\n\n| Sprint | Goal | Stories | Points |\n|---|---|---|---|\n| 1 | Trim | S1, S2 | 3 |\n"
-        remover = ("#### S2 - Remove sign-out\n- **Removes**: AUTH-03\n- **Points**: 1\n"
+        remover = ("#### S2 - Remove sign-out\n- **Design**: Build\n- **Removes**: AUTH-03\n- **Points**: 1\n"
                    "- [ ] T2.1 Delete sign-out code and tests - files: src/signout.py\n\n")
         p.write("specmaker/changes/trim/backlog.md", "# Backlog: trim\n\n" + story
                 + remover.replace("**Removes**: AUTH-03", "**Covers**:") + plan)

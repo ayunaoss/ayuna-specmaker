@@ -10,6 +10,7 @@ from .files import path_named, task_paths
 from .util import Report, find_cycle
 
 NEEDS_RE = re.compile(r"\bneeds\s*:\s*(.*?)(?=\s+[\u2014-]\s+(?:files?|owner)\s*:|$)", re.IGNORECASE)
+HUMAN_RE = re.compile(r"\bowner\s*:\s*`?human\b", re.IGNORECASE)
 RANK = {"must": 0, "should": 1, "could": 2}
 
 
@@ -96,3 +97,18 @@ def story_order(b, n: int) -> list[str]:
                 if not waits[y]:
                     heapq.heappush(ready, (rank[y], y))
     return out + [x for x in ids if x not in out]
+
+
+def is_human(task: str) -> bool:
+    """A task that a person does; the agent neither does nor ticks it."""
+    return bool(HUMAN_RE.search(task))
+
+
+def left_to_do(s) -> list[str]:
+    """The open tasks of the agent."""
+    return [t[0] for t in s.tasks if not t[1] and not is_human(t[2])]
+
+
+def current_story(b, n: int):
+    """The story to build now: the first in order with an open task for the agent. None when all are built."""
+    return next((b.stories[x] for x in story_order(b, n) if left_to_do(b.stories[x])), None)

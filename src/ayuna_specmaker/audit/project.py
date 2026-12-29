@@ -10,8 +10,8 @@ from ..approvals.statement import Link
 from ..git.history import Arrival, arrivals, blobs, some_files
 from ..git.states import NoComparison, Repo
 from ..model.oldrecords import OLD_FILE, old_problem
+from ..model.workspace import MASTER_PAGE_RE, Change, Workspace, git_z, read_state
 from ..util import STATE_FILE, Report
-from ..workspace import MASTER_PAGE_RE, Change, Workspace, git_z, read_state
 
 
 class Project(NamedTuple):

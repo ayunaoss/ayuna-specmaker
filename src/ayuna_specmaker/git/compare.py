@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import NamedTuple
 
-from ..workspace import MASTER_PAGE_RE
+from ..model.workspace import MASTER_PAGE_RE
 from .history import arrivals, changed_by, some_files
 from .states import Content, Files, NoComparison, Repo
 

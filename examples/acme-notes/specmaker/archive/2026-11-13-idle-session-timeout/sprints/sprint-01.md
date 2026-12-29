@@ -25,9 +25,10 @@ Idle sessions expire; active ones keep working.
 
 ## Verification
 
-- Gates: [reviews/sprint-01-gates.json](../reviews/sprint-01-gates.json) - PASS
-- Trace: [reviews/sprint-01-trace.md](../reviews/sprint-01-trace.md) - 3/3 sprint scenarios proven by a test
-- Verifier: [reviews/sprint-01-verification.md](../reviews/sprint-01-verification.md) - PASS
+- Gates: reviews/sprint-01-gates.json - PASS
+- Trace: reviews/sprint-01-trace.md - 3/3 sprint scenarios proven by a test
+- Verifier: reviews/sprint-01-verification.md - PASS
+- Manually verified scenarios: none
 - Code read by a person: S1, by Alex Chen
 - Known issues carried forward: none
 

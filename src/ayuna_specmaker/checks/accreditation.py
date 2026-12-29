@@ -5,8 +5,8 @@ from __future__ import annotations
 from ..model.header import EMAIL_RE
 from ..model.ledger import FINDING_KINDS, entries, finding_outcomes
 from ..model.versions import Version, of_this_count, versions
+from ..model.workspace import Change
 from ..util import Report, read, write_text
-from ..workspace import Change
 from .reviews import VERDICT_RE, check_reviews, findings, preset_of, report_text
 
 

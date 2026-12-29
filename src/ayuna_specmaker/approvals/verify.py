@@ -8,10 +8,10 @@ import re
 from ..model.design_files import design_digests
 from ..model.ledger import accepted_as, agreed_entries, agreement, entries, ledger_prefix
 from ..model.record import WHERE, answer_digest, record_path
+from ..model.workspace import Change
 from ..requests import OUTCOME_STATUS
 from ..sizing import max_amendments
 from ..util import Report, read, sha256
-from ..workspace import Change
 from .signature import sig_file, verify_signature
 from .signers import signers_file
 from .statement import NAME_RE, Link, Statement, chain, covered_by_sprint, root_commits

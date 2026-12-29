@@ -229,7 +229,7 @@ one, and the check refuses:
 ```text
 $ S check share-notes backlog
 == backlog: FAIL (1 error(s), 1 warning(s))
-  ERROR   backlog.md:13 S2: has no '- **Depends**: ...' line: name the stories it needs, or write 'none'
+  ERROR   backlog.md:14 S2: has no '- **Depends**: ...' line: name the stories it needs, or write 'none'
   WARN    backlog.md: S1 and S2 both change src/notes/sharing.py, tests/test_sharing.py: say under **Depends** which one goes first
 ```
 
@@ -281,7 +281,7 @@ the sprint can start:
 $ S phase share-notes sprint
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
 share-notes: phase scrum -> sprint
-next: Start sprint 1: `sprint-start share-notes 1` (skill: specmaker-sprint).
+next: Start sprint 1: `sprint-start share-notes 1`.
 ```
 
 ## 5. The unknown nobody listed
@@ -298,7 +298,7 @@ the locked design, it is also a blocker change request, decided by a person:
 $ S sprint-start share-notes 1
 share-notes: sprint 1 active with S1, S2
 in this order: S1, S2
-sprint file: sprints/sprint-01.md (create it from the sprint template)
+sprint file: sprints/sprint-01.md, with the goal and the stories
 
 $ S ledger share-notes --kind escaped "The web router lower-cases URL paths (Kim, web team), so the mixed-case tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link."
 L-004 recorded
@@ -344,7 +344,7 @@ the design and plan of share-notes: approved by Alex
 $ S sprint-start share-notes 1
 share-notes: sprint 1 active with S1, S2 (run 2)
 in this order: S1, S2
-sprint file: sprints/sprint-01-run2.md (create it from the sprint template)
+sprint file: sprints/sprint-01-run2.md, with the goal and the stories
 ```
 
 Sprint 1 was interrupted, so it starts again as run 2, with evidence of its own.

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from ..model.blocks import COMPONENTS
 from ..model.master import load_master
+from ..model.workspace import Change, Workspace
 from ..util import Report
-from ..workspace import Change, Workspace
 from .contracts import check_contracts
 from .delta import capabilities_after, change_capabilities, change_focus, component_changes, effective_system
-from .map import check_map, inside, living_capabilities, living_system, path_problem
+from .map import inside, path_problem
+from .page import living_capabilities, living_system
+from .relations import check_map
 
 
 def check_living_system(ws: Workspace, disk: bool = True) -> Report:

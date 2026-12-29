@@ -30,9 +30,11 @@ from support import (
     write_area,
 )
 
-from ayuna_specmaker import backlog, files, gates, phases, workspace
+from ayuna_specmaker import files, phases
 from ayuna_specmaker.approvals.mode import mode_of, project_mode
+from ayuna_specmaker.evidence import gates
 from ayuna_specmaker.git.states import Repo
+from ayuna_specmaker.model import backlog, workspace
 
 
 class Modes(unittest.TestCase):

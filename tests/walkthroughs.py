@@ -56,6 +56,43 @@ def run_name(cid, n):
     return f"sprint-{n:02d}" + (f"-run{run}" if run > 1 else "")
 
 
+def fill_in(rel, answers):
+    """Replaces the comments that a pre-filled file still holds: {start of the line: answer}."""
+    f = R.w / rel
+    text = f.read_text()
+    for start, answer in answers.items():
+        text, n = re.subn(rf"(?sm)^{re.escape(start)}\s*<!--.*?-->.*?$", lambda _, s=start, a=answer: f"{s} {a}".replace("\n ", "\n"), text, count=1)
+        if not n:
+            raise RuntimeError(f"{rel} has no empty field '{start}'")
+    f.write_text(text)
+
+
+def built(cid, n, tldr, demo, show=False):
+    """Each story is reported as finished with `next --done`; then the agent completes the sprint file."""
+    c = f"specmaker/changes/{cid}/"
+    for _, text in re.findall(r"(?ms)^#{3,4} (S\d+) (.*?)(?=^#|\Z)", (R.w / c / "backlog.md").read_text()):
+        if tasks := re.findall(r"- \[ \] (T[\d.]+)", text):
+            S("next", cid, "--brief", "--done", *tasks, show=show)
+    fill_in(f"{c}sprints/{run_name(cid, n)}.md", {
+        "> **TL;DR**": tldr, "- Manually verified scenarios:": "none", "- Known issues carried forward:": "none", "## Demo\n\n": demo})
+
+
+def lite_retro(cid, shipped, lesson="none: nothing surprised us"):
+    S("phase", cid, "retro", show=False)
+    fill_in(f"specmaker/changes/{cid}/retro.md", {
+        "> **TL;DR**": shipped, "- Shipped:": shipped, "- Drift:": "none on the pages it touches", "- Lesson:": lesson})
+    commit(f"{cid}: retro")
+
+
+def full_retro(cid, tldr, outcome, helped="The probe and the short sprint.", hurt="Nothing.", lessons="None."):
+    f = f"specmaker/changes/{cid}/retro.md"
+    fill_in(f, {"> **TL;DR**": tldr, "## Outcome\n\n": outcome, "- Stories sized wrong, and why:": "none"})
+    text = (R.w / f).read_text()
+    for head, said in (("What Helped", helped), ("What Hurt", hurt), ("Lessons and Actions", lessons)):
+        text = re.sub(rf"(?s)## {head}\n.*?(?=\n## )", lambda _, h=head, s=said: f"## {h}\n\n{textwrap.dedent(s).strip()}\n", text)
+    (R.w / f).write_text(text)
+
+
 def verify(cid, n, show=False):
     """The gates, and the verifier's report about the code they saw."""
     code = re.search(r"^Code: (\w+)", S("gates", cid, str(n), show=show), re.MULTILINE)[1]
@@ -228,25 +265,25 @@ def plan(cid, backlog):
 
 
 def sprint(cid, code, show_gates=False, agreed=True):
-    c = f"specmaker/changes/{cid}/"
     if agreed:
         S("phase", cid, "sprint", "--agreed", "Yes, build it", show=False)
     commit(f"{cid}: design and plan")
     S("sprint-start", cid, "1", show=False)
     for rel, text in code.items():
         write(rel, text)
-    bl = R.w / c / "backlog.md"
-    bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
-    sprint_file(cid, 1, f"Deliver {cid}.", "| S1 | 2 | - | done |", "- S1 done.")
+    built(cid, 1, f"{cid} works.", "Run `python3 -m unittest`.")
     commit(f"{cid}: sprint 1")
     verify(cid, 1, show=show_gates)
 
 
-def finish(cid, show_archive=False):
+def finish(cid, show_archive=False, full=False):
     decide(cid, "sprint", "1", read=True)
-    S("phase", cid, "retro", show=False)
-    write(f"specmaker/changes/{cid}/retro.md", f"# Retro: {cid}\n\n- Nothing to carry forward.\n")
-    commit(f"{cid}: retro")
+    if full:
+        S("phase", cid, "retro", show=False)
+        full_retro(cid, "Shipped as planned.", "G1 is met.")
+        commit(f"{cid}: retro")
+    else:
+        lite_retro(cid, f"{cid}, as planned")
     S("archive", cid, show=show_archive)
     commit(f"archive {cid}")
 
@@ -387,13 +424,11 @@ def replay_system(work: Path) -> str:
     S("phase", "describe-parts", "accredit", show=False)
     review("describe-parts")
     decide("describe-parts", "design")
-    S("phase", "describe-parts", "retro", show=False)
-    write("specmaker/changes/describe-parts/retro.md", "# Retro: describe-parts\n\n- Nothing to carry forward.\n")
-    commit("describe-parts: retro")
+    lite_retro("describe-parts", "the map of the parts that exist")
     S("archive", "describe-parts")
     commit("archive describe-parts")
-    S("system", "--lint")
-    S("system")
+    S("design", "--lint")
+    S("design", "--map")
 
     # ---------------------------------------------------------------- 2. m1: extract-notes-core
     mark("extract-notes-core design")
@@ -468,7 +503,7 @@ def replay_system(work: Path) -> str:
         `add(owner, text)` saves a note. `list(owner) -> list` returns that owner's notes, oldest first.
         """, impact="The API in `src/notes/` reads notes through the library. Sessions stay as they are.\n\n"
          "### Must keep working\n\n- SESS-01.1: sign-in returns a token")
-    S("system", "--change", "extract-notes-core")
+    S("design", "--map", "--change", "extract-notes-core")
     S("check", "extract-notes-core", "design")
     S("status", "extract-notes-core")
 
@@ -485,6 +520,7 @@ def replay_system(work: Path) -> str:
 
         #### S1 - As a developer, I want one note store, so that every part reads notes the same way
         - **Covers**: NOTE-01.1
+        - **Design**: Build
         - **Points**: 2
         - **Priority**: Must
         - **Depends**: none
@@ -567,7 +603,7 @@ def replay_system(work: Path) -> str:
           - lint: `buf lint`
           - breaking: `buf breaking --against '../.git#branch=main,subdir=proto'`
         """, skip_specs=True)
-    S("system", "--change", "search-contracts")
+    S("design", "--map", "--change", "search-contracts")
     reviewed("search-contracts")
     plan("search-contracts", """
         # Backlog: search-contracts
@@ -575,6 +611,7 @@ def replay_system(work: Path) -> str:
         > **TL;DR** One enabler: the search API definition.
 
         #### S1 - Define the search API
+        - **Design**: Build
         - **Points**: 1
         - **Priority**: Must
         - **Depends**: none
@@ -660,6 +697,7 @@ def replay_system(work: Path) -> str:
 
         #### S1 - As a user, I want to search my notes, so that I find them quickly
         - **Covers**: SRCH-01.1
+        - **Design**: Build
         - **Points**: 3
         - **Priority**: Must
         - **Depends**: none
@@ -697,7 +735,7 @@ def replay_system(work: Path) -> str:
                     self.assertEqual(search(["buy milk", "call Dana"], "milk"), ["buy milk"])
             '''})
     finish("search-service")
-    S("system")
+    S("design", "--map")
 
     # ---------------------------------------------------------------- 5. m2: a breaking contract change
     mark("search-paging")
@@ -731,6 +769,7 @@ def replay_system(work: Path) -> str:
         > **TL;DR** Change the search API{extra_tldr}.
 
         #### S1 - Page search results
+        - **Design**: Build
         - **Points**: 3
         - **Priority**: Must
         - **Depends**: none
@@ -785,7 +824,7 @@ def replay_system(work: Path) -> str:
                 words = text.lower().split()
                 return [n for n in notes if all(w in n.lower() for w in words)][:size]
             '''}, show_gates=True, agreed=False)
-    finish("search-paging")
+    finish("search-paging", full=True)
 
     # ---------------------------------------------------------------- 6. m2: reindex-tool, completing the milestone
     mark("reindex-tool")
@@ -816,6 +855,7 @@ def replay_system(work: Path) -> str:
         > **TL;DR** One chore: the reindex tool.
 
         #### S1 - Rebuild the search index
+        - **Design**: Build
         - **Points**: 1
         - **Priority**: Should
         - **Depends**: none
@@ -851,8 +891,8 @@ def replay_system(work: Path) -> str:
             '''})
     finish("reindex-tool", show_archive=True)
     S("roadmap")
-    S("system")
-    S("system", "--lint")
+    S("design", "--map")
+    S("design", "--lint")
     S("doctor")
     return "\n".join(R.log)
 
@@ -871,7 +911,7 @@ def replay_tracks(work: Path) -> str:
 
     # ---------------------------------------------------------------- 2. lite: rename an error reason
     mark("lite")
-    S("spec", "SESS-02")
+    S("design", "SESS-02")
     S("new", "idle-reason-code", "--track", "lite")
     c = "specmaker/changes/idle-reason-code/"
     page = (R.w / "docs/design/areas/identity/session.md").read_text()
@@ -912,6 +952,7 @@ def replay_tracks(work: Path) -> str:
 
         #### S1 - As the mobile app, I want a distinct idle reason, so that I can explain why the user was signed out
         - **Covers**: {covers}
+        - **Design**: Build
         - **Points**: 1
         - **Priority**: Must
         - **Depends**: none
@@ -946,16 +987,11 @@ def replay_tracks(work: Path) -> str:
                                                    'raise SessionExpired("session_idle_timeout")'))
     tests = R.w / "tests/test_session.py"
     tests.write_text(tests.read_text().replace('"session_expired"', '"session_idle_timeout"'))
-    bl = R.w / c / "backlog.md"
-    bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
-    sprint_file("idle-reason-code", 1, "Idle sessions report their own reason.",
-                "| S1 | 1 | SESS-02.1, SESS-02.2, SESS-02.3 | done |", "- S1 done.")
+    built("idle-reason-code", 1, "Idle sessions report their own reason.", "Run `python3 -m unittest`: the idle test asks for `session_idle_timeout`.", show=True)
     commit("idle-reason-code: sprint 1")
     verify("idle-reason-code", 1, show=True)
     decide("idle-reason-code", "sprint", "1", show=True)
-    S("phase", "idle-reason-code", "retro", show=False)
-    write(c + "retro.md", "# Retro: idle-reason-code\n\n- A one-line code change was still a change of the design.\n")
-    commit("idle-reason-code: retro")
+    lite_retro("idle-reason-code", "the reason `session_idle_timeout`", "a one-line code change was still a change of the design")
     S("archive", "idle-reason-code")
     commit("archive idle-reason-code")
 
@@ -970,6 +1006,7 @@ def replay_tracks(work: Path) -> str:
         > **TL;DR** Draft.
 
         #### S1 - As a user, I want to share a note, so that a teammate can read it
+        - **Design**: Build
         - **Size**: XL
         - **Priority**: Must
         - **Depends**: none
@@ -1192,6 +1229,7 @@ SHARE_BACKLOG = """
 
     #### S1 - As a teammate, I want to open a shared note, so that I can read it without an account
     - **Covers**: SHARE-01.1, SHARE-01.2
+    - **Design**: Build
     - **Points**: 3
     - **Priority**: Must
     - **Depends**: none
@@ -1200,6 +1238,7 @@ SHARE_BACKLOG = """
 
     #### S2 - As an owner, I want to revoke a link, so that a leaked link stops working
     - **Covers**: SHARE-02.1
+    - **Design**: Build
     - **Points**: 2
     - **Priority**: Must
     {depends}- [ ] T2.1 Write failing tests for SHARE-02.1 - files: tests/test_sharing.py - needs: none
@@ -1356,31 +1395,6 @@ for name, token in (("first", first), ("second", second)):
 '''
 
 
-def sprint_file(cid, n, goal, rows, progress, deviations=""):
-    write(f"specmaker/changes/{cid}/sprints/{run_name(cid, n)}.md", f"""
-        # Sprint {n}: {cid}
-
-        > **TL;DR** {goal}
-
-        ## Sprint Goal
-        {goal}
-
-        ## Committed Stories
-        | Story | Points | Covers | Status |
-        |---|---|---|---|
-        {rows}
-
-        ## Progress
-        {progress}
-
-        ## Deviations
-        {deviations}
-
-        ## Verification
-        - Gates: PASS
-        """)
-
-
 def replay_unknowns(work: Path) -> str:
     """docs/walkthrough-unknowns.md: the full-track 'share notes' change, with unknowns settled before the lock."""
     start(work, "- SHARE: notes/sharing\n")
@@ -1453,15 +1467,11 @@ def replay_unknowns(work: Path) -> str:
         Both apps delivered the full path (experiment/server-log.txt). Android dropped a `#fragment`, so a link must not use one.
         To repeat it, open any `/s/<token>` link in both apps and read the log of the test server.
         """).lstrip("\n"))
-    bl = R.w / sc / "backlog.md"
-    bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
-    sprint_file(spike, 1, "The question is answered.", "| S1 | 2 | - | done |", "- S1: it survives.")
+    built(spike, 1, "The question is answered: the token survives.", "Open a `/s/<token>` link in both apps, and read the log.")
     commit(f"{spike}: answer")
     verify(spike, 1)
     decide(spike, "sprint", "1", show=True)
-    S("phase", spike, "retro", show=False)
-    write(sc + "retro.md", f"# Retro: {spike}\n\n- Two hours, as planned.\n")
-    commit(f"{spike}: retro")
+    lite_retro(spike, "the answer, in two hours as planned")
     S("archive", spike)
     commit(f"archive {spike}")
 
@@ -1508,10 +1518,7 @@ def replay_unknowns(work: Path) -> str:
     S("sprint-start", cid, "1")
     write("src/notes/sharing.py", SHARE_CODE)
     write("tests/test_sharing.py", SHARE_TESTS)
-    bl = R.w / c / "backlog.md"
-    bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
-    sprint_file(cid, 1, "Links open and revoke.", "| S1 | 3 | SHARE-01.1, SHARE-01.2 | done |\n        "
-                "| S2 | 2 | SHARE-02.1 | done |", "- S1, S2 done, after CR-001 fixed the token alphabet.")
+    built(cid, 1, "Links open and revoke, after CR-001 fixed the token alphabet.", "Run `python3 -m unittest`.")
     commit("share-notes: sprint 1")
     verify(cid, 1, show=True)
     decide(cid, "sprint", "1", show=True, read=True)
@@ -1520,22 +1527,9 @@ def replay_unknowns(work: Path) -> str:
     # ---------------------------------------------------------------- 6. retro: the lesson goes back into project.md
     mark("retro")
     S("phase", cid, "retro", show=False)
-    write(c + "retro.md", """
-        # Retro: share-notes
-
-        > **TL;DR** Shipped in one sprint, after a spike of two hours. One escaped unknown cost one amendment before any code was written.
-
-        ## Metrics
-
-        | Measure | Value |
-        |---|---|
-        | Sprints planned / run | 1 / 1, started twice |
-        | Amendments | 1 (CR-001) |
-        | Unknowns registered: resolve / probe / spike / assume | 2 / 1 / 1 / 1 (U5 added by CR-001) |
-        | Escaped unknowns (found after the approval) | 1: the web router lower-cases paths |
-
-        ## Lessons and Actions
-
+    full_retro(cid, "Shipped in one sprint, after a spike of two hours. One escaped unknown cost one amendment before any code was written.",
+               "G1 and G2 are met. The support tag for copied notes is counted again in a month.",
+               "The spike: nobody had to guess what the in-app browsers do.", "Nobody asked how the web router treats a path.", """
         | Lesson | Action | Applied to |
         |---|---|---|
         | URL handling was never questioned | Propose asks how every new URL is routed on web and mobile | project.md, Rules by Phase |

@@ -10,10 +10,10 @@ from ..git.compare import Signed, altered_on_main, differ, in_order, is_code, la
 from ..git.history import blobs, some_files
 from ..git.states import Content
 from ..model.blocks import README
+from ..model.master import is_master_page
 from ..model.oldrecords import load_old
+from ..model.workspace import Change
 from ..util import Report
-from ..workspace import Change
-from .pages import is_master
 from .project import Project, named
 from .pull_request import early_signed
 
@@ -119,7 +119,7 @@ def adopted(p: Project) -> str:
     for commit in p.repo.run("log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--format=%H", "--no-patch",
                              p.main, "--", *(f":(literal){x}" for x in names)).split():
         there = some_files(p.repo, commit, names)
-        if len(there) == 2 and is_master(blobs(p.repo, [there[names[1]].id])[there[names[1]].id].decode("utf-8", "replace")):
+        if len(there) == 2 and is_master_page(blobs(p.repo, [there[names[1]].id])[there[names[1]].id].decode("utf-8", "replace")):
             return commit
     return ""
 

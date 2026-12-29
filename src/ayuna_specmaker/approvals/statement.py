@@ -12,8 +12,10 @@ from pydantic import ValidationError
 from ..git.compare import Signed, Start
 from ..git.states import Content
 from ..model.state import Code, Kept, Point, Row, Strict, first_problem
-from ..workspace import Change, Workspace, git
+from ..model.workspace import Change, Workspace, git
+from ..util import die
 from .signature import sig_file
+from .unfinished import interrupted
 
 LINE = "1.0"                            # the version line. Statements of one line are read by all its releases
 NAME_RE = re.compile(r"(\d{3,})-([a-z]+)\.json")
@@ -217,6 +219,8 @@ def covered_by_sprint(said: list[Statement], n: int) -> dict[str, str]:
 
 def not_committed(c: Change) -> list[str]:
     """Statements that Git doesn't have yet. More work waits until they are committed."""
+    if interrupted(c):
+        die(f"a signature was interrupted before it was recorded: a person runs `sign {c.id}`, which clears it away and asks again")
     folder = c.p("approvals")
     said = git(c.ws, "status", "--porcelain", "--untracked-files=all", "--", str(folder)) if folder.is_dir() else ""
     return [ln[-len(ln.strip().split(maxsplit=1)[1]):] for ln in (said or "").splitlines()]

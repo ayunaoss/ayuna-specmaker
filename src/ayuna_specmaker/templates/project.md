@@ -6,6 +6,12 @@ This file is read by every specmaker phase. Keep it short and true. Phases treat
 it as settled context: a design that contradicts it must say so and record a
 decision, not silently diverge.
 
+## Specmaker
+
+<!-- Written by `specmaker init` and `specmaker update`. Don't edit it. -->
+- Version line: 1.0
+- Tools:
+
 ## Context
 
 <!-- What the system does, for whom, and where it runs. The design itself is in docs/design/. -->
@@ -22,7 +28,7 @@ decision, not silently diverge.
 ## Conventions
 
 <!-- Code style, layout, error handling, logging, branching/commit rules. Link existing docs instead of copying them.
-     Naming follows the specmaker naming guide (references/naming.md in the specmaker skill). List here only the
+     Naming follows the specmaker naming guide (`specmaker guide naming`). List here only the
      repository's own naming rules that override it, e.g. "DB columns stay camelCase (legacy schema)". -->
 
 ## Rules by Phase
@@ -89,14 +95,14 @@ decision, not silently diverge.
 
 ## Delivery Limits
 
-<!-- See references/sizing.md in the specmaker skill. A missing or unreadable line means the default shown here. -->
+<!-- See `specmaker guide sizing`. A missing or unreadable line means the default shown here. -->
 - Sprint capacity: 8 points
 - Max failed attempts: 3
 - Max hours per story: 6
 
 ## Change Control
 
-<!-- How change requests to a change in flight are handled (see references/change-requests.md in the specmaker skill).
+<!-- How change requests to a change in flight are handled (see `specmaker guide requests`).
      Sprint freeze on: during a sprint only blocker requests can be accepted; others wait for the sprint boundary.
      Max amendments per change: beyond this, a person signs each one (`ask <id> amend --over-budget`). -->
 - Sprint freeze: on

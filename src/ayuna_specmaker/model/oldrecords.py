@@ -9,9 +9,9 @@ import hashlib
 import json
 
 from ..util import Report, canonical, die, read, today, write_text
-from ..workspace import Workspace
 from .header import DROPPED, FINISHED, read_head, write_head
 from .record import body_digest, record_ids, record_path, split_record
+from .workspace import Workspace
 
 OLD_FILE = "old-records.json"
 # in the header, but not in the fingerprint: they can still change, or are kept in the entry itself

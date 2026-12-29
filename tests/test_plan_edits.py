@@ -14,6 +14,7 @@ from planning import EXPERIMENT, WHY, answered, challenge, milestone, planned, r
 from support import (
     BACKLOG,
     NO_TOPICS,
+    RETRO,
     Project,
     approved,
     commit,
@@ -56,7 +57,7 @@ class Case(unittest.TestCase):
         p = self.p
         sign(p, "sprint", "1", cid="spike-parser")
         p.run("phase", "spike-parser", "retro")
-        p.write("specmaker/changes/spike-parser/retro.md", "# R\n")
+        p.write("specmaker/changes/spike-parser/retro.md", RETRO)
         commit(p)
 
     def dropped(self, cid: str, kind: str = "docs") -> str:
@@ -231,8 +232,8 @@ class Kinds(Case):
         self.assertIn("kind roadmap, track full", out)
         self.assertNotIn("backlog.md", out)
         self.assertNotIn("appetite", out)
-        self.assertIn("[roadmap]", self.out("list"))
-        self.assertEqual(json.loads(p.run("list", "--json").stdout)[0]["kind"], "roadmap")
+        self.assertIn("kind roadmap", self.out("status"))
+        self.assertEqual(json.loads(p.run("status", "--json").stdout)[0]["kind"], "roadmap")
 
     def test_the_appetite_of_a_row_stays(self) -> None:
         p = self.p

@@ -10,14 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports u
 import support
 
 from ayuna_specmaker.approvals.mode import project_mode
-from ayuna_specmaker.backlog import parse_backlog
-from ayuna_specmaker.gates import quality_gates
+from ayuna_specmaker.evidence.gates import quality_gates
 from ayuna_specmaker.markdown import outline, scan, sections, strip_comments, unclosed
+from ayuna_specmaker.model.backlog import parse_backlog
 from ayuna_specmaker.model.blocks import COMPONENTS, Block, read_page
-from ayuna_specmaker.roadmap import parse_roadmap
+from ayuna_specmaker.model.roadmap import parse_roadmap
+from ayuna_specmaker.model.workspace import Workspace, project_setting
 from ayuna_specmaker.specs import parse_requirement
-from ayuna_specmaker.system.map import build_map, read_component
-from ayuna_specmaker.workspace import Workspace, project_setting
+from ayuna_specmaker.system.page import build_map, read_component
 
 
 class Reading(unittest.TestCase):

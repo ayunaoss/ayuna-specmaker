@@ -8,7 +8,7 @@ import re
 from typing import NamedTuple
 
 from ..util import digest, read
-from ..workspace import Change
+from .workspace import Change
 
 # decision: a design or process choice. contested / escalated / declined / condition: the outcome of a
 # review finding (--ref <report>#G<n>). kept: what the user keeps although a reviewer challenged it. answer: an answered reviewer question. escaped: an unknown found after

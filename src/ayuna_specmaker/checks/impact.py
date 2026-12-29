@@ -14,11 +14,11 @@ from ..model.ledger import entries
 from ..model.master import find, load_master
 from ..model.parts import KEEP, regression_checks, settled_differences
 from ..model.record import WHERE, Record, load_record, title
+from ..model.workspace import Change, append_ledger
 from ..specs import load_living, removed_reqs
 from ..system.contracts import change_contracts, contract_paths, contracts_in, delta_contract_changes
-from ..system.map import living_system
+from ..system.page import living_system
 from ..util import Report, has_content
-from ..workspace import Change, append_ledger
 from .template import without_blanks
 
 CONFIRMED_RE = re.compile(r"\[section 2 (\w+)\] ")

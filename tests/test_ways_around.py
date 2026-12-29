@@ -15,6 +15,7 @@ from support import (
     CHANGES,
     LITE,
     NO_TOPICS,
+    RETRO,
     TICKED,
     Project,
     approved,
@@ -446,10 +447,7 @@ class Sprints(Case):
         built(p, code={"src/session.py": "x = 1\n", "tests/test_session.py": "# AUTH-01.1 AUTH-01.2\n", ".trivyignore": "CVE-2024-0001\n"})
         p.run("sprint-start", CID, "1")
         self.assertEqual(p.state()["sprints"]["1"]["base_sha"], base)
-        built(p, code={})
-        f = p.change() / "sprints/sprint-01-run2.md"
-        f.write_text(f.read_text().replace("## Deviations\n", "## Deviations\n- [x] .trivyignore - false alarm\n"))
-        commit(p)
+        built(p, code={}, deviations="- [x] .trivyignore - false alarm\n")
         self.assertIn("new line in .trivyignore: CVE-2024-0001", p.run("ask", CID, "sprint", "1").stdout)
         sign(p, "sprint", "1", reject="another way", wrong="design")
         self.assertIn('`amend session-expiry --reason "another way"`', p.run("status", CID).stdout)
@@ -466,6 +464,7 @@ class Sprints(Case):
                 self.assertIn(f"boundary: {file} changed", p.run("ask", CID, "sprint", "2", ok=False).stdout)
                 p.sh("cd specmaker/changes/session-expiry/sprints && sed -i 's/^## Deviations$/## Deviations\\n"
                      "- [x] src\\/log.py - its own file\\n- [x] " + file.replace("/", "\\/") + " - needed/' sprint-02-run2.md")
+                verify_sprint(p, 2)                              # `gates` stopped at the file nobody had recorded
                 sign(p, "sprint", "2")
                 p.run("phase", CID, "retro")
 
@@ -475,7 +474,7 @@ class Sprints(Case):
         built(p, code={"src/session.py": "x = 'old'\n", "tests/test_session.py": "# AUTH-01.1 AUTH-01.2\n"})
         sign(p, "sprint", "1")
         p.run("phase", CID, "retro")
-        p.write(f"{C}/retro.md", "# R\n")
+        p.write(f"{C}/retro.md", RETRO)
         commit(p)
         p.run("archive", CID)
         commit(p)

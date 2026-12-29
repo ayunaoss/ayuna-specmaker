@@ -301,7 +301,7 @@ class MasterLint(unittest.TestCase):
         self.addCleanup(p.cleanup)
         start(p, branch="")
         def lint() -> str:
-            return p.run("spec", "--lint", ok=None).stdout
+            return p.run("design", "--lint", ok=None).stdout
         page = write_area(p, "a", "A")
         self.assertIn("PASS", lint())
         good = page.read_text()
@@ -330,7 +330,7 @@ class MasterLint(unittest.TestCase):
         p.run("new", "back", "--track", "lite")
         record(p, "back", {8: NO_TOPICS + on_page("a", requirement("A-01"))})
         self.assertIn("[A-01] was removed by trim, and its ID is never used again", p.run("check", "back", "record", ok=False).stdout)
-        self.assertEqual(json.loads(p.run("spec", "--json").stdout)["a"][0]["id"], "A-02")
+        self.assertEqual(json.loads(p.run("design", "--json").stdout)["a"][0]["id"], "A-02")
 
 
 if __name__ == "__main__":

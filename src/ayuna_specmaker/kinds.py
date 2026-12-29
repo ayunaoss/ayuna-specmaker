@@ -7,10 +7,10 @@ import re
 
 from .markdown import scan, text_lines
 from .model.record import NAMES, OF_KIND, parse_record, record_path, split_record
-from .roadmap import HEADER, ROADMAP_FILE, living_roadmap, roadmap_progress
+from .model.roadmap import HEADER, ROADMAP_FILE, living_roadmap, roadmap_progress
+from .model.workspace import Change, Workspace
 from .rows import own_row, plan_now, signed_plan
 from .util import TEMPLATES, has_content, read, write_text
-from .workspace import Change, Workspace
 
 TRACK_OF = {"roadmap": "full", "spike": "lite"}     # these kinds have no choice
 ASIDE = "aside.md"

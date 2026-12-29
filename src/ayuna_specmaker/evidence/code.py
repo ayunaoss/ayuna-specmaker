@@ -12,8 +12,8 @@ from ..git.compare import Code, Signed, Start, changed_after, in_order, is_code,
 from ..git.states import Content, Files, NoComparison, Repo
 from ..model.attempts import archived_changes
 from ..model.record import decisions, parse_record, record_path, split_record
+from ..model.workspace import Change, Workspace
 from ..util import STATE_FILE, die, digest, read
-from ..workspace import Change, Workspace
 
 
 def open_repo(ws: Workspace) -> Repo:

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import re
 
-from ..backlog import check_backlog, sprint_load
 from ..markdown import strip_comments
 from ..model.record import decisions, load_record
+from ..model.workspace import Change
 from ..specs import removed_reqs
 from ..spikes import results_needed
 from ..system.contracts import change_contracts
 from ..unknowns import design_unknowns, spikes_named
 from ..util import Report
-from ..workspace import Change
+from .backlog import check_backlog, sprint_load
 from .reviews import SENSITIVE_RE
 
 LITE_POINTS = 5

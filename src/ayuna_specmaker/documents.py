@@ -7,8 +7,8 @@ import re
 from .files import path_named
 from .markdown import outline
 from .model.record import WHERE, load_record
+from .model.workspace import Change
 from .util import TABLE_RULE_RE, Report, has_content, table_cells
-from .workspace import Change
 
 BOUNDARY = "file boundary"
 
@@ -114,88 +114,102 @@ def tidy_path(path: str) -> str:
     return path
 
 
+class _Entries:
+    """Collects the entries of a File boundary, line by line."""
+
+    def __init__(self) -> None:
+        self.entries: list[tuple[str, bool]] = []   # (text, nested under an entry that names a path)
+        self.prose: list[str] = []
+        self.bad: list[tuple[str, str]] = []
+        self.column: int | None = None          # path column of the last table
+        self.action: int | None = None          # its C/M/D column
+        self.parent: int | None = None          # indent of the last entry that names a path
+        self.intro = ""                         # the last line of prose, which may introduce a table or list
+        self.joining = self.paragraph = False
+
+    def introduced(self) -> None:
+        intro = self.intro
+        if (intro.rstrip("*_ ").endswith(":") or BOLD_LINE_RE.fullmatch(intro)) and NOT_CHANGED_RE.search(intro):
+            self.bad.append((intro, "lists files that are not changed"))
+
+    def line(self, ln: str, fenced: bool, above_rule: bool) -> None:
+        st = ln.strip()
+        m = re.match(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$", ln)
+        if not st:
+            self.joining = self.paragraph = False
+        elif fenced:
+            if not re.match(r"(?:[-*+]\s+)?[`~]{3,}", st):
+                self.introduced()
+                self.entries.append((st, False))
+            self.joining, self.intro = False, ""
+        elif st.startswith("|"):
+            self.introduced()
+            self.joining, self.intro = False, ""
+            self._row(st, above_rule)
+        elif m:
+            self.introduced()
+            self.intro = ""
+            self._item(len(m.group(1).expandtabs(4)), m.group(2))
+        elif st.startswith("#") or BOLD_LINE_RE.fullmatch(st):
+            self.joining = self.paragraph = False
+            self.intro = ""
+            if NOT_CHANGED_RE.search(st):
+                self.bad.append((st, "lists files that are not changed"))
+        elif self.joining or (self.entries and ln[0].isspace()):
+            self.entries[-1] = (self.entries[-1][0] + " " + st, self.entries[-1][1])
+        else:
+            self.intro = st
+            if self.paragraph:
+                self.prose[-1] += " " + st
+            else:
+                self.prose.append(st)
+            self.paragraph = True
+
+    def _row(self, st: str, above_rule: bool) -> None:
+        cells = table_cells(st)
+        if above_rule or (self.column is None and not self.entries and any(re.fullmatch(r"\W*(?:paths?|files?)\W*", x, re.IGNORECASE) for x in cells)):
+            exact = [n for n, x in enumerate(cells) if re.fullmatch(r"\W*(?:file )?(?:paths?|files?|file ?names?)\W*", x, re.IGNORECASE)]
+            near = [n for n, x in enumerate(cells) if re.search(r"\b(?:paths?|files?)\b", x, re.IGNORECASE)]
+            self.column = (exact or near or [0])[0]
+            self.action = next((n for n, x in enumerate(cells) if CMD_RE.fullmatch(x)), None)
+            if NOT_CHANGED_RE.search(cells[self.column]):
+                self.bad.append((st, "lists files that are not changed"))
+        elif not TABLE_RULE_RE.fullmatch(st) and any(cells):
+            at, action = self.column or 0, self.action
+            what = cells[action] if action is not None and action < len(cells) else ""
+            if not CHANGE_RE.match(what) and (what or any(LEFT_ALONE_RE.match(x) for n, x in enumerate(cells) if n != at)):
+                self.bad.append((st, "lists a file that is not changed"))
+            else:
+                self.entries.append((cells[at] if at < len(cells) else "", False))
+
+    def _item(self, indent: int, text: str) -> None:
+        nested = self.parent is not None and indent > self.parent
+        self.entries.append((text.strip(), nested))
+        if not nested:
+            self.parent = indent if list_entry(text)[0] and not text.rstrip("*_ ").endswith(":") else None
+        self.joining = True
+
+
 def read_boundary(change: Change) -> tuple[list[str], list[tuple[str, str]]]:
     """(paths in the record's File boundary, [(entry that cannot be read, why)]).
 
     A table's Path (or File) column, list entries, or, when there is neither, lines of prose in the same form.
     Prose beside a table or list explains it, and may name files that are not to be touched."""
     lines = [(ln, fenced) for ln, fenced, _ in outline(load_record(change).field(7, BOUNDARY) or "")]
-    entries: list[tuple[str, bool]] = []   # (text, nested under an entry that names a path)
-    prose: list[str] = []
-    bad: list[tuple[str, str]] = []
-    column: int | None = None           # path column of the last table
-    action: int | None = None           # its C/M/D column
-    parent: int | None = None           # indent of the last entry that names a path
-    intro = ""                             # the last line of prose, which may introduce a table or list
-    joining = paragraph = False
-    def introduced() -> None:
-        if (intro.rstrip("*_ ").endswith(":") or BOLD_LINE_RE.fullmatch(intro)) and NOT_CHANGED_RE.search(intro):
-            bad.append((intro, "lists files that are not changed"))
+    found = _Entries()
     for k, (ln, fenced) in enumerate(lines):
-        st = ln.strip()
-        rule = k + 1 < len(lines) and TABLE_RULE_RE.fullmatch(lines[k + 1][0].strip()) and "|" in lines[k + 1][0]
-        m = re.match(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$", ln)
-        if not st:
-            joining = paragraph = False
-            continue
-        if fenced:
-            if not re.match(r"(?:[-*+]\s+)?[`~]{3,}", st):
-                introduced()
-                entries.append((st, False))
-            joining, intro = False, ""
-        elif st.startswith("|"):
-            introduced()
-            joining, intro = False, ""
-            cells = table_cells(st)
-            if rule or (column is None and not entries and any(re.fullmatch(r"\W*(?:paths?|files?)\W*", x, re.IGNORECASE) for x in cells)):
-                exact = [n for n, x in enumerate(cells) if re.fullmatch(r"\W*(?:file )?(?:paths?|files?|file ?names?)\W*", x, re.IGNORECASE)]
-                near = [n for n, x in enumerate(cells) if re.search(r"\b(?:paths?|files?)\b", x, re.IGNORECASE)]
-                column = (exact or near or [0])[0]
-                action = next((n for n, x in enumerate(cells) if CMD_RE.fullmatch(x)), None)
-                if NOT_CHANGED_RE.search(cells[column]):
-                    bad.append((st, "lists files that are not changed"))
-            elif not TABLE_RULE_RE.fullmatch(st) and any(cells):
-                at = column or 0
-                what = cells[action] if action is not None and action < len(cells) else ""
-                if not CHANGE_RE.match(what) and (what or any(LEFT_ALONE_RE.match(x) for n, x in enumerate(cells) if n != at)):
-                    bad.append((st, "lists a file that is not changed"))
-                else:
-                    entries.append((cells[at] if at < len(cells) else "", False))
-        elif m:
-            introduced()
-            intro = ""
-            indent = len(m.group(1).expandtabs(4))
-            nested = parent is not None and indent > parent
-            entries.append((m.group(2).strip(), nested))
-            if not nested:
-                parent = indent if list_entry(m.group(2))[0] and not m.group(2).rstrip("*_ ").endswith(":") else None
-            joining = True
-        elif st.startswith("#") or BOLD_LINE_RE.fullmatch(st):
-            joining = paragraph = False
-            intro = ""
-            if NOT_CHANGED_RE.search(st):
-                bad.append((st, "lists files that are not changed"))
-        elif joining or (entries and ln[0].isspace()):
-            entries[-1] = (entries[-1][0] + " " + st, entries[-1][1])
-        else:
-            intro = st
-            if paragraph:
-                prose[-1] += " " + st
-            else:
-                prose.append(st)
-            paragraph = True
-    if not entries and not bad:
-        entries = [(x, False) for x in prose]
-    out: list[str] = []
-    for text, nested in entries:
+        below = lines[k + 1][0] if k + 1 < len(lines) else ""
+        found.line(ln, fenced, bool(TABLE_RULE_RE.fullmatch(below.strip()) and "|" in below))
+    bad, out = found.bad, list[str]()
+    for text, nested in found.entries if found.entries or bad else [(x, False) for x in found.prose]:
         label = text.rstrip("*_ ")
         if label.endswith(":") and not re.search(r"[./]\w", label):   # a group: 'Backend:'
             if NOT_CHANGED_RE.search(label):
                 bad.append((text, "lists files that are not changed"))
             continue
-        found, why = list_entry(text)
+        names, why = list_entry(text)
         if not why:
-            out += found
+            out += names
         elif not nested or "not changed" in why:   # any other text under a path is a note about it
             bad.append((text or "(empty)", why))
     return [x for x in map(tidy_path, out) if x.lower() not in NO_PATH], bad

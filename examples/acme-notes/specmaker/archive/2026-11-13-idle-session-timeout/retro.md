@@ -16,16 +16,25 @@ from 2026-11-17.
 
 | Measure | Value |
 |---|---|
-| Sprints planned / run | 2 / 2 |
+| Sprints: appetite / planned / run | 3 / 2 / 2 |
 | Points planned / done | 6 / 6 |
-| Review rounds (accredit) | 1 |
-| Findings: Blocker / Major / Nit | 0 / 2 (one issue) / 3 |
-| Amendments (re-accreditations) | 0 |
-| Deviations recorded | 1 (test helper) |
-| Gate failures before sign-off | 0 |
+| Stops (failed attempts, hours) | 0 |
+| Longest wait from passing gates to a signature | 0.6 hours |
+| Review rounds of the design | 2 |
+| Findings: Blocker / Major / Nit | 0 / 3 / 3 |
+| Items accepted as weaker | 0 |
+| Amendments | 0 |
+| Deviations recorded | 1 |
+| Gate failures | 0 |
 | Verifier FAIL rounds | 0 |
 | Accepted test gaps | 0 |
-| Accepted findings | 1 (a weak assertion, in sprint 2) |
+| Change requests: received / rejected / deferred / backlog / amend | 0 / 0 / 0 / 0 / 0 |
+| Blocker requests | 0 |
+| Rewinds | 0 |
+| Unknowns registered: resolve / probe / spike / assume | 1 / 0 / 0 / 0 |
+| Escaped unknowns (found after the approval) | 0 |
+
+- Stories sized wrong, and why: none
 
 ## What Helped
 
@@ -47,3 +56,13 @@ from 2026-11-17.
 | Error codes clients can see are contract, not a detail | Add rule "propose: every client-visible error code appears in a scenario" | project.md (Rules by Phase) |
 | Verifier notes evaporate between sprints | Add rule "sprint: each verifier finding becomes a task or a ledger decision before sign-off" | project.md (Rules by Phase) |
 | Security ticket was not linked | Reference SEC-114 in the record of the next session change | team habit |
+
+## Changes to the Master
+
+- README.md: added Time
+- README.md: added Sessions live on the server
+- areas/identity/session.md: modified Requirement: [SESS-02] Session validity
+- areas/identity/session.md: added Requirement: [SESS-03] Absolute session lifetime
+- areas/identity/session.md: modified Session
+- areas/identity/session.md: modified SessionStore
+- areas/identity/session.md: added Validating a token

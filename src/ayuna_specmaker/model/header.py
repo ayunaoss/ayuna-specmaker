@@ -6,8 +6,8 @@ import re
 from functools import lru_cache
 
 from ..util import read, write_text
-from ..workspace import Change, Workspace
 from .record import decisions, parse_record, record_ids, record_path, split_record
+from .workspace import Change, Workspace
 
 DRAFT, AMENDED, AGREED, APPROVED, DROPPED = "Draft", "Draft, amended", "Agreed", "Approved", "Dropped"
 FINISHED = ("Built", "Settled")
