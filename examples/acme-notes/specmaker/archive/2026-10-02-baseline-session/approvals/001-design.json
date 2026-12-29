@@ -1,12 +1,12 @@
 {
   "format": 1,
   "line": "1.0",
-  "release": "1.0.0",
+  "release": "1.0.1",
   "seq": 1,
   "prev": null,
   "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
   "change": "baseline-session",
-  "change_uid": "8e8120da5bb34b46aec194ea288cc657",
+  "change_uid": "aaab5775ec204faaa391820b34040da9",
   "epic": null,
   "feature": "baseline-session",
   "settings": {

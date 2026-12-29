@@ -1,6 +1,6 @@
 # Instructions: verifier, round 1, idle-session-timeout
 
-<!-- inputs: {"base": "02af17d7f78914d0ecd615a6d0e7ef3988cea752", "change": "idle-session-timeout", "changes": "", "charter": "specmaker/project.md", "code": "931cb3040e85e55d", "departures": [], "files": ["docs/design/decisions/idle-session-timeout.md", "specmaker/changes/idle-session-timeout/sprints/sprint-02.md", "specmaker/changes/idle-session-timeout/backlog.md", "specmaker/changes/idle-session-timeout/reviews/sprint-02-gates.json", "specmaker/changes/idle-session-timeout/reviews/sprint-02-trace.md"], "ledger": "specmaker/changes/idle-session-timeout/ledger.md", "mode": "VERIFY", "report": "specmaker/changes/idle-session-timeout/reviews/sprint-02-verification.md", "round": 1, "spike": false, "track": "full", "version": "", "who": "verifier"} -->
+<!-- inputs: {"base": "61ac892e069ad5342ed4ecddd2465098e91aec77", "change": "idle-session-timeout", "changes": "", "charter": "specmaker/project.md", "code": "931cb3040e85e55d", "departures": [], "files": ["docs/design/decisions/idle-session-timeout.md", "specmaker/changes/idle-session-timeout/sprints/sprint-02.md", "specmaker/changes/idle-session-timeout/backlog.md", "specmaker/changes/idle-session-timeout/reviews/sprint-02-gates.json", "specmaker/changes/idle-session-timeout/reviews/sprint-02-trace.md"], "ledger": "specmaker/changes/idle-session-timeout/ledger.md", "mode": "VERIFY", "report": "specmaker/changes/idle-session-timeout/reviews/sprint-02-verification.md", "round": 1, "spike": false, "track": "full", "version": "", "who": "verifier"} -->
 
 You are a fresh-context reviewer: you have no memory of any conversation. Use only the files listed here, and the code of the repository. Paths start at the project's root.
 
@@ -19,7 +19,7 @@ You are a fresh-context reviewer: you have no memory of any conversation. Use on
 
 - Mode: VERIFY. Track: full. Round: 1.
 - Code: 931cb3040e85e55d. Write the line `- Code: 931cb3040e85e55d` into your report.
-- The sprint began at commit 02af17d7f78914d0ecd615a6d0e7ef3988cea752: `git diff 02af17d7f789` shows what it changed.
+- The sprint began at commit 61ac892e069ad5342ed4ecddd2465098e91aec77: `git diff 61ac892e069a` shows what it changed.
 - Write your report to specmaker/changes/idle-session-timeout/reviews/sprint-02-verification.md, and nothing else anywhere. Reply with only that path.
 
 # Persona: Sprint Verifier (design ↔ code)

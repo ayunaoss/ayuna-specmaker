@@ -87,9 +87,9 @@ specmaker doctor
 PASS  python        3.12.16
 PASS  openssh       10.0
 PASS  git           found
-PASS  command       specmaker 1.0.0, from the package ayuna-specmaker. `uvx specmaker` would run another project
+PASS  command       specmaker 1.0.1, from the package ayuna-specmaker. `uvx specmaker` would run another project
 PASS  workspace     specmaker/
-PASS  version line  1.0, and this is specmaker 1.0.0
+PASS  version line  1.0, and this is specmaker 1.0.1
 PASS  tools         the skill, the blocks and the command rules are up to date for Claude Code, OpenCode
 ...
 WARN  quality gates project.md still has the placeholder test command

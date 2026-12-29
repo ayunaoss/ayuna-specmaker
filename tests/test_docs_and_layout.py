@@ -37,6 +37,7 @@ from ayuna_specmaker.setup.hosts import HOSTS
 from ayuna_specmaker.setup.site import ZENSICAL
 from ayuna_specmaker.system import contracts as system_contracts
 from ayuna_specmaker.system import page as system_page
+from ayuna_specmaker.util import VERSION
 
 
 class Walkthroughs(unittest.TestCase):
@@ -200,6 +201,13 @@ class DocsInSync(unittest.TestCase):
                     gone.append(f"{f.relative_to(REPO)}: {to}")
         self.assertEqual(gone, [])
 
+    def test_the_readme_works_on_pypi_too(self) -> None:
+        """PyPI shows it as the project's page, where a relative link leads nowhere."""
+        text = re.sub(r"(?ms)^\s*```.*?^\s*```", "", (REPO / "README.md").read_text())
+        links = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'(?:src|href)="([^"]+)"', text)
+        self.assertGreater(len(links), 20)
+        self.assertEqual([x for x in links if not x.startswith("https://")], [])
+
     @staticmethod
     def anchors(f: Path) -> set[str]:
         text = re.sub(r"(?ms)^\s*```.*?^\s*```", "", f.read_text())
@@ -215,7 +223,7 @@ class DocsInSync(unittest.TestCase):
         page = (self.DOCS / "reference/ci-and-audit.md").read_text()
         flow = (PACKAGE / "templates/ci-github.yml").read_text()
         self.assertIn(flow, page)
-        self.assertRegex(flow, r"uvx ayuna-specmaker@\d+\.\d+\.\d+ audit --base")     # `specmaker` on PyPI is another project
+        self.assertIn(f"uvx ayuna-specmaker@{VERSION} audit --base", flow)     # `specmaker` on PyPI is another project
         for uses in re.findall(r"uses: (\S+)", flow):
             self.assertRegex(uses, r"@[0-9a-f]{40}$")
         release = (REPO / ".github/workflows/release.yml").read_text()

@@ -1,6 +1,6 @@
 [project]
 name = "ayuna-specmaker"
-version = "1.0.0"
+version = "1.0.1"
 description = "Spec-driven development for coding agents: approved designs, checked code, signed decisions."
 readme = "README.md"
 license = "MIT"

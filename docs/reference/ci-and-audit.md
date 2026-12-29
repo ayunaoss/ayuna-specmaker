@@ -62,7 +62,7 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref) }}
         run: |
           printf '%s\n' "$APPROVERS" > "$RUNNER_TEMP/approvers"
-          uvx ayuna-specmaker@1.0.0 audit --base "$BASE" --allowed-signers "$RUNNER_TEMP/approvers"
+          uvx ayuna-specmaker@1.0.1 audit --base "$BASE" --allowed-signers "$RUNNER_TEMP/approvers"
 ```
 
 1. In the repository's settings, create the environment `specmaker` with the variable
@@ -112,7 +112,7 @@ specmaker audit --allowed-signers their_approvers --out audit.md
 ```text
 # specmaker audit: PASS - 1 change(s), every decision holds
 
-specmaker 1.0.0, commit 843bee339c8b, approvers: their_approvers
+specmaker 1.0.1, commit 843bee339c8b, approvers: their_approvers
 
 ## Code on main today
 

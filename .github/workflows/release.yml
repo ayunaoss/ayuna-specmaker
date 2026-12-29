@@ -1,4 +1,4 @@
-# Publishes a version: a pushed tag such as v1.0.1 is tested, built once, and goes to TestPyPI and then to PyPI.
+# Publishes a version: a pushed tag such as v1.0.2 is tested, built once, and goes to TestPyPI and then to PyPI.
 # Each site has a token, kept as a secret of its environment, so that only its own job can read it (README, "Release").
 name: release
 on:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:              # for a tag that is there already
     inputs:
       tag:
-        description: "Existing tag to publish, such as v1.0.0"
+        description: "Existing tag to publish, such as v1.0.1"
         required: true
         type: string
       pypi:

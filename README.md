@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/specmaker.svg" alt="Ayuna specmaker logo" width="128"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/ayunaoss/ayuna-specmaker/main/assets/specmaker.svg" alt="Ayuna specmaker logo" width="128"></p>
 
 # Ayuna specmaker
 
@@ -19,8 +19,8 @@ flowchart LR
 There is nothing to learn by heart: you talk to your agent, and `specmaker next` tells it the step to take. A typo gets
 no process, a small change a little, and a large one all of it.
 
-**New here?** [Your first change](docs/first-change.md) starts from zero and explains every step.
-[Words](docs/words.md) explains the terms in plain language.
+**New here?** [Your first change](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/first-change.md) starts from zero and explains every step.
+[Words](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/words.md) explains the terms in plain language.
 
 ## Install
 
@@ -44,7 +44,7 @@ specmaker init --tools claude,opencode,codex,antigravity
 A person runs this, not the agent. It creates the workspace and writes one skill, a block in `AGENTS.md`
 and the rules that say which commands the agent may run. It shows every change to a settings file and asks
 first. At the end it offers to set up **your signing key**: it asks for your name, e-mail address and a passphrase,
-or uses your hardware key. Teammates run `specmaker approvers add` for theirs. `specmaker doctor` checks the result. Details for each tool: [setup](docs/reference/setup.md).
+or uses your hardware key. Teammates run `specmaker approvers add` for theirs. `specmaker doctor` checks the result. Details for each tool: [setup](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/setup.md).
 
 ## Quick start
 
@@ -75,7 +75,7 @@ or uses your hardware key. Teammates run `specmaker approvers add` for theirs. `
     It shows what you are deciding, and signs your answer with your key. So an agent can't approve its own work, and your CI can
     check that. You decide on the design with its plan, on each finished sprint, on change requests, and on taking code back.
     For a small change, a yes in chat starts the work, and you sign once at the end
-    ([decisions and signatures](docs/reference/signing.md)).
+    ([decisions and signatures](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/signing.md)).
 
 4. **Come back any time.** A new session goes on where the last one stopped:
 
@@ -87,16 +87,16 @@ or uses your hardware key. Teammates run `specmaker approvers add` for theirs. `
 
 | Read | For |
 |---|---|
-| [Your first change](docs/first-change.md) | **Start here.** From zero, step by step |
-| [Words](docs/words.md) | Every term in plain language |
-| [The guide](docs/guide.md) | Everything for daily work, in 15 minutes |
-| [Walkthrough: lite](docs/walkthrough-lite.md) | A small change from request to archive, with real output |
-| [Walkthrough: full](docs/walkthrough-full.md) | A feature with open questions: a probe, a spike, an unknown that nobody listed |
-| [Use cases](docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and two longer stories |
-| [Reference](docs/reference/index.md) | One page for each topic, every command and option, and troubleshooting |
-| [Design](docs/design.md) | The full design of 1.0: decisions, rules and trials, the principles, and the problem behind each decision |
-| [From 0.5 to 1.0](docs/from-0.5.md) | For projects on an older version |
-| [examples/acme-notes](examples/acme-notes) | The example project, with every file of a full change |
+| [Your first change](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/first-change.md) | **Start here.** From zero, step by step |
+| [Words](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/words.md) | Every term in plain language |
+| [The guide](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/guide.md) | Everything for daily work, in 15 minutes |
+| [Walkthrough: lite](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/walkthrough-lite.md) | A small change from request to archive, with real output |
+| [Walkthrough: full](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/walkthrough-full.md) | A feature with open questions: a probe, a spike, an unknown that nobody listed |
+| [Use cases](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and two longer stories |
+| [Reference](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/index.md) | One page for each topic, every command and option, and troubleshooting |
+| [Design](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/design.md) | The full design of 1.0: decisions, rules and trials, the principles, and the problem behind each decision |
+| [From 0.5 to 1.0](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/from-0.5.md) | For projects on an older version |
+| [examples/acme-notes](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes) | The example project, with every file of a full change |
 
 The same pages as a website: `uvx zensical@0.1.8 serve` in this folder.
 
@@ -120,9 +120,9 @@ flowchart LR
 
 The skill holds the safety rules and decides how much process a
 change deserves: **skip, lite or full** (see
-[a lite change](docs/walkthrough-lite.md)). Everything else comes from the command when its
+[a lite change](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/walkthrough-lite.md)). Everything else comes from the command when its
 turn comes, so the text always matches the program. That includes a
-[naming convention](src/ayuna_specmaker/guides/topics/naming.md) for many languages, which every phase and
+[naming convention](https://github.com/ayunaoss/ayuna-specmaker/blob/main/src/ayuna_specmaker/guides/topics/naming.md) for many languages, which every phase and
 reviewer applies.
 
 ## Why specmaker
@@ -189,7 +189,7 @@ flowchart TB
 - **Room to grow.** An optional system map of libraries, applications and
   tools that changes keep in step with the code.
 
-[docs/design.md](docs/design.md) explains the principles and the reason behind
+[docs/design.md](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/design.md) explains the principles and the reason behind
 each decision.
 
 ## Update
@@ -201,7 +201,7 @@ specmaker update                   # the skill, the block and the rules in your 
 
 An update doesn't touch your design, changes or approvals. **Coming from 0.5.0 or older,
 first finish your open changes with that version:** this one can't read them.
-[From 0.5 to 1.0](docs/from-0.5.md) has the steps.
+[From 0.5 to 1.0](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/from-0.5.md) has the steps.
 
 **Tested tools:** specmaker 1.0 is tested with Claude Code and OpenCode. Codex and Antigravity are set up
 as their documentation describes, but not tested yet.
@@ -214,7 +214,7 @@ uv tool uninstall ayuna-specmaker      # the command
 ```
 
 `docs/design/` and `specmaker/` stay: they are your project's record. What else stays is in
-[setup](docs/reference/setup.md#uninstall).
+[setup](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/setup.md#uninstall).
 
 ## Limits
 
@@ -222,7 +222,7 @@ What `audit` can't prove:
 
 | Limit | What to do |
 |---|---|
-| A push straight to main bypasses CI | Protect the branch ([CI and audit](docs/reference/ci-and-audit.md)) |
+| A push straight to main bypasses CI | Protect the branch ([CI and audit](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/ci-and-audit.md)) |
 | Results of reviews, tests and gates are self-reported | Run your tests and gates in CI too |
 | A squash keeps only the final content of several statements, and a statement that was never merged can be deleted | Merge each signed sprint on its own |
 
@@ -283,9 +283,11 @@ They also check that the worked example still passes every check.
 
 ### Release
 
-1. Set the new version in `pyproject.toml`, run `uv lock`, and bring both to `main`.
-2. Tag that commit, such as `git tag -a v1.0.1 -m "..."`, and push the tag.
-3. The workflow [`release.yml`](.github/workflows/release.yml) tests the tag, builds the package, and publishes it to
+1. Set the new version in `pyproject.toml` and in the CI workflow that specmaker hands out (`templates/ci-github.yml`, shown in
+    `docs/reference/ci-and-audit.md`). Run `uv lock` and
+    `uv run python tests/make_example.py`, which writes the example project again. Bring it all to `main`.
+2. Tag that commit, such as `git tag -a v1.0.2 -m "..."`, and push the tag.
+3. The workflow [`release.yml`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/.github/workflows/release.yml) tests the tag, builds the package, and publishes it to
     [TestPyPI](https://test.pypi.org/project/ayuna-specmaker/).
 4. Look at the page there. Then approve the job `pypi` on GitHub, and the same files go to
     [PyPI](https://pypi.org/project/ayuna-specmaker/). A version can be published only once.
@@ -306,7 +308,7 @@ is limited to the project `ayuna-specmaker`.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/ayunaoss/ayuna-specmaker/blob/main/LICENSE).
 
 ## Acknowledgements
 

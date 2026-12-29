@@ -1,12 +1,12 @@
 {
   "format": 1,
   "line": "1.0",
-  "release": "1.0.0",
+  "release": "1.0.1",
   "seq": 1,
   "prev": null,
   "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
   "change": "idle-session-timeout",
-  "change_uid": "c164d0940ac241e6815e4caa8c344303",
+  "change_uid": "99a209f1c89740f890f21b0dde776c06",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -103,7 +103,7 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
+    "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}

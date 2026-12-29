@@ -1,12 +1,12 @@
 {
   "format": 1,
   "line": "1.0",
-  "release": "1.0.0",
+  "release": "1.0.1",
   "seq": 2,
-  "prev": "ecf114cf7bbe1e35281b56a0ff64b89bf73e2b525e410c68c115409643b9990b",
+  "prev": "d50245184f95ea9f796fed156b78e1d998420831e333494ef26925cef9a9e9e6",
   "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
   "change": "idle-session-timeout",
-  "change_uid": "c164d0940ac241e6815e4caa8c344303",
+  "change_uid": "99a209f1c89740f890f21b0dde776c06",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -38,8 +38,8 @@
     }
   ],
   "files": {
-    "reviews/instructions/sprint-01-verification.md": "3d11b76077a3dcf2b8ac27e4046f8faa387a8511128e200ce2c8d12180338f0b",
-    "reviews/sprint-01-gates.json": "81ee41a0272e1da3c5d0b05215f70ff36b24664071e5735485018cdfb11f5537",
+    "reviews/instructions/sprint-01-verification.md": "180f5fdd7e5e4064ff2614d3280ff01a30f8fd083d62606351eacbfa7846f8b0",
+    "reviews/sprint-01-gates.json": "512100e0fcdf4922ee6dc392967242077a401408614d61c155115300cc9ccd52",
     "reviews/sprint-01-trace.md": "be478065bfce9fe026f60659536caeb5f12b1d0132e7e121352eeba96185b4fa",
     "reviews/sprint-01-verification.md": "4e2948bcaf1fe3e76210c8e0503d3ffdcc5232950abb055cdc591ad0ce38c794",
     "sprints/sprint-01.md": "c382420c7d5507d2ade4ec75f389a0389aa315eeec00d1ecc605358347410e37"
@@ -49,7 +49,7 @@
     "n": 1,
     "run": 1,
     "began": {
-      "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
+      "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
       "on_main": false,
       "sprint_on_main": false,
       "ahead": {}
@@ -104,7 +104,7 @@
     }
   },
   "start": {
-    "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
+    "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {

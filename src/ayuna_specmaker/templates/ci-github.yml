@@ -22,4 +22,4 @@ jobs:
           BASE: ${{ github.event.merge_group.base_sha || format('origin/{0}', github.base_ref) }}
         run: |
           printf '%s\n' "$APPROVERS" > "$RUNNER_TEMP/approvers"
-          uvx ayuna-specmaker@1.0.0 audit --base "$BASE" --allowed-signers "$RUNNER_TEMP/approvers"
+          uvx ayuna-specmaker@1.0.1 audit --base "$BASE" --allowed-signers "$RUNNER_TEMP/approvers"
