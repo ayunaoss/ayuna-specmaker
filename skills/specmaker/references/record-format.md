@@ -22,11 +22,11 @@ spaces.
 | Section | Holds |
 |---|---|
 | 1. Why | TL;DR, problem, users, goals (`G1`...), non-goals, success measures, constraints and assumptions |
-| 2. Impact | What the change touches: requirements, scenarios, components, contracts, files; what must keep working; who needs a migration or a notice; decisions and open changes concerned |
-| 3. Challenge | One row per requirement (goal, what happens without it, simpler option, outcome), and `Contradictions:` |
+| 2. Impact | What the change touches: requirements, scenarios, components, contracts, files; who needs a migration or a notice; decisions and open changes concerned. `### Must keep working`: scenario IDs or exact test names in backticks, one per bullet. Confirmed by the user before the rest is written |
+| 3. Challenge | One row per goal, feature and, once section 8 has it, requirement; no blank cells. Outcome: kept, reused, merged or dropped, with the reason. Then `Contradictions:` |
 | 4. Unknowns and risks | The register (`unknowns.md`) and the risks |
 | 5. Approach | The solution in plain words, a diagram, alternatives and why they lost, what is settled for propose |
-| 6. Decisions | `### D1: <what>`, with why, who decided, consequences, what it supersedes; the two lines about dependencies and sensitive data |
+| 6. Decisions | `### D1: <what>`, with why, who decided, consequences, what it supersedes; new dependencies or services, each with its security check; the line about sensitive data |
 | 7. Build | Test strategy, migration and rollout, phases, file boundary, contract declarations |
 | 8. Changes to the design | The exact new text for the master (below) |
 
@@ -34,7 +34,7 @@ spaces.
   first time. When a change returns to ideate, its text stays.
 - On the lite track the record stays short: section 1 holds problem, goals and
   non-goals, section 5 a sentence or two, other fields only where they apply.
-- A docs-only change leaves out sections 5 and 7.
+- A docs-only change leaves out sections 5 and 7, and needs only `Contradictions:` in section 3. A `roadmap` change ends with section 5. A spike has its own template (`unknowns.md`).
 - `check` warns when a section is over the word limit named in the template.
 - Links in sections 1 to 7 lead only to `README.md` and to records that
   were approved once. Name anything else in words: it can go away one day, and the record can't be changed then.

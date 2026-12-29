@@ -8,7 +8,8 @@ notices, because it has nowhere else to look.
 
 Three phases use fresh-context reviewers:
 
-- ideate: optional lens review of sections 1 to 5.
+- ideate: the challenger, on every full-track change and every roadmap; more lenses
+  are optional.
 - accredit: mandatory design review.
 - sprint: mandatory design-to-code verification.
 
@@ -137,7 +138,7 @@ the user may change it for this change.
   as a question instead. Use only these three severity words; never "Minor",
   "Low" or "Critical".
 - Do not re-raise a ledger entry that settled an earlier review finding (an
-  entry whose reference points at a review report, or of kind DECLINED)
+  entry whose reference points at a review report, or of kind DECLINED or KEPT)
   unless you cite evidence it did not consider. Other ledger decisions are
   context, not protection: challenge them when the evidence calls for it.
 - Prefer a few findings that matter over a long list. If you find nothing above
@@ -199,7 +200,7 @@ Reviews tend to keep producing findings forever. These rules make them stop:
    user how many. A fix removes its defect and changes nothing else.
 4. Record each outcome in the ledger with `--ref <report>#G<n>`, using the
    kind named after it: `contested`, `escalated`, `declined` or `condition`;
-   an answered question is `answer`. FIX needs no entry: the next round
+   what the user keeps against a challenge is `kept`; an answered question is `answer`. FIX needs no entry: the next round
    reviews it. `decision` is for design and process choices, never for a
    finding. This stops the next round from
    re-raising them. The ledger is append-only: to change an outcome, add a new

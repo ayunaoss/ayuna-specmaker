@@ -6,13 +6,6 @@ absolute path is in your prompt). Every lens works on sections 1 to 5
 of a record, not on code. Findings that need detail those do not yet have are `question` findings,
 never Blockers.
 
-## yagni
-
-**Contrarian / minimalism.** Does this need to exist? Could an existing
-library, service, product or a configuration change solve most of it? What is
-the smallest version that tests the core hypothesis? Flag scope that serves no
-stated goal.
-
 ## cost-scale
 
 **Cost, quota and scale.** Estimate the load (requests, data volume, growth),

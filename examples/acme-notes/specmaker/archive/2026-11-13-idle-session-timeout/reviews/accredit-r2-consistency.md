@@ -1,6 +1,6 @@
-# Consistency review - round 1
+# Consistency review - round 2
 - Target: docs/design/decisions/idle-session-timeout.md; docs/design/areas/identity/session.md
-- Version: c5b7696cf26b578c
+- Version: 31023af5b77f265a
 - Mode: REVIEW | Model: (reviewer model) | Isolation: full
 - Verdict: PASS-WITH-NOTES
 

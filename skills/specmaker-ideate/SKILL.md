@@ -32,7 +32,7 @@ Call the printed folder `SM`; run `specmaker` from the project root (missing? `u
 
 - Read `$SM/references/conventions.md` and the first part of
   `$SM/references/record-format.md` ("The record") before starting.
-- Read `$SM/references/review-protocol.md` only if you run the optional lens review.
+- Read `$SM/references/review-protocol.md` before step 4 (the challenger).
 
 ## Steps
 
@@ -44,9 +44,21 @@ Call the printed folder `SM`; run `specmaker` from the project root (missing? `u
   (`docs/design/README.md` and the pages the idea touches) and the inventories
   of requirements (`spec`) and components (`system`). In an existing codebase, look at the code areas the idea touches
   before asking questions, so your questions are informed.
-- If `specmaker/roadmap.md` exists, run `roadmap` and suggest the milestone
-  this change belongs to. Once the user agrees, add the change id to that
-  milestone's `Changes` line.
+- If `specmaker/roadmap.md` exists, run `roadmap`. A change without a row adds
+  its own (`$SM/references/roadmap.md`).
+
+### 1a. Impact first
+
+When the change touches something that exists, settle that before you shape anything:
+
+1. Fill only Problem and section 2. `impact <id>` lists what the script knows; read the
+   code for the rest, and mark which is which. Name each requirement, contract and
+   file the change will touch, and under `### Must keep working` the scenario IDs or
+   the exact names of tests. Nothing existing? `none`, with the reason.
+2. Show it to the user. On their yes: `impact <id> --confirm "<their words>"`.
+
+`check` refuses the other sections until then. If later work touches more, extend
+section 2 and have it confirmed again.
 
 ### 2. Converse (most of the phase)
 
@@ -86,6 +98,9 @@ Behaviour during the conversation:
   sentences so the user can correct drift early.
 - Record firm decisions as they happen:
   `ledger <id> --kind decision "<decision and reason>"`.
+- **Several features?** When the idea needs more than one change, or more than three
+  sprints, say so, and with the user's yes run `set <id> kind roadmap`. Then follow
+  `$SM/references/roadmap.md` instead of steps 4 and 5.
 - If the user wants to stop and continue later, write what you have to the
   record, with open questions as rows of the Unknowns table, so the next
   session can pick up from the file.
@@ -93,16 +108,14 @@ Behaviour during the conversation:
 ### 3. Write sections 1 to 5
 
 When the problem, scope and shape are clear, ask once: "Ready for me to write
-it down?" Then fill sections 1 to 5 of the record that `new` created.
+it down?" Then fill the rest of sections 1 to 5.
 
 - Use the user's words for the problem. Use your own words for the solution
   overview.
-- **Impact** (section 2): go through the pages, components and code the idea
-  touches. Say what must keep working.
-- **Challenge** (section 3): one row per goal or feature that will need a
-  requirement. What happens without it? Is there a simpler option? Then the
-  line `Contradictions:`, with the master, a decision or the ledger, and how
-  each was settled, or `none`.
+- **Challenge** (section 3): one row for each goal, feature and capability. What
+  happens without it? Which simpler or existing option was checked, and where?
+  What is dropped goes to the non-goals. Then the line `Contradictions:`, with the
+  master, a decision or the ledger, and how each was settled, or `none`.
 - **Alternatives** (section 5) lists each option discussed, with the concrete
   reason it lost. Propose compares them again where a decision is costly.
 - Include a Mermaid context diagram: the system as one box, with the actors and
@@ -112,10 +125,16 @@ it down?" Then fill sections 1 to 5 of the record that `new` created.
 
 Run `check <id> record` and fix every error.
 
-### 4. Optional lens review
+### 4. The challenger
 
-For a risky or novel idea, offer a fresh-context lens review **before** the user
-agrees on it. It costs one reviewer per lens.
+Run `check <id> design --prepare-review` and dispatch the one reviewer it names
+(review-protocol.md) with the persona
+`$SM/../specmaker-accredit/references/personas/challenger.md`. Go through its Majors
+with the user, **who decides**: drop, shrink, reuse, or keep. What they keep goes into
+section 3 and `ledger <id> --kind kept --ref accredit-r<N>-challenger#G<n> "<their reason>"`.
+`phase <id> propose` refuses while one is open, or sections 1 to 5 changed since.
+
+**Optional lenses.** For a risky or novel idea, offer more fresh reviewers, one per lens.
 
 - Pick three to five lenses from [lenses.md](references/lenses.md) that fit the
   idea (for example, "cost and scale" for a data pipeline, or "migration" for a

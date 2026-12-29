@@ -22,7 +22,7 @@ from .approvals.signers import (
     writable_by_me,
 )
 from .checks.master import check_master, unknown_records
-from .gates import quality_gates
+from .gates import quality_gates, security_gate
 from .hosts import CONVENTION
 from .markdown import OPEN_BLOCK, unclosed
 from .model.blocks import COMPONENTS
@@ -244,6 +244,10 @@ def doctor_checks(ws: Workspace) -> list[tuple[str, str, str]]:
     if not any(gates):
         add(("WARN", "quality gates", ("no gate names a results file (- test: `command` -> `results.xml`), so no scenario is proven "
              "and each one needs a person's --accept")))
+    secure = None if unclosed(pm) else security_gate(ws)
+    if not secure or not secure.ignores:
+        add(("WARN", "security gate", "project.md names no gate `security`, so each sprint needs a person's --accept: add - security: `command` ignores `file`"
+             if not secure else "the gate `security` names no ignore file, so nobody sees what it tolerates: add ignores `file`"))
     root = ws.root.relative_to(ws.project).as_posix()
     blocks = [b.format(root=root) for b in [AGENTS_BLOCK] + EARLIER_BLOCKS]
     for name in ("AGENTS.md", "CLAUDE.md"):

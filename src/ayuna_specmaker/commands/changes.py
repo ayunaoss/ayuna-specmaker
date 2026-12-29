@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ..approvals.statement import approved, chain, not_committed
 from ..approvals.verify import check_approvals
+from ..checks.impact import confirm
 from ..evidence.code import open_repo, sprint_code
 from ..git.states import NoComparison
 from ..model.header import refresh_head
@@ -25,6 +26,8 @@ def cmd_amend(a: argparse.Namespace) -> int:
     if not c.state["approval"]:
         die("the design isn't approved yet: edit it, and have the edit reviewed "
             f"(`check {c.id} design --prepare-review`)")
+    if c.kind == "roadmap":             # it has no other phase to go back to
+        a.to = "ideate"
     if a.to == "ideate" and c.track != "full":
         die("a lite change has no ideate phase; amend to 'propose'")
     if waiting := not_committed(c):
@@ -124,6 +127,10 @@ def cmd_cr(a: argparse.Namespace) -> int:
 def cmd_impact(a: argparse.Namespace) -> int:
     ws = Workspace.locate(a.root)
     c = ws.change(a.id)
+    if a.confirm is not None:
+        rep, lid = confirm(c, " ".join(a.confirm.split()))
+        print(rep.render("impact") if not rep.ok else f"{lid}: the user confirmed section 2; if it changes, it is confirmed again")
+        return 0 if rep.ok else 1
     reqs_arg = [x.strip().upper() for x in (a.reqs or "").split(",") if x.strip()] or None
     md = impact_report(c, reqs_arg)
     if a.out:

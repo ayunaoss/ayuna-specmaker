@@ -9,15 +9,16 @@ import re
 from pathlib import Path
 
 from .markdown import sections, strip_comments
+from .model.attempts import attempts, newest
 from .model.record import WHERE, load_record
-from .specs import delta_req_ids, delta_scenarios
-from .util import ID_RE, Report, find_section, has_content, read
+from .rows import plan_now
+from .util import Report, find_section, has_content, read
 from .workspace import Change
 
 CLASSES = ("resolve", "probe", "spike", "assume")
 UID_RE = re.compile(r"^U\d{1,3}$")
 CLASS_HELP = ("resolve (answer it now from code, docs or people), probe (a time-boxed experiment before "
-              "accreditation), spike (a spike story in the first sprint; dependent stories come after it) or "
+              "accreditation), spike (real work: a change of kind spike comes first, and this feature needs it) or "
               "assume (accept it, with a tripwire that shows when it is wrong)")
 
 
@@ -29,11 +30,6 @@ class Unknown:
         self.cls = cls
         self.answer = answer
         self.line = line
-
-    @property
-    def requirements(self) -> list[str]:
-        """Requirement IDs named under Affects (a scenario ID counts as its requirement)."""
-        return sorted({m for m in re.findall(r"\b(" + ID_RE + r")(?:\.\d+)?\b", self.affects)})
 
 
 NONE_RE = re.compile(r"^\s*None\s*[-:\u2013\u2014]\s*\S", re.MULTILINE)
@@ -90,7 +86,6 @@ def check_unknowns(c: Change, strict: bool) -> Report:
             rep.err(WHERE, "section 4 lists no unknowns: add a '| ID | Unknown | Affects | Class | Answer, assumption "
                     "or tripwire |' table with rows, or write 'None - <why you are sure>'. Classes: " + CLASS_HELP)
         return rep
-    known_reqs = set(delta_req_ids(c)) | {sid.rsplit(".", 1)[0] for sid in delta_scenarios(c)}
     seen = set()
     for u in rows:
         where = f"{WHERE} unknown {u.id or '(no id)'}"
@@ -108,20 +103,18 @@ def check_unknowns(c: Change, strict: bool) -> Report:
             continue
         if not u.answer:
             what = {"resolve": "the answer", "probe": "the answer the probe found", "spike":
-                    "the working assumption and the fallback if the spike disproves it", "assume":
+                    "the name of the spike and what it found", "assume":
                     "the assumption and its tripwire: what would show that it is wrong"}[u.cls]
             if strict:
                 rep.err(where, f"needs {what}")
             else:
                 rep.warn(where, f"no answer yet: settle it before accreditation ({what})")
-        if strict and u.cls == "spike" and not c.state.get("skip_specs"):
-            # the requirement IDs are what hold dependent stories behind the spike in the backlog
-            if not u.requirements:
-                rep.err(where, "a spike's 'Affects' must name the requirement IDs built on its assumption "
-                               "(scrum holds their stories behind the spike)")
-            for rid in u.requirements:
-                if rid not in known_reqs:
-                    rep.err(where, f"'Affects' names {rid}, which section 8 of the record doesn't define")
+        if strict and u.cls == "spike" and u.answer and not spikes_named(c, u):
+            rep.err(where, "names no spike" + (" that is a feature of the roadmap" if c.kind == "roadmap" else " under 'Needs' in this feature's row of the "
+                    "roadmap: start it with `new spike-<what> --kind spike`, and add it there and here"))
+        elif strict and u.cls == "spike" and u.answer and c.kind != "roadmap" and not any(
+                (a := newest(attempts(c.ws), x)) and a.state == "archived" for x in spikes_named(c, u)):
+            rep.err(where, f"waits for {', '.join(spikes_named(c, u))}, which isn't archived yet: this design stays a draft until then")
         if strict and u.cls == "probe":
             notes = probe_notes(c, u.id)
             if not notes:
@@ -130,6 +123,13 @@ def check_unknowns(c: Change, strict: bool) -> Report:
                 if not note_answered(n):
                     rep.err(c.rel(n), "the probe has no answer yet ('## Answer' is missing or empty)")
     return rep
+
+
+def spikes_named(c: Change, u: Unknown) -> list[str]:
+    """The features that this unknown of class spike names, among those that the change needs."""
+    rows = plan_now(c.ws).rows
+    needs = rows if c.kind == "roadmap" else rows[c.feature].needs if c.feature in rows else ()
+    return [x for x in needs if re.search(rf"(?<![\w-]){re.escape(x)}(?![\w-])", f"{u.question} {u.affects} {u.answer}")]
 
 
 def design_unknowns(c: Change) -> list[Unknown]:

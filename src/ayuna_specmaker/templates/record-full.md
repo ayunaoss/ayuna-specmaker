@@ -38,16 +38,21 @@
 ## 2. Impact
 
 <!-- At most 500 words. For a change of something that exists: requirements and scenarios that change, components,
-     contracts and files affected, what must keep working (scenarios or tests), who needs a migration or a notice,
-     decisions and open changes it touches, and what behaves today but isn't in the master.
-     Otherwise: none, because ... -->
+     contracts and files affected (paths in backticks), who needs a migration or a notice, decisions and open changes
+     it touches, and what behaves today but isn't in the master. The user confirms it before anything else is written.
+     Otherwise: none, because ... When something existing is touched, add "### Must keep working":
+- AUTH-01.1: why, or - `exact name of a test`: why -->
 
 ## 3. Challenge
 
-<!-- At most 500 words. Every goal, feature and requirement earns its place.
+<!-- At most 500 words. Everything earns its place: goals, features and capabilities first, and each
+     requirement once section 8 has it.
+     "None found" says where you looked. What is dropped also goes to the non-goals. -->
+
 | Requirement | Goal | Without it | Simpler or existing option checked | Outcome, with the reason if kept against a challenge |
 |---|---|---|---|---|
-     Contradictions: with the master, an accepted decision or the ledger, and how each was settled. -->
+
+<!-- With the master, an accepted decision or the ledger, and how each was settled: -->
 
 Contradictions:
 
@@ -62,7 +67,7 @@ Contradictions:
      the design is approved:
        resolve - the answer and its source (ledger L-NNN, file, person)
        probe   - the answer; the note is probes/U<n>-<slug>.md in the change folder
-       spike   - the working assumption, and the fallback if the spike disproves it
+       spike   - the name of the spike this feature needs, and what it found
        assume  - the assumption and its tripwire (what would show it is wrong, and who watches for it)
      No unknowns? Replace the table with: None - <why you are sure> -->
 
@@ -110,6 +115,10 @@ Contradictions:
      No decision? Write: none, because ... -->
 
 New dependencies or services:
+
+<!-- For each one, checked before it is chosen (what can't be confirmed is an unknown):
+| Dependency | Source | Known weaknesses | Licence | Reach | Pinning | Checked on |
+|---|---|---|---|---|---|---| -->
 
 Touches login, secrets, personal data or payments:
 

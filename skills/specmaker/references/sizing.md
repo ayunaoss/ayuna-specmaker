@@ -14,7 +14,8 @@ script enforces them.
 | Story | `#### S1` in `backlog.md` | XS to L |
 | Task | `T1.1` under a story | nothing: done or not done |
 
-A change without a roadmap is a Feature without an Epic, which is fine. A large
+A change without a roadmap is a Feature without an Epic, which is fine. A feature's row
+in the roadmap says how many sprints it may take; more than three means split it. A large
 backlog may still group its stories under `## E1` and `### F1` headings.
 
 ## Story sizes
@@ -56,7 +57,7 @@ review does not count as this reading.
 | Appetite: sprints per change | 3 on the full track, 1 on lite | `new --appetite N`, `set <id> appetite N` | The plan is refused. Cut it, or the user raises the appetite. After the approval, a new one is signed: `ask <id> design` |
 | Capacity: points per sprint | 8 (for example one L and one M) | `project.md` → `Sprint capacity`; `backlog.md` may state less. On lite: 5 | The plan is refused: move or split stories |
 | Failed attempts at one problem | 3 | `project.md` → `Max failed attempts` | The agent stops and asks |
-| Hours of work on one story | 6 | `project.md` → `Max hours per story` | The agent stops and asks |
+| Hours of work on one story | 6, or a spike's own limit if that is lower | `project.md` → `Max hours per story` | The agent stops and asks |
 
 A missing or unreadable setting means the default, never "no limit".
 

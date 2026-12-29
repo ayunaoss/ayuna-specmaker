@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from typing import get_args
 
 from .commands.approvers import cmd_approvers
 from .commands.archive import cmd_archive
@@ -20,6 +21,7 @@ from .commands.sign import cmd_sign
 from .commands.sprint import cmd_gates, cmd_sprint_start
 from .commands.status import cmd_check, cmd_status
 from .model.ledger import KINDS as LEDGER_KINDS
+from .model.state import Kind
 from .requests import OUTCOMES
 from .util import DEFAULT_ROOT, PHASES, TRACKS, VERSION
 
@@ -42,7 +44,7 @@ def _ask_parsers(sub: argparse._SubParsersAction) -> None:
         return s
     s = kind("design", "the design, the plan and the appetite", "weaker:<item>")
     s.add_argument("--wording-only", action="store_true", help="a wording fix of an approved design: no signed sprint runs again")
-    s = kind("sprint", "a finished sprint", "gap:<scenario>, finding:<G1>, unchanged:<story>")
+    s = kind("sprint", "a finished sprint", "gap:<scenario or test>, finding:<G1>, unchanged:<story>, security:no-gate, security:<file>: <line>, and for a spike weaker:<item>")
     s.add_argument("sprint", type=int, metavar="N")
     s = kind("request", "a decision on change requests")
     s.add_argument("requests", nargs="+", metavar="CR-NNN")
@@ -75,11 +77,12 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("new", help="start a change")
     s.add_argument("id")
     s.add_argument("--title")
-    s.add_argument("--track", choices=TRACKS, default="full")
-    s.add_argument("--kind", choices=["code", "docs"], default="code", help="docs: a change of the design that builds nothing")
+    s.add_argument("--track", choices=TRACKS, help="default: full; a spike is always lite, and a roadmap full")
+    s.add_argument("--kind", choices=get_args(Kind),
+                   help="default: code, or what --again or a row 'Spike: ...' says; docs: a design of code that exists; roadmap: ordered features for one idea; spike: an answer to one question")
     s.add_argument("--appetite", type=int, metavar="SPRINTS",
-                   help="the most sprints this change is worth (default: 3 on the full track, 1 on lite)")
-    s.add_argument("--again", action="store_true", help="start a dropped feature again, as <id>-2")
+                   help="the most sprints this change is worth (default: what its row of the roadmap says, else 3 on the full track and 1 on lite)")
+    s.add_argument("--again", action="store_true", help="start a dropped feature again, as <id>-2, with the kind it had")
     s.set_defaults(fn=cmd_new)
     s = sub.add_parser("list", help="list changes")
     s.add_argument("--json", action="store_true")
@@ -95,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--wording-only", action="store_true", help="with --prepare-review: a wording fix of an approved design")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_check)
-    s = sub.add_parser("set", help="set title | track | kind | preset | appetite (sprints) | depends_on (comma list) | skip_specs | mode")
+    s = sub.add_parser("set", help="set title | track | kind | preset | appetite (sprints) | skip_specs | mode")
     s.add_argument("id")
     s.add_argument("key")
     s.add_argument("value")
@@ -140,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("id")
     s.add_argument("--reqs", help="requirement IDs to analyse (default: changes since the last approval)")
     s.add_argument("--out", help="write markdown here (relative to the change dir)")
+    s.add_argument("--confirm", metavar="WORDS", help="the user confirmed section 2 (Impact) of the record, in these words; nothing else is designed before")
     s.set_defaults(fn=cmd_impact)
     s = sub.add_parser("sprint-start", help="activate sprint N")
     s.add_argument("id")

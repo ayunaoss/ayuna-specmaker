@@ -47,13 +47,15 @@ decision, not silently diverge.
      The results file proves which scenarios passed, by the scenario ID in each test's name, so at least one gate
      needs it. Examples: pytest --junitxml=build/tests.xml, gotestsum --junitfile, jest-junit, surefire.
      With a system map, components carry their own gates and these run for shared files or components without gates;
-     name a gate `<name> (always)` to run it in every sprint (whole-repo checks). -->
+     name a gate `<name> (always)` to run it in every sprint (whole-repo checks).
+     The gate `security` is your own scanner for dependencies, secrets and code; it runs in every sprint:
+     - security: `command` ignores `file`      the scanner's own list of tolerated weaknesses; each new line is accepted by name -->
 - test: `echo "replace with your test command" && exit 1`
 
 ## Definition of Ready (story)
 
-- Covers at least one scenario ID, or is typed enabler/spike/chore.
-- Every task names its files and leaves no design decision to the implementer.
+- Covers at least one scenario ID, or is typed enabler or chore.
+- Says what it depends on. Every task names its files and what it needs, and leaves no design decision to the implementer.
 - Dependencies are planned in the same or an earlier sprint.
 
 ## Definition of Done (story)

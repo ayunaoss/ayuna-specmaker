@@ -67,6 +67,9 @@ NO_TOPICS = "- Structure: N/A: nothing moves\n- Interfaces: N/A: no contract cha
 
 NAMED_LINES = "New dependencies or services: none\n\nTouches login, secrets, personal data or payments: no\n"
 
+CHALLENGE = ("| Requirement | Goal | Without it | Simpler or existing option checked | Outcome |\n|---|---|---|---|---|\n"
+             "| G1 | G1 | A stolen cookie works forever | None found in the framework's settings | Kept |\n")
+
 # What each section holds unless a test says otherwise
 FULL = {
     1: ("> **TL;DR** Expire idle sessions after 30 minutes to cut account-takeover risk.\n\n"
@@ -74,8 +77,8 @@ FULL = {
         "### Goals\n- G1: idle sessions end automatically.\n\n### Non-goals\n- NG1: no MFA in this change.\n\n"
         "### Success measures\nZero sessions older than 30 idle minutes in audit logs.\n\n"
         "### Constraints and assumptions\nMust work with the existing cookie store.\n"),
-    2: "Only the session middleware changes; signing in must keep working.\n",
-    3: "Idle expiry serves G1; nothing that exists does it.\n\nContradictions: none\n",
+    2: "Only the session middleware changes, in `src/` and `tests/`.\n\n### Must keep working\nNone: no test covers what was there.\n",
+    3: CHALLENGE + "\nContradictions: none\n",
     4: ("### Unknowns\nNone - the cookie store and middleware were read before writing this.\n\n"
         "### Risks\nClock skew between nodes.\n"),
     5: ("### Solution\nThe session middleware checks last-seen time on every request.\n\n"
@@ -89,8 +92,8 @@ FULL = {
 }
 LITE = {
     1: "> **TL;DR** x\n\n### Problem\nx\n\n### Goals\n- G1: x\n\n### Non-goals\n- NG1: x\n",
-    2: "Only what section 7 names.\n",
-    3: "Contradictions: none\n",
+    2: "Only `src/` and `tests/`.\n\n### Must keep working\nNone: no test covers what was there.\n",
+    3: CHALLENGE + "\nContradictions: none\n",
     4: "None - the code was read before writing this.\n",
     5: "The smallest change that works.\n",
     6: "None - there was no choice to make.\n\n" + NAMED_LINES,
@@ -114,9 +117,10 @@ BACKLOG = """\
 - **Covers**: AUTH-01.1, AUTH-01.2
 - **Points**: 3
 - **Priority**: Must
+- **Depends**: none
 - **Type**: story
-- [ ] T1.1 Write failing tests for AUTH-01.1, AUTH-01.2 - files: tests/test_session.py
-- [ ] T1.2 Implement idle check - files: src/session.py
+- [ ] T1.1 Write failing tests for AUTH-01.1, AUTH-01.2 - files: tests/test_session.py - needs: none
+- [ ] T1.2 Implement idle check - files: src/session.py - needs: T1.1
 
 ## Sprint Plan
 
@@ -150,6 +154,16 @@ Idle sessions expire.
 """
 
 
+def ordered(backlog: str) -> str:
+    """The plan with `Depends` and `needs:` where a test doesn't care about them. Tests of the order write the file themselves."""
+    out = []
+    for part in re.split(r"(?m)^(?=#### S\d)", backlog):
+        if part.startswith("#### S") and "**Depends**" not in part:
+            part = part.replace("\n", "\n- **Depends**: none\n", 1)
+        out.append(re.sub(r"(?m)^(- \[.\] T(?!.*needs:).*files?:.*)$", r"\1 - needs: none", part))
+    return "".join(out)
+
+
 class Project:
     def __init__(self, git: bool = True) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="specmaker-test-"))
@@ -171,7 +185,7 @@ class Project:
     def write(self, rel: str, text: str) -> Path:
         p = self.tmp / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
+        p.write_text(ordered(text) if p.name == "backlog.md" else text, encoding="utf-8")
         return p
 
     def change(self, cid: str = "session-expiry") -> Path:
@@ -232,7 +246,7 @@ TEST_GATE = f'python3 -c "{RUN_TESTS}"` -> `results.xml'
 def set_gates(p: Project, cmd: str = TEST_GATE) -> None:
     """The project's one quality gate: a command, or `command` -> `results` without the outer backticks."""
     pm = p.tmp / "specmaker" / "project.md"
-    pm.write_text(re.sub(r"(?m)^- test: `.*`$", lambda _: f"- test: `{cmd}`", pm.read_text(), count=1))
+    pm.write_text(re.sub(r"(?m)^- test: `.*`$", lambda _: f"- test: `{cmd}`\n- security: `true` ignores `.scanner-ignore`", re.sub(r"(?m)^- security: .*\n", "", pm.read_text()), count=1))
 
 
 def commit(p: Project, message: str = "x") -> None:
@@ -250,18 +264,43 @@ def start(p: Project, branch: str = "feat") -> None:
 
 
 def record(p: Project, cid: str = "session-expiry", sections: dict[int, str] | None = None, base: dict | None = None) -> Path:
-    """Write the record of a change below its header: `base` (the full or lite sample) with the given sections."""
-    f = p.record(cid)
-    head = f.read_text().split("\n## ")[0].rstrip()
-    body = {**(base or (FULL if p.state(cid)["track"] == "full" else LITE)), **(sections or {})}
-    f.write_text(head + "\n\n" + "\n".join(f"## {n}. {TITLES[n]}\n\n{text}" for n, text in body.items()))
+    """Write the record of a change below its header: `base` (the full or lite sample) with the given sections. Sections
+    2 and 3 also name what section 8 changes, unless they are given, and the user confirms section 2."""
+    f, given = p.record(cid), sections or {}
+    body = dict(sorted({**(base or (FULL if p.state(cid)["track"] == "full" else LITE)), **given}.items()))
+    ids = re.findall(r"### Requirement: \[([A-Z0-9-]+)\][^\n]*\nChange: (\w+)", re.sub(r"(?s)<!--.*?-->", "", body.get(8, "")))
+    if 2 not in given and (old := [x for x, how in ids if how != "added"]):
+        body[2] = f"Changes {', '.join(old)}.\n\n{body[2]}"
+    if 3 not in given and 3 in body:
+        rows = "".join(f"| {x} | G1 | It stays as it is | None found in the code | Kept |\n" for x, how in ids if how != "removed")
+        body[3] = body[3].replace("\nContradictions", f"{rows}\nContradictions", 1)
+    confirm(p, cid, body.get(1, ""), body.get(2, ""))
+    write_sections(f, body)
     return f
+
+
+def write_sections(f: Path, body: dict[int, str]) -> None:
+    head = f.read_text().split("\n## ")[0].rstrip()
+    f.write_text(head + "\n\n" + "\n".join(f"## {n}. {TITLES[n]}\n\n{text}" for n, text in body.items()))
+
+
+def confirm(p: Project, cid: str, why: str, impact: str) -> None:
+    """The user confirms section 2, the first time before anything but the problem is written."""
+    f, log = p.record(cid), p.change(cid) / "ledger.md"
+    if not impact.strip():
+        return
+    problem = re.search(r"(?s)### Problem\n.*?(?=\n###|\Z)", why)
+    write_sections(f, {1: problem[0] + "\n" if problem else "### Problem\nx\n", 2: impact})
+    r = p.run("impact", cid, "--confirm", "yes, that is all", ok=None)
+    if r.returncode and "already" not in r.stdout:
+        raise AssertionError(r.stdout + r.stderr + (log.read_text() if log.is_file() else ""))
 
 
 def design(p: Project, sections: dict[int, str] | None = None) -> None:
     """The whole record, in its order: sections 1 to 5 in ideate, then the rest. Leaves the change in propose."""
     if p.state()["phase"] == "ideate":
         record(p, sections={**(sections or {}), 6: "", 7: "", 8: ""})
+        reviews(p)
         p.run("phase", "session-expiry", "propose")
     record(p, sections=sections)
 

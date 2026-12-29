@@ -113,8 +113,10 @@ record: docs/design/decisions/idle-reason-code.md
 ```
 
 A lite change has no ideate phase. It starts at propose, with a short record. The
-agent fills it in: the impact says that the mobile app ships the new value in the
-same release, and section 8 has SESS-02 marked `Change: modified`, with the new
+impact comes first: the change touches SESS-02, two files and the mobile app, which
+ships the new value in the same release, and SESS-03.1 must keep working. Alex
+confirms that before the agent designs anything. Then the rest follows: a small table
+that says why each requirement is needed, and section 8, which has SESS-02 marked `Change: modified`, with the new
 reason in SESS-02.3. The design check names what is missing:
 
 ```text
@@ -171,7 +173,7 @@ design, and puts Alex's words into the ledger:
 ```text
 $ S phase idle-reason-code sprint --agreed "Yes, both look right. Build it."
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
-agreed in chat, not signed (L-001): the signature after the sprint confirms it
+agreed in chat, not signed (L-002): the signature after the sprint confirms it
 idle-reason-code: phase scrum -> sprint
 next: Start sprint 1: `sprint-start idle-reason-code 1` (skill: specmaker-sprint).
 ```
@@ -214,6 +216,8 @@ $ S gates idle-reason-code 1
 --> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
     PASS
 --> byte-compile: python3 -m compileall -q src
+    PASS
+--> security: trivy fs --exit-code 1 .
     PASS
 PASS - recorded in reviews/sprint-01-gates.json
 Code: 310589821d4516e6   (the verifier writes this line into its report: - Code: 310589821d4516e6)
@@ -266,15 +270,17 @@ record: docs/design/decisions/share-notes.md
 $ S status share-notes
 # share-notes - Share notes
 ...
-  next: Settle sections 1 to 5 of the record with the user (skill: specmaker-ideate), then `phase share-notes propose`.
+  next: Settle the impact (section 2) with the user first: `impact share-notes`, then `impact share-notes --confirm "<their words>"`.
 ```
 
-It starts with the ideate conversation, which settles sections 1 to 5 of the
-record. The gate holds until each has an answer:
+It starts with the ideate conversation: the problem, the impact, and once Alex has
+confirmed that, the rest of sections 1 to 5. The gate holds until each has an answer,
+and a fresh reviewer, the challenger, has argued against what was asked for:
 
 ```text
 $ S check share-notes record
-== record: FAIL (11 error(s), 0 warning(s))
+== record: FAIL (12 error(s), 0 warning(s))
+  ERROR   record: the user hasn't confirmed the impact (section 2): settle section 2 with them, then `impact share-notes --confirm "<the user's words>"`
   ERROR   record: '### Problem' in section 1 (Why) is empty; if it doesn't apply, write 'none' with the reason
 ...
   ERROR   record: section 2 (Impact) is empty; if nothing applies, write 'none' with the reason
@@ -293,7 +299,7 @@ $ S check share-notes backlog
 
 Before the first sprint, Alex signs the design and the plan together.
 [The unknowns walkthrough](walkthrough-unknowns.md) follows this change to the
-archive: a probe answered before the approval, a spike planned first, and one
+archive: a probe answered before the approval, a spike as a small change of its own, and one
 unknown nobody listed. [The first walkthrough](walkthrough.md) tells an earlier
 full-track change from start to end.
 
@@ -316,7 +322,7 @@ $ S status note-templates
 # note-templates - Note templates
   track full, phase IDEATE, decisions: unsigned
 ...
-  next: Settle sections 1 to 5 of the record with the user (skill: specmaker-ideate), then `phase note-templates propose`.
+  next: Settle the impact (section 2) with the user first: `impact note-templates`, then `impact note-templates --confirm "<their words>"`.
 ```
 
 The phase follows the track. The full track opens with the ideate

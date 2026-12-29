@@ -13,12 +13,14 @@ from ..asks.design import carried_files
 from ..backlog import Backlog, check_backlog
 from ..checks.closing import unsigned_files
 from ..evidence.code import all_code, fingerprint, kept, not_others, open_repo, sprint_code
-from ..evidence.results import not_ignored, read_results, scenario_outcomes, stamp
-from ..gates import gate_key, gate_plan, gates_file, run_gate
+from ..evidence.results import check_outcomes, not_ignored, read_results, scenario_outcomes, stamp
+from ..gates import gate_key, gate_plan, gates_file, named_checks, run_gate
 from ..git.compare import Code, begin_sprint, early_code
 from ..git.states import NoComparison, Repo
-from ..model.design_files import unapproved
+from ..model.parts import is_scenario
+from ..needs import check_drift, unapproved
 from ..phases import OPEN, next_sprint
+from ..plan_order import story_order
 from ..requests import untick
 from ..sizing import (
     larger_size,
@@ -27,6 +29,7 @@ from ..sizing import (
     stop_message,
 )
 from ..specs import delta_scenarios
+from ..spikes import spike_mark
 from ..util import die, now, write_text
 from ..workspace import Change, Workspace, active_sprint, append_ledger
 from .attempt import finished_stories, note_stop, refuse_if_stopped
@@ -43,7 +46,7 @@ def cmd_gates(a: argparse.Namespace) -> int:
     plan, notes, _ = gate_plan(c, a.n)
     for note in notes:
         print(f"note: {note}")
-    if not plan:
+    if not plan and c.kind != "spike":
         die("no gates apply: add '## Quality Gates' entries to project.md like: - test: `npm test -- ...` -> `build/results.xml`, "
             "or '- Gates:' to the components in docs/design/components.md")
     refuse_if_stopped(c, s, "gates")
@@ -59,9 +62,11 @@ def cmd_gates(a: argparse.Namespace) -> int:
         r, found = run_one(ws, g, a.timeout)
         results.append(r)
         cases += found
+    names = named_checks(c)
+    checks = {**scenario_outcomes([x for x in names if is_scenario(x)], cases), **check_outcomes([x for x in names if not is_scenario(x)], cases)}
     rec = {"at": now(), "sprint": a.n, "run": s["run"], "commit": repo.commit("HEAD"), "code": fingerprint(all_code(repo, disk)),
-           "own": fingerprint(own), "passed": all(r["exit"] == 0 and not r["problems"] for r in results), "notes": notes,
-           "results": results, "scenarios": scenario_outcomes(delta_scenarios(c), cases)}
+           "own": spike_mark(c) if c.kind == "spike" else fingerprint(own), "passed": all(r["exit"] == 0 and not r["problems"] for r in results), "notes": notes,
+           "results": results, "scenarios": scenario_outcomes(delta_scenarios(c), cases), "checks": checks}
     gf = gates_file(c, a.n)
     gf.parent.mkdir(parents=True, exist_ok=True)
     write_text(gf, json.dumps(rec, indent=2) + "\n")
@@ -71,6 +76,9 @@ def cmd_gates(a: argparse.Namespace) -> int:
     for sc, outcome in rec["scenarios"].items():
         if outcome == "failed":
             print(f"    {sc}: a test with this ID failed")
+    for name, outcome in checks.items():
+        if outcome != "passed":
+            print(f"    must keep working, and its test is {outcome}: {name}")
     if fingerprint(all_code(repo, repo.files_on_disk())) != rec["code"]:
         print("note: a gate changed code files, so this run doesn't count for them: look at the changes and run `gates` again")
     print(f"{'PASS' if rec['passed'] else 'FAIL'} - recorded in {c.rel(gf)}")
@@ -140,6 +148,7 @@ def cmd_sprint_start(a: argparse.Namespace) -> int:
     c.save()
     f = c.sprint_file(n)
     print(f"{c.id}: sprint {n} active with {', '.join(b.plan[n])}" + (f" (run {sprints[str(n)]['run']})" if old else ""))
+    print(f"in this order: {', '.join(story_order(b, n))}")
     print(f"sprint file: {c.rel(f)}{' (exists)' if f.is_file() else ' (create it from the sprint template)'}")
     return 0
 
@@ -166,6 +175,7 @@ def _may_start(c: Change, n: int) -> Backlog:
     rep, b = check_backlog(c)
     rep.extend(unapproved(c))
     rep.extend(check_approvals(c))
+    rep.extend(check_drift(c))
     if not rep.ok or not b:
         print(rep.render("plan and approvals"))
         raise SystemExit(1)
@@ -174,8 +184,8 @@ def _may_start(c: Change, n: int) -> Backlog:
     for k, s in sprints.items():
         if s["status"] == "active" and int(k) != n:
             die(f"sprint {k} is still active; it is signed first")
-    for cid in c.ws.change_ids():
-        if cid != c.id and sprints.get(str(n), {}).get("status") != "active" and (k := active_sprint(c.ws.change(cid))):
+    for cid in c.ws.change_ids() if c.kind != "spike" else ():
+        if cid != c.id and c.ws.change(cid).kind != "spike" and sprints.get(str(n), {}).get("status") != "active" and (k := active_sprint(c.ws.change(cid))):
             die(f"sprint {k} of '{cid}' is active in this checkout, and one checkout runs one sprint at a time: finish it, or use another worktree")
     open_reqs = {cid: r["status"] for cid, r in c.state["requests"].items() if r["status"] in OPEN}
     if parked := sorted(cid for cid, st in open_reqs.items() if st == "parked"):

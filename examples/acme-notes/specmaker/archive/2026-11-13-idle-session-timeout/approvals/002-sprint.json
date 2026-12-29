@@ -3,10 +3,10 @@
   "line": "1.0",
   "release": "0.5.0",
   "seq": 2,
-  "prev": "155ab132868f53e7c281a2f04bd7f124d09d2c564f517ccb3f356483dfbfe785",
+  "prev": "c6a9b7b86f7dbcdf1f96dcaf16f819231879bc9ae19d0dc61915624d3dce2150",
   "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
   "change": "idle-session-timeout",
-  "change_uid": "592d54a7398347cb8f19c131a68b4244",
+  "change_uid": "f9243c90950f4b7682c64b9d79eb2849",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -18,8 +18,8 @@
     "appetite": 3
   },
   "ledger": {
-    "size": 1106,
-    "sha256": "86758429ef94c6a939e33d5f8090f844c63bb6300a92574e47a05890be46b667"
+    "size": 1438,
+    "sha256": "1a7c392a788b45cbce12a9c68488234e8e125012f227df690991d3d0089d731c"
   },
   "action": "sprint",
   "verdict": "approved",
@@ -30,9 +30,15 @@
   "name": "Alex Chen",
   "at": "2026-11-10T17:45:00+05:30",
   "agents": [],
-  "accepted": [],
+  "accepted": [
+    {
+      "type": "security",
+      "name": "no-gate",
+      "reason": "the package has no dependency to scan; the platform team adds the scanner in December"
+    }
+  ],
   "files": {
-    "reviews/sprint-01-gates.json": "effdd83671514e4953c0f9135cf9b07bb019e05d6670468e8fb8c93e062e8e8b",
+    "reviews/sprint-01-gates.json": "f90f80c17f92f0d7646eef20eaf4857e3763f085133c0d9632b85ce88f72fb31",
     "reviews/sprint-01-trace.md": "be478065bfce9fe026f60659536caeb5f12b1d0132e7e121352eeba96185b4fa",
     "reviews/sprint-01-verification.md": "4e2948bcaf1fe3e76210c8e0503d3ffdcc5232950abb055cdc591ad0ce38c794",
     "sprints/sprint-01.md": "52b0b037e754c4e7251e3e16d427985fcce2282fdcf3fcb13ea011ad96760109"
@@ -42,7 +48,7 @@
     "n": 1,
     "run": 1,
     "began": {
-      "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+      "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
       "on_main": false,
       "sprint_on_main": false,
       "ahead": {}
@@ -65,9 +71,15 @@
       "SESS-02.2": "passed",
       "SESS-02.3": "passed"
     },
+    "checks": {
+      "SESS-01.1": "passed",
+      "SESS-02.2": "passed"
+    },
+    "answer": null,
     "departures": [],
     "early": {}
   },
+  "roadmap": null,
   "request": null,
   "rewind": null,
   "amendment": null,
@@ -91,7 +103,7 @@
     }
   },
   "start": {
-    "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {

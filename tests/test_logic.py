@@ -101,16 +101,6 @@ class AuditRegressions(unittest.TestCase):
         self.assertEqual(find_cycle({"a": ["a"]}, {"a"}), ["a", "a"])
         self.assertIsNone(find_cycle({"a": ["b"], "b": []}, {"a"}))
 
-    def test_depends_on_cycle_is_named(self) -> None:
-        p = self.p
-        self.living()
-        p.sh("git add -A && git commit -qm page && git checkout -qb both")
-        docs_to_retro(p, "a-one", self.ADD)
-        docs_to_retro(p, "b-two", self.ADD.replace("AUTH-04", "AUTH-05"))
-        p.run("set", "a-one", "depends_on", "b-two")
-        p.run("set", "b-two", "depends_on", "a-one")
-        self.assertIn("cycle", p.run("archive", "a-one", ok=False).stdout)
-
     def test_wont_only_coverage_is_an_error(self) -> None:
         p = self.p
         p.run("new", "x", "--track", "lite")

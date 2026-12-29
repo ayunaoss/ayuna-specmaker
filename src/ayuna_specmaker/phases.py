@@ -5,12 +5,17 @@ from __future__ import annotations
 from .approvals.statement import last_statement, not_committed
 from .approvals.verify import check_approvals
 from .backlog import check_backlog, parse_backlog
+from .checks.accreditation import check_challenger
+from .checks.impact import confirmations
 from .checks.record import check_record
 from .checks.reviews import check_reviews
 from .documents import check_boundary_paths
-from .model.design_files import unapproved
+from .model.versions import stage_of
+from .needs import check_row, edited_after, unapproved
 from .requests import check_signed_plan
+from .roadmap import ROADMAP_FILE
 from .specs import check_removals
+from .spikes import check_answer
 from .system.check import check_system
 from .unknowns import check_unknowns
 from .util import PHASES, Report, read
@@ -23,8 +28,26 @@ def design_report(change: Change) -> Report:
     """The whole design, as it must be before it is approved."""
     rep = check_record(change, strict=True)
     rep.extend(check_unknowns(change, strict=True))
-    rep.extend(check_boundary_paths(change))
-    rep.extend(check_system(change))
+    rep.extend(check_row(change))
+    if change.kind in ("code", "docs"):
+        rep.extend(check_boundary_paths(change))
+        rep.extend(check_system(change))
+    return rep
+
+
+def review_report(change: Change) -> Report:
+    """What must be right before reviewers spend their time on it."""
+    stage = stage_of(change)
+    if stage == "answer":
+        rep = check_answer(change)
+        rep.extend(check_row(change))
+        return rep
+    if stage == "design" or change.kind == "roadmap":
+        return design_report(change)
+    rep = check_record(change)
+    if change.kind != "code":
+        rep.err("review", f"a {change.kind} change is reviewed as a whole, after `phase {change.id} propose`")
+    rep.extend(check_unknowns(change, strict=False))
     return rep
 
 
@@ -38,6 +61,9 @@ def gate(change: Change, target: str) -> Report:
     if order(target) <= order(cur):
         rep.err("phase", f"'{target}' is not ahead of '{cur}'; use `amend` to reopen the design")
         return rep
+    if change.kind == "roadmap":
+        rep.err("phase", f"a roadmap change stays in ideate: `ask {change.id} design`, then `archive {change.id}`")
+        return rep
     after = "retro" if docs and cur == "accredit" else PHASES[order(cur) + 1]
     if target != after:
         rep.err("phase", f"phases advance one at a time ({cur} -> {after})")
@@ -47,6 +73,8 @@ def gate(change: Change, target: str) -> Report:
     if target == "propose":
         rep.extend(check_record(change))
         rep.extend(check_unknowns(change, strict=False))
+        if change.kind == "code":
+            rep.extend(check_challenger(change))
     elif target == "accredit":
         rep.extend(design_report(change))
     elif target == "scrum":     # a weaker item may still be open here: it is accepted when the design is approved
@@ -93,10 +121,20 @@ def next_step(change: Change) -> str:
         return "A person runs `sign <id>`: a question waits for their decision."
     if not_committed(change):
         return "Commit the last decision (approvals/) before more work."
+    if why := edited_after(change):
+        return f"{ROADMAP_FILE} {why}."
     ph, reqs, asked = change.phase, change.state["requests"], unapproved(change)
+    if change.kind == "roadmap":
+        return ("The rows are signed: `archive <id>`." if asked.ok else "Settle sections 1 to 5 and roadmap.md with the user (skill: specmaker-ideate), "
+                "have the challenger review them (`check <id> design --prepare-review`), then `ask <id> design`.")
+    if ph in ("ideate", "propose") and not confirmations(change):
+        return "Settle the impact (section 2) with the user first: `impact <id>`, then `impact <id> --confirm \"<their words>\"`."
     if ph == "ideate":
-        return "Settle sections 1 to 5 of the record with the user (skill: specmaker-ideate), then `phase <id> propose`."
+        return "Settle sections 1 to 5 of the record with the user (skill: specmaker-ideate)" + (
+            ", have the challenger review them (`check <id> design --prepare-review`)" if change.kind == "code" else "") + ", then `phase <id> propose`."
     if ph == "propose":
+        if change.kind == "spike":
+            return "Complete the record up to Experiment (skill: specmaker-propose), then `phase <id> accredit`."
         return "Complete the record, sections 6 to 8 last (skill: specmaker-propose), then `phase <id> accredit`."
     if ph == "accredit":
         if change.kind == "docs":
@@ -105,6 +143,8 @@ def next_step(change: Change) -> str:
     if ph == "scrum":
         if asked.ok:
             return "The design and the plan are approved: `phase <id> sprint` (skill: specmaker-sprint)."
+        if change.kind == "spike":
+            return "The plan is written. Ask the user, and `phase <id> sprint --agreed \"<their words>\"`."
         return "Build backlog.md with the sprint plan (skill: specmaker-scrum), then " + (
             "`ask <id> design`." if change.track == "full" else "ask the user, and `phase <id> sprint --agreed \"<their words>\"`.")
     if blockers := sorted(k for k, r in reqs.items() if r["status"] == "parked" and r["blocker"]):

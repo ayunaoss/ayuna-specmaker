@@ -1,60 +1,75 @@
-# Roadmap
+# Roadmap: one idea, several features
 
-Optional. A milestone is the **epic**, and each change in it a **feature**
-(`sizing.md`). Use it when a larger goal takes several changes and you want to see
-progress toward it ("M1 identity, M2 storage, M3 agents"). It is for planning
-only: nothing is gated on it. A hard order between two changes is
-`set <id> depends_on <other>`. Without `specmaker/roadmap.md`, nothing on this
-page applies, and it works with or without a system map.
+A milestone is the **epic**, and each feature is one change (`sizing.md`). A roadmap is needed
+when an idea takes several changes, or when one change needs another. Without
+`specmaker/roadmap.md` nothing on this page applies. It works with or without a system map.
 
 ## The file: `specmaker/roadmap.md`
 
 ```markdown
 # Roadmap
 
-## Milestone: m1-identity
-- Goal: users sign in with SSO and have roles.
-- Changes: add-sso-login, role-model
+## Milestone: m1-import
+- Goal: files can be imported and checked.
 
-## Milestone: m2-storage
-- Goal: documents are stored and searchable.
-- Changes: doc-store, search-index
+| Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+|---|---|---|---|---|---|---|
+| spike-parser-limits | Spike: does the parser stream files over 1 GB? | Must | none | | High | 1 |
+| file-import | Import a file | Must | spike-parser-limits | Decides how files are read | Low | 2 |
+| import-report | Show what was imported | Should | file-import | Reports on its results | Low | 1 |
 ```
 
-Milestones are in file order. Each lists change ids, whether the change exists
-yet or not. Other headings and prose are allowed between milestones. Edit the
-file directly and have the edit reviewed; it does not change through a change.
+Agree each cell with the user:
 
-## How progress is read
+- **Priority:** Must, Should or Could. **Risk** (High, Medium, Low): could an unknown change its shape?
+- **Needs** names features, and **Because** says exactly what is used from them. Nothing
+  may need a later milestone or something of lower priority.
+- **Sprints:** a rough number. More than three means: split the feature.
+- Every milestone gives something usable, and every goal of the idea has a feature.
 
-- A listed change is **planned** (not started), **active** (with its phase),
-  **archived** or **dropped**. A row keeps the feature's id: when a dropped
-  feature is started again (`new <id> --again`), the newest attempt counts.
-- A milestone is **done** when it lists at least one change and all of them
-  are archived. The first milestone that is not done is the **current** one.
-- Adding a change to a done milestone opens it again. That is replanning, and
-  `roadmap` names the open change.
-- A dropped change holds its milestone open: start it again, or remove it from
-  `roadmap.md`.
+`roadmap` works out the order: milestone, then needs, priority, higher risk, position.
+Correct a wrong need; don't work around it.
 
-## Rules the script checks
+## A change of kind `roadmap`
 
-- Milestone names are kebab-case and unique; each milestone has a `Goal`.
-- A milestone heading is exactly `## Milestone: <name>`; one at another level
-  is an error, not skipped.
-- Only `Goal` and `Changes` are fields: any other `- Field:` bullet is an
-  error, so a typo never drops a list silently. `Changes` takes a comma list
-  (which may wrap onto indented lines) or one `  - <id>` nested bullet per
-  change.
-- Change ids are kebab-case, and a change is listed once, in one milestone.
-- Warnings: a milestone with no changes yet (it is never done), a change that
-  is active while an earlier milestone is open, and an active change in no
-  milestone.
+`new <id> --kind roadmap`, or `set <id> kind roadmap` when an idea turns out to be several
+features. Its ID is no feature: a row needs another name. Drafts of sections 6 to 8, the
+backlog and `contracts/` are then set aside in the change folder for the features to use. It
+stays in ideate until it is signed:
 
-## Commands
+1. The ideate conversation, impact first. Fill sections 1 to 5 of the record: what all
+   features share. Section 3 has a row for each feature too.
+2. Write the features into `roadmap.md`. `roadmap --lint` checks the file.
+3. The challenger reviews both (step 4 of the ideate skill).
+4. `ask <id> design`: the user sees the features, their order and the total number of
+   sprints, and signs. A rejection stays in ideate.
+5. `archive <id>`. Then `new <feature>` starts each feature. Section 1 of its record says
+   again what it relies on; what the user kept against a challenge comes along in its ledger.
 
-- `roadmap`: progress per milestone, the state of each change, and warnings
-  (`--json` for tools).
-- `roadmap --lint`: every rule above; exit 1 on errors. `doctor` runs it too.
-- `status <id>` shows the change's milestone; `archive` says when the change
-  completes its milestone (`--dry-run` says it would).
+## Changing it later
+
+The roadmap changes only by signature:
+
+| Change | Signed with |
+|---|---|
+| Rows of features that haven't started, a goal, the order of milestones | A `roadmap` change |
+| A feature's own row, also a new one | That feature's design. `sign` shows the old and new figures and totals |
+| Rows that the answer of a spike changes | The spike |
+
+The rows that a `roadmap` change or a spike signed stay as signed until it is archived, except
+the rows of other open changes. Dropping it leaves its rows in force: a `roadmap` change takes
+them out. A row that no signature covers can't be started, and a design with more sprints than its row
+is refused: raise the row, and `sign` shows it.
+
+- A design may be drafted at any time, but it is approved only when everything it needs is
+  archived on main, and not dropped.
+- A lite change needs a row only if it needs another change, or another needs it.
+- A row keeps its feature id: after `new <id> --again`, the newest attempt counts, with
+  the kind that it had.
+
+## Progress
+
+`roadmap` (`--json` for tools) shows each feature as planned, active, archived or dropped. A
+milestone is done when all its features are archived; the first open one is current. A
+dropped feature holds its milestone open: start it again, or take the row out. It warns
+when work runs ahead of an open milestone, and when an active change is in none.

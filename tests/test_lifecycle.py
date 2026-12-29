@@ -63,7 +63,7 @@ class EndToEnd(unittest.TestCase):
         p.run("phase", "session-expiry", "accredit")
 
         # the plan needs reviews, and the decision needs reviews of what is decided
-        self.assertIn("no review was prepared", self.refused("phase", "session-expiry", "scrum"))
+        self.assertIn("edited after its last review (round 1)", self.refused("phase", "session-expiry", "scrum"))
         reviews(p)
         p.run("phase", "session-expiry", "scrum")
         p.write("specmaker/changes/session-expiry/backlog.md", BACKLOG)
@@ -161,8 +161,6 @@ class EndToEnd(unittest.TestCase):
             p.run("phase", cid, "retro")
             p.write(f"specmaker/changes/{cid}/retro.md", "# R\n")
             commit(p)
-        p.run("set", "other-change", "depends_on", "tighten-expiry")
-        p.run("archive", "other-change", ok=False)  # dependency still open
         p.run("archive", "tighten-expiry")
         spec = page.read_text()
         self.assertIn("(renamed)", spec)
@@ -189,7 +187,7 @@ class EndToEnd(unittest.TestCase):
         ledger = (p.change() / "ledger.md").read_text()
         for text in ("L-001", "L-002", "DECLINED"):
             self.assertIn(text, ledger)
-        self.assertIn("propose", json.loads(p.run("status", "session-expiry", "--json").stdout)["next"].lower())
+        self.assertIn("impact session-expiry --confirm", json.loads(p.run("status", "session-expiry", "--json").stdout)["next"])
 
 
 class Lint(unittest.TestCase):

@@ -17,12 +17,18 @@ behaviour is a requirement, and section 8 fits the pages of the master.
 - **Goal coverage:** each goal is served by at least one requirement, or
   section 3 explains why not. Each requirement has its row in the challenge
   table and traces back to a goal.
+- **Challenge** (you do it for the requirements, again after every edit): one that serves
+  no goal, repeats another, or can be met by a **named** simpler or existing option. A Major at
+  most; only remove, shrink, merge or reuse. Never argue away security, data protection,
+  error handling or regression checks. For a docs-only change report duplicates only.
 - **Impact:** something section 8 or the file boundary changes that section 2
   does not name, or something section 2 says must keep working that the design
   breaks.
 - **Requirement quality:** requirements that state implementation instead of
   behaviour; scenarios with no observable THEN; missing failure or edge
   scenarios for inputs that clearly have them.
+- **Spikes:** the design uses another version than the spike it relies on, or says something its
+  answer doesn't support.
 - **Fit with the master:** duplicates of, or conflicts with, blocks this change
   does not modify. A `modified` block that silently drops a scenario or a
   statement the page has now. A field, service or dependency in sections 5 to 7

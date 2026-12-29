@@ -435,10 +435,10 @@ class SystemMap(unittest.TestCase):
         c = self.scoped("lib-a app-b tool-c")
         p.write("apps/app-b/main.go", "x\n")
         plan, notes, _ = gates.gate_plan(c, 1)
-        self.assertEqual([(g["component"], g["cwd"]) for g in plan], [("app-b", "apps/app-b"), ("tool-c", "tools/tool-c")])
+        self.assertEqual([(g["component"], g["cwd"]) for g in plan if g["name"] != "security"], [("app-b", "apps/app-b"), ("tool-c", "tools/tool-c")])
         self.assertIn("components in scope: app-b, tool-c", notes)
         p.write("libs/lib-a/a.go", "x\n")                                   # a library pulls in what depends on it
-        self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0]], ["app-b", "lib-a", "tool-c"])
+        self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0] if g["name"] != "security"], ["app-b", "lib-a", "tool-c"])
         p.sh("git add -A && git commit -qm work")
         out = p.run("gates", "x", "1").stdout                                # each gate runs in its folder
         self.assertIn("--> lib-a/test: test -f README (in libs/lib-a)", out)
@@ -462,11 +462,11 @@ class SystemMap(unittest.TestCase):
                                              "- test: `echo project-gate`\n- guard (always): `echo whole-repo`"))
         p.write("apps/app-b/main.go", "x\n")
         plan, notes, _ = gates.gate_plan(c, 1)
-        self.assertEqual([(g["component"], g["name"]) for g in plan],
+        self.assertEqual([(g["component"], g["name"]) for g in plan if g["name"] != "security"],
                          [(None, "guard"), ("app-b", "test"), ("tool-c", "test")])   # not the plain project gate
-        self.assertIn("project.md gates marked (always) run too: guard", notes)
+        self.assertIn("project.md gates marked (always) run too: guard, security", notes)
         p.write("README.md", "# changed\n")                                 # a shared file: every project gate, once
-        names = [g["name"] for g in gates.gate_plan(c, 1)[0] if g["component"] is None]
+        names = [g["name"] for g in gates.gate_plan(c, 1)[0] if g["component"] is None and g["name"] != "security"]
         self.assertEqual(names, ["test", "guard"])
 
     def test_component_without_gates_falls_back(self) -> None:
@@ -474,7 +474,7 @@ class SystemMap(unittest.TestCase):
         c = self.scoped("app-b")
         p.write("tools/tool-c/run.sh", "x\n")
         plan, notes, uncovered = gates.gate_plan(c, 1)
-        self.assertEqual(([g["component"] for g in plan], uncovered), ([None], []))
+        self.assertEqual(([g["component"] for g in plan if g["name"] != "security"], uncovered), ([None], []))
         self.assertTrue(any("no gates of their own: tool-c" in n for n in notes))
         # a gate whose command changed after the run needs a new run
         p.run("gates", "x", "1")
@@ -484,7 +484,7 @@ class SystemMap(unittest.TestCase):
         # with no project.md gates, nothing covers tool-c: say so
         pm.write_text(pm.read_text().replace("- test: `echo other`\n", ""))
         plan, notes, uncovered = gates.gate_plan(c, 1)
-        self.assertEqual((plan, uncovered), ([], ["tool-c"]))
+        self.assertEqual(([g["name"] for g in plan], uncovered), (["security"], ["tool-c"]))
         self.assertTrue(any("no gate covers tool-c" in w for w in gates.check_gates_evidence(c, 1, Repo(c.ws)).warnings))
 
     def test_unknown_scope_runs_every_gate(self) -> None:
@@ -494,14 +494,14 @@ class SystemMap(unittest.TestCase):
         pm.write_text(pm.read_text().replace("- test: `echo project-gate`\n", ""))
         c.state["sprints"] = {}                                              # no git base
         plan, notes, _ = gates.gate_plan(c, 1)
-        self.assertEqual([g["component"] for g in plan], ["app-b", "lib-a"])
+        self.assertEqual([g["component"] for g in plan if g["name"] != "security"], ["app-b", "lib-a"])
         self.assertIn("can't tell what this sprint changed", notes[0])
         self.assertIn("no gate covers tool-c", "\n".join(gates.check_gates_evidence(c, 1, Repo(c.ws)).warnings))
         self.assertIn("no gate run that can be read is recorded", "\n".join(gates.check_gates_evidence(c, 1, Repo(c.ws)).errors))
         c = workspace.Workspace(p.tmp / "specmaker").change("x")               # a delta that does not merge
         self.components(component("modified", "nope", "- Kind: tool\n- Path: tools/nope\n"))
         plan, notes, _ = gates.gate_plan(c, 1)
-        self.assertEqual([g["component"] for g in plan], ["app-b", "lib-a"])
+        self.assertEqual([g["component"] for g in plan if g["name"] != "security"], ["app-b", "lib-a"])
         self.assertIn("does not merge", notes[0])
 
     # ---- phase 3: contracts
@@ -584,7 +584,7 @@ class SystemMap(unittest.TestCase):
         b = backlog.check_backlog(c)[1]
         errs = "\n".join(check_boundary(c, 1, b, sprint_code(c, Repo(c.ws), c.state["sprints"]["1"], Repo(c.ws).files_on_disk())).errors)
         self.assertIn("contract 'app-b/http' changed, but the record does not declare it", errs)
-        self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0]], ["app-b", "tool-c"])  # its user joins
+        self.assertEqual([g["component"] for g in gates.gate_plan(c, 1)[0] if g["name"] != "security"], ["app-b", "tool-c"])  # its user joins
         self.assertIn("S1 changes contract 'app-b/http', which the record does not declare",   # caught at scrum
                       "\n".join(backlog.check_backlog(c)[0].errors))
         self.section(7, self.body[7] + "- **app-b/http**: compatible\n")                  # bold is fine
@@ -616,7 +616,7 @@ class SystemMap(unittest.TestCase):
                                   "- Gates:\n    - test: `true`\n"))
         p.write("apps/app-b/main.go", "x\n")
         plan, notes, _ = gates.gate_plan(c, 1)
-        self.assertEqual([g["component"] for g in plan], [None, "app-b"])  # tool-c has no gates
+        self.assertEqual([g["component"] for g in plan if g["name"] != "security"], [None, "app-b"])  # tool-c has no gates
         self.assertTrue(any("skipped (path invalid or not a folder yet): tool-d" in n for n in notes))
         p.run("gates", "x", "1")
         # a hand-edited living map path outside the project is never used as a working folder
@@ -624,7 +624,7 @@ class SystemMap(unittest.TestCase):
         sm.write_text(sm.read_text().replace("- Path: apps/app-b", "- Path: /tmp/app-b"))
         p.write("libs/lib-a/a.go", "x\n")                                   # app-b in scope as lib-a's dependent
         plan, notes, _ = gates.gate_plan(c, 1)
-        self.assertNotIn("app-b", [g["component"] for g in plan])
+        self.assertNotIn("app-b", [g["component"] for g in plan if g["name"] != "security"])
         self.assertTrue(any("app-b" in n and "skipped" in n for n in notes))
 
 

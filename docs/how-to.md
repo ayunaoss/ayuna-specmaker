@@ -12,7 +12,7 @@ All examples come from the worked example in
 [tracks walkthrough](walkthrough-tracks.md) shows how one day's requests take
 the skip, lite and full tracks, the
 [unknowns walkthrough](walkthrough-unknowns.md) follows a full-track change
-whose unknowns are probed before the approval and spiked first (§4.3, §4.5), and the
+whose unknowns are settled by a probe and a spike before the approval (§4.3, §19), and the
 [system walkthrough](walkthrough-system.md) continues as Acme Notes grows into
 several parts with a roadmap (§18, §19).
 
@@ -513,15 +513,28 @@ agent fills its first five sections:
 | Section | Holds |
 |---|---|
 | 1. Why | problem, users, goals, non-goals, success measures, constraints and assumptions |
-| 2. Impact | which parts and behaviour change, what must keep working |
-| 3. Challenge | the user's requirements and the agent's own additions, questioned; `Contradictions:` |
+| 2. Impact | which requirements, contracts and files change, and what must keep working. **You confirm it first** |
+| 3. Challenge | every goal, feature and requirement: what happens without it, what simpler option was checked, and whether it stays; `Contradictions:` |
 | 4. Unknowns and risks | what is not known yet (`U1`, `U2`…), and what could go wrong |
 | 5. Approach | the chosen approach, and the alternatives with why not |
 
-Sections 6 to 8 stay empty until you have agreed on these: `check` refuses content
-there. `S check idle-session-timeout record` checks the rest. For a risky idea,
-the agent offers a fresh-context **lens review** (cost, security, migration and so
-on) before you agree.
+**The impact comes first.** Before anything else is written, the agent shows you what the
+change would touch, and puts your answer on record:
+
+```bash
+S impact idle-session-timeout --confirm "Yes. Support knows that everyone signs in again."
+```
+
+If the design later touches more, `check` names it, section 2 is extended, and you confirm it again.
+The tests of what must keep working have to pass in every sprint.
+
+**Then a fresh reviewer, the challenger, argues against what you asked for:** does each goal need to
+exist, and is there something simpler? You decide what is dropped and what stays; what you keep goes
+into the ledger with your reason (`--kind kept`). For a risky idea, the agent offers more **lenses** (cost,
+security, migration and so on).
+
+Sections 6 to 8 stay empty until this is settled: `check` refuses content there.
+`S check idle-session-timeout record` checks the rest.
 
 You say "the approach looks right", and the agent runs:
 
@@ -543,7 +556,7 @@ The agent works in this order:
    **Unknowns, then probes:** before anything that depends on them, the agent
    completes the table in section 4 and recommends a class for each unknown:
    `resolve` (read or ask now), `probe` (a time-boxed experiment now, written to
-   `probes/U<n>-<slug>.md`), `spike` (only a sprint can answer it) or `assume`
+   `probes/U<n>-<slug>.md`), `spike` (it needs real work: a small change of its own, §19) or `assume`
    (with a tripwire). Probes run before the review and need no approval, so
    their answers shape the design while changing it is still an edit.
    `check <id> design` fails a row without a class or an answer, and a probe
@@ -553,7 +566,10 @@ The agent works in this order:
 2. **Decisions (section 6):** `D1`, `D2`… with why, who decided and the
    consequences. One that is costly to reverse, here server-side records versus
    self-expiring tokens, compares at least two options and also gets a block under Key
-   decisions in the master. You choose.
+   decisions in the master. You choose. For everything else the agent takes the first
+   that fits: what the project uses, the standard library, a maintained tool, own code. A new
+   dependency or service is listed with its **security check**: source, known weaknesses, licence,
+   reach, pinned version.
 3. **Changes to the design (section 8):** the exact new text for the master, block
    by block, pausing for your go-ahead. This includes exact values (30 minutes,
    inclusive bounds) and reason codes. Every requirement has scenarios:
@@ -643,8 +659,8 @@ lists the scenario IDs it **covers**, and each task lists its **files**:
 - **Size**: M
 - **Priority**: Must
 - **Depends**: S3
-- [ ] T1.1 Write failing tests for SESS-02.1, SESS-02.2, SESS-02.3 - files: tests/test_session.py
-- [ ] T1.2 Add `created_at`/`last_seen` ...; implement idle check ... - files: src/notes/session.py
+- [ ] T1.1 Write failing tests for SESS-02.1, SESS-02.2, SESS-02.3 - files: tests/test_session.py - needs: none
+- [ ] T1.2 Add `created_at`/`last_seen` ...; implement idle check ... - files: src/notes/session.py - needs: T1.1
 
 ## Sprint Plan
 
@@ -661,6 +677,7 @@ lists the scenario IDs it **covers**, and each task lists its **files**:
   the appetite
 - leaves a scenario uncovered
 - has a task without files
+- has a story without a `**Depends**` line or a task without `needs:` (`none` is an answer)
 - has a dependency cycle, or a dependency planned in a later sprint
 
 **Sizes and limits.** A size is the human effort to review and verify a story,
@@ -777,10 +794,9 @@ script uses `signed`. The stricter of `project.md` and the mode a change started
 with applies. Loosening a change is itself a signed decision:
 `S ask <id> mode unsigned --reason "..."`.
 
-**Spikes first.** Each unknown of class `spike` needs a spike story with
-`**Resolves**: U<n>`. Stories that build a requirement it affects must list
-the spike under `**Depends**` and run in a later sprint; `check` enforces both,
-and warns when a spike is not in sprint 1.
+**Order.** In a sprint, stories are built by their needs, then priority, then their place in the plan;
+`sprint-start` prints the order. `check` warns when two stories change the same file and neither
+says that it comes second.
 
 Result: [`backlog.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/backlog.md)
 
@@ -867,6 +883,8 @@ and until you accept it by name, with your reason, also if:
 | a covered scenario whose test is missing or was skipped | `--accept gap:SESS-02.3 "checked by hand on ..."` |
 | a Major finding of the verifier | `--accept finding:G1 "..."` |
 | a finished story none of whose files changed | `--accept unchanged:S2 "..."` |
+| `project.md` names no gate `security` | `--accept security:no-gate "..."` |
+| a new line in the ignore file of your scanner | `--accept security:".trivyignore: CVE-2026-1234" "..."` |
 
 `sign` shows all of that, every deviation, and new lines in the ignore files of scanners. It
 becomes part of what you sign. If you **reject**, say whether the code or the design is wrong. The
@@ -938,7 +956,7 @@ S phase copy-note-link sprint --agreed "Yes, build it"
 
 That command repeats every check and locks the design. It refuses, and names
 `S set copy-note-link track full`, when the change needs more than one sprint of 5
-points or a spike, has a decision that is costly to reverse, changes a contract,
+points, has an open question that needs a spike, has a decision that is costly to reverse, changes a contract,
 removes a requirement, or touches login, secrets, personal data or payments.
 
 Everything else is unchanged: requirements with IDs, every task naming its files,
@@ -1022,7 +1040,7 @@ is a teammate's or another change's work, or others need it, accept it by name:
 `--accept unchanged:src/export.py "the fix for the empty file is needed anyway"`.
 
 The master is untouched. If the idea returns later, `S new share-by-mail --again`
-starts it as `share-by-mail-2`; roadmap rows and `depends_on` follow the newest
+starts it as `share-by-mail-2`; its row of the roadmap follows the newest
 attempt.
 
 ### Start again without `specmaker/`
@@ -1467,17 +1485,17 @@ The master is never edited directly.
 
 ```text
 WARN    record: [SESS-02] is also touched by open change(s) other-change;
-        agree an order (`set <id> depends_on ...`) before both are archived
+        agree an order (`Needs` in the roadmap) before both are archived
 ```
 
 Choose an order:
 
-```bash
-S set other-change depends_on idle-session-timeout
+```markdown
+| other-change | ... | Must | idle-session-timeout | Changes the same requirement | Low | 1 |
 ```
 
-`archive other-change` is refused until `idle-session-timeout` is archived.
-Afterwards it is refused again with **base drift**, because the block it
+The design of `other-change` is then approved only when `idle-session-timeout` is archived. If it
+was approved before, `sprint-start` and `archive` refuse it because of **base drift**: the block it
 modifies changed underneath it. The agent then records that as a change
 request (`cr add`), you decide it as `amend`, and the agent runs `amend --cr`, updates section 8
 against the current text, and has it reviewed and approved again. Nothing is lost silently.
@@ -1665,49 +1683,70 @@ inside it as components when you want those boundaries checked.
 
 ## 19. Plan milestones: the roadmap
 
-When a larger goal takes several changes, list them as milestones in
-`specmaker/roadmap.md` to see progress toward it. A milestone is the epic, and
-each change under it a feature. It is for planning only:
-nothing is gated on it (for a hard order between two changes, use
-`S set <id> depends_on <other>`, §17). It works with or without a system map.
+When an idea takes several changes, or one change needs another, `specmaker/roadmap.md`
+says what is built and in which order. A milestone is the epic, and each row a feature:
+one change. It works with or without a system map.
+
+```text
+@specmaker we want to import files from customers: large ones too, with a report
+```
+
+The agent sees that this is more than one feature and, with your yes, starts a change of
+kind `roadmap`:
+
+```bash
+S new plan-import --kind roadmap --title "Import files"
+```
+
+You settle what the features share in sections 1 to 5 of its record, impact first (§4.2),
+and agree on the rows:
 
 ```markdown
 # Roadmap
 
-## Milestone: m1-identity
-- Goal: users sign in with SSO and have roles.
-- Changes: add-sso-login, role-model
+## Milestone: m1-import
+- Goal: files can be imported and checked.
 
-## Milestone: m2-storage
-- Goal: documents are stored and searchable.
-- Changes: doc-store, search-index
+| Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+|---|---|---|---|---|---|---|
+| spike-parser-limits | Spike: does the parser stream files over 1 GB? | Must | none | | High | 1 |
+| file-import | Import a file | Must | spike-parser-limits | Decides how files are read | Low | 2 |
+| import-report | Show what was imported | Should | file-import | Reports on its results | Low | 1 |
 ```
 
-Edit the file directly and review the edit like any other. List a change
-before it exists; when ideate starts one, the agent suggests its milestone
-and, once you agree, adds the id.
+A fresh reviewer, the challenger, argues against each row. What stays, you sign: `S ask
+plan-import design` shows the features, their order and the total number of sprints. After
+`S archive plan-import`, `S new spike-parser-limits --kind spike` starts the first one.
+
+**Order.** `S roadmap` works it out from the rows: by milestone, then needs, priority, higher risk
+and position. A design can be drafted early, but it is approved only when everything it needs is
+archived on main. A need can't be overridden; if it is wrong, the row is corrected.
+
+**Changes** go by signature. A feature's own signature covers its own row, so a new feature may
+bring its row along, and one that grew raises its number of sprints; `sign` shows the old and the
+new total. The answer of a spike may change the rows that wait for it. Everything else takes
+another `roadmap` change, also taking out the rows of a signed `roadmap` change that you drop.
+An edit after the signature is refused until it is put back.
+
+`S roadmap` also shows the progress. A milestone is done when all its features are archived. A
+warning tells you when work runs ahead of an open milestone; it blocks nothing. The rules are in
+[roadmap.md](../skills/specmaker/references/roadmap.md), and the
+[system walkthrough](walkthrough-system.md) uses a roadmap from start to end.
+
+### Spikes: a question that needs real work
+
+How does the library behave with your data? Does the vendor's limit hold? When neither reading
+nor an hour's probe can tell, a small change of kind `spike` comes first:
 
 ```bash
-S roadmap
+S new spike-parser-limits --kind spike --title "Does the parser stream files over 1 GB?"
 ```
 
-```text
-m1-identity  CURRENT  1/2 archived  - users sign in with SSO and have roles.
-  add-sso-login                            archived (2026-11-02-add-sso-login)
-  role-model                               sprint
-m2-storage  open  0/2 archived  - documents are stored and searchable.
-  doc-store                                propose
-  search-index                             planned
-WARN  roadmap.md: change 'doc-store' (m2-storage) is active while earlier milestone 'm1-identity' is open (role-model sprint); if work there was dropped, remove it from roadmap.md
-```
-
-A milestone is done when all its changes are archived; the first one that is
-not done is current. `S status <id>` shows the change's milestone, and
-`S archive` says when a change completes one. If work is dropped or restarted
-under a new name, update `roadmap.md` (`new --again` needs no edit), or the old id stays planned and holds the
-milestone open. `S roadmap --lint` (also run by `S doctor`) checks the file;
-the rules are in `skills/specmaker/references/roadmap.md`, and the
-[system walkthrough](walkthrough-system.md) uses a roadmap from start to end.
+Its record names what is tried, a limit in hours and money, the exact version, and what each
+possible result would change. You say yes in chat, the experiment stays in the change's own folder,
+and you sign the answer once. It changes no product code and no page of
+the design, and uses no real secrets or customer data.
+[The unknowns walkthrough](walkthrough-unknowns.md) shows one.
 
 ## 20. Run specmaker checks in CI
 
@@ -1877,9 +1916,13 @@ with `opencode run -s <session-id> "<your answer>"`.
 | `no workspace found` | Run `S init` in the project root, or pass `--root path/to/specmaker` |
 | `... belongs to no component and no shared path` | A file outside the system map changed. If it is a new part, `amend` and add it to `components.md` in section 8 of the record; if it belongs to no part (docs, CI), add it to the block Shared paths there |
 | `(not part of this change: fix it with a change of its own ...)` | A warning: the system map has a problem with a component this change does not touch, so the change is not blocked. Fix the map with a change that modifies or removes that component; `doctor` and `system --lint` report it as an error until then |
-| `'Changes' in milestone ... is not a milestone field` | A `roadmap.md` milestone takes only `- Goal:` and `- Changes:` bullets; fix the field name |
+| `'Changes' in milestone ... is not read` | A milestone in `roadmap.md` has a `- Goal:` bullet and one table of features (§19) |
+| `the user hasn't confirmed the impact (section 2)` | Settle section 2 first, then `S impact <id> --confirm "<your words>"` (§4.2) |
+| `section 2 (Impact) doesn't name ...` | The design touches more than you confirmed: extend section 2 and confirm it again |
+| `'...' isn't archived yet, and its real result replaces a guess` | The design needs a feature that isn't on main yet. Finish that one first, or correct `Needs` |
+| `... has a row in roadmap.md that nobody signed` (or `that differs from the one that was signed`) | A `roadmap` change signs it, or the row goes and the feature brings its own |
 | `'...' was used before, and an ID is used once` | Give the new change another ID, or start a dropped one again with `S new <id> --again` |
-| `change '...' is active while earlier milestone '...' is open` | A warning: work runs ahead of the plan. Fine if intended; if the earlier work was dropped, remove it from `roadmap.md` |
+| `change '...' is active while earlier milestone '...' is open` | A warning: work runs ahead of the plan. Fine if intended; if the earlier work was dropped, take its row out |
 | `only libraries can be code dependencies` | **Depends on** names an application, tool or script. Move the shared code into a library, or use **Supports** for a tool or script |
 | `requirement header needs an ID` | Write `### Requirement: [AREA-01] Title`. IDs are required |
 | `still uses the template prefix AREA` | Replace `AREA` with the capability's prefix from `project.md` Spec Areas |
@@ -1959,20 +2002,20 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | Command | Example | Notes |
 |---|---|---|
 | `init` | `S init` | Idempotent; never overwrites `project.md` or `docs/design/`; with an existing design it starts a new workspace for it (§7) |
-| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--kind docs` for a change of the design that builds nothing (§7); `--appetite N` is the most sprints it is worth (§4.5); `--again` starts a dropped feature again as `<id>-2` (§7) |
+| `new` | `S new add-sso --track lite --title "Add SSO"` | Full starts at ideate, lite at propose; `--kind docs` for a change of the design that builds nothing (§7), `--kind roadmap` for an idea with several features and `--kind spike` for one question (§19); `--appetite N` is the most sprints it is worth (§4.5); `--again` starts a dropped feature again as `<id>-2`, with the kind it had (§7); without `--kind`, a row `Spike: ...` starts a spike |
 | `list` | `S list --json` | Active changes, plus the latest archived |
 | `status` | `S status add-sso --json` | Phase, artifacts, lock, sprints, **next step** |
 | `check` | `S check add-sso design backlog` · `S check add-sso design --prepare-review [--wording-only]` | `record system design backlog sprint:N all`, or nothing for automatic; `design` is the record with its section 8 and the map; exit 1 on errors. `--prepare-review` keeps this version of the design, lists what changed and names the reviewers (§4.4) |
-| `set` | `S set add-sso depends_on other` | Keys: `title`, `track` (until the design is approved; the phase follows, since the full track opens with ideate and the lite track has none), `kind` (`code`/`docs`), `preset` (only stronger than the default), `appetite` (sprints; signed again once the design is approved), `depends_on`, `skip_specs`, `mode` (only `signed`; loosening is `ask <id> mode unsigned`) |
+| `set` | `S set add-sso appetite 2` | Keys: `title`, `track` (until the design is approved; the phase follows, since the full track opens with ideate and the lite track has none), `kind` (`code`, `docs`, `roadmap`, `spike`; until the design is agreed or approved), `preset` (only stronger than the default), `appetite` (sprints; signed again once the design is approved), `skip_specs`, `mode` (only `signed`; loosening is `ask <id> mode unsigned`) |
 | `approvers add` | `S approvers add --principal alex@example.com --name "Alex Chen" --key ~/.ssh/id_ed25519_sk.pub [--file PATH]` | Register an approver's public key in the allowed signers file, with the name that the design shows |
 | `approvers end` | `S approvers end --principal alex@example.com [--date 2026-12-01] [--file PATH]` | A lost key, or a person who left: signs nothing from that day on; earlier decisions still verify |
 | `approvers list` / `approvers check` | `S approvers check [--file PATH]` | Show approvers and key types; `check` also shows the OpenSSH version and whether the signer list is protected |
 | `audit` | `S audit [<id>] [--base origin/main] [--allowed-signers PATH] [--allow-unsigned] [--require-hardware] [--json] [--out report.md]` | Checks every decision, signed content and today's main, and writes the report (§20). `--base` checks a pull request; exit 1 on any problem |
 | `phase` | `S phase add-sso accredit` · `S phase add-sso sprint --agreed "<the user's words>" [--accept weaker:<item> "<reason>"] [--accept early-code:all "<reason>"]` | One step forward, only if the entry gate passes. `--agreed` is the go-ahead on lite (§5) |
-| `ledger` | `S ledger add-sso --kind declined --ref r1-critic#G2 "reason"` | Kinds: `decision` (design or process choice); `contested`, `escalated`, `declined`, `condition` (outcome of a review finding, with `--ref <report>#G<n>`); `question`, `answer`, `deviation`, `note`; `escaped` (an unknown found after the approval that the register did not list; `status` counts them). No text prints the ledger |
+| `ledger` | `S ledger add-sso --kind declined --ref r1-critic#G2 "reason"` | Kinds: `decision` (design or process choice); `contested`, `escalated`, `declined`, `condition`, `kept` (outcome of a review finding, with `--ref <report>#G<n>`; `kept`: it stays although the challenger argued against it); `question`, `answer`, `deviation`, `note`; `escaped` (an unknown found after the approval that the register did not list; `status` counts them). No text prints the ledger |
 | `ask` | `S ask add-sso design` · `S ask add-sso sprint 2 --accept gap:SSO-01.2 "checked by hand"` | Repeats every check, then leaves the question in `pending.json` for a person. Each kind below takes `--reason "<why>"`; a second `ask` replaces the first |
-| `ask ... design` | `S ask add-sso design [--wording-only] [--accept weaker:<item> "<reason>"]` | The design, the plan and the appetite, or what changed of them; docs-only changes too |
-| `ask ... sprint` | `S ask add-sso sprint 2 [--accept gap:<ID>\|finding:<G1>\|unchanged:<story> "<reason>"]` | A finished sprint, with all its evidence (§4.6) |
+| `ask ... design` | `S ask add-sso design [--wording-only] [--accept weaker:<item> "<reason>"]` | The design, the plan and the appetite, or what changed of them, with the feature's row of the roadmap; docs-only and `roadmap` changes too |
+| `ask ... sprint` | `S ask add-sso sprint 2 [--accept gap:<ID>\|finding:<G1>\|unchanged:<story>\|security:<what> "<reason>"]` | A finished sprint, with all its evidence (§4.6) |
 | `ask ... request` | `S ask add-sso request CR-001 CR-002 --outcome reject [--class 2] --reason "..."` | Change requests: reject, defer, backlog or amend; the freeze applies |
 | `ask ... rewind` | `S ask add-sso rewind --to head\|sprint:2\|change [--cr CR-001]` | Take back code, after a backup (§13) |
 | `ask ... drop` | `S ask add-sso drop --reason "..." [--accept unchanged:<file> "<reason>"]` | End a change that was signed or agreed (§7) |
@@ -1980,7 +2023,7 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `sign` | `S sign add-sso [--by <approver>]` · in `unsigned` mode `S sign add-sso --approve --by "Alex" [--code-read]`, or `--reject "<reason>" [--wrong design\|plan\|code] --by "Alex"` | A **person** approves or rejects what was asked. Signed: in your own terminal; `--by` only if your key has several names. Unsigned: the agent, after your answer in chat; `--code-read` says that you read the code of the M and L stories |
 | `cr add` | `S cr add add-sso --title "..." --by "Support" [--blocker]` | Record a request; it is parked |
 | `cr list` | `S cr list add-sso` | Requests and their status |
-| `impact` | `S impact add-sso [--reqs AUTH-01]` | Changed requirements → scenarios, stories, files, tests, sprints; with a system map, also the touched and dependent components |
+| `impact` | `S impact add-sso [--reqs AUTH-01]` · `S impact add-sso --confirm "<the user's words>"` | `--confirm` records that you agreed with section 2, before anything else is designed (§4.2). Without it: changed requirements → scenarios, stories, files, tests, sprints; with a system map, also the touched and dependent components |
 | `amend` | `S amend add-sso --cr CR-001 --to ideate\|propose --reason "..."` | Reopen the approved design for accepted requests, or without `--cr` after a rejection that calls the design wrong. New reviews and a new approval follow; past the limit a person signs it first |
 | `sprint-start` | `S sprint-start add-sso 2 [--accept early-code:all "<reason>"]` | The design and plan are approved, and earlier sprints signed; refuses code that no approved design lists unless the user accepts it; starts an interrupted, reopened or changed sprint again as a new run |
 | `attempt` | `S attempt add-sso S3 --failed "timeout test still fails"` | Counts failed attempts and hours on a story (or `verifier`) of the active sprint; without an option it starts the clock, and `--wait "<what for>"` stops it while a person is needed. Exit 1 and STOP at a limit (§4.5); `--resume "<what the user decided>"` starts the counts again |
@@ -1990,6 +2033,6 @@ Every command accepts `--root <dir>`, written **before** the command name:
 | `coverage` | `S coverage --capability billing --strict` | Test coverage of the master's scenarios |
 | `doctor` | `S doctor [--json]` · `S doctor --isolation start` · `S doctor --isolation check [--report FILE]` | Requirements, installation, other copies, workspace setup; exit 1 on any FAIL. `--isolation` runs the canary probe of reviewer isolation (§11) |
 | `system` | `S system` · `S system --change add-sso --json` · `S system --owner apps/app-b/main.go` · `S system --lint` | The system map (§18): show it (now, or as it will be after a change), name the owner of paths (exit 1 if one is unowned), or lint it against the area pages and the files (exit 1 on errors) |
-| `roadmap` | `S roadmap` · `S roadmap --json` · `S roadmap --lint` | Progress toward the milestones in `roadmap.md` (§19), with warnings; `--lint` exits 1 on errors |
+| `roadmap` | `S roadmap` · `S roadmap --json` · `S roadmap --lint` | The features in the order they are built, and the progress of each milestone (§19), with warnings; `--lint` exits 1 on errors |
 | `spec` | `S spec` · `S spec SESS-02` · `S spec --lint` | Inventory, one requirement's text, or lint `docs/design/`: its form, links, duplicate IDs, records and the system map, if any; exit 1 on errors |
 | `archive` | `S archive add-sso --dry-run` · `S archive add-sso [--accept early-code:all "<reason>"]` · `S archive add-sso --dropped "<reason>"` | Update the master with section 8, check the result, mark the record Built, move to `archive/`; all or nothing (a failure restores every file). Refuses code that changed after the last signature unless the user accepts it. `--dropped` deletes a draft that nobody signed or agreed (§7) |

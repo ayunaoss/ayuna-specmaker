@@ -49,8 +49,8 @@ reviewer, and never soften findings on the design's behalf.
 | standard | zoom-out, comprehension, critic, consistency, readiness | most full-track changes |
 | deep | standard + security + codebase | security-sensitive work, data migrations, public APIs, large brownfield changes |
 
-The script adds `security` for a new dependency or service and, on full, when the
-record says that login, secrets, personal data or payments are touched.
+A spike has one reviewer, readiness, and it does the challenge too. The script adds
+`security` for a new dependency or service and, on full, when the record says that login, secrets, personal data or payments are touched.
 
 - Run `check <id> design --prepare-review`. Errors go back to propose. It keeps this
   version, prints its fingerprint, names the reviewers this round needs with their
@@ -95,6 +95,7 @@ Follow the convergence rules in review-protocol.md:
    `answer`, with `--ref accredit-r<N>-<lens>#G<n>`.
 3. **Weaker:** show the user each item with this mark. Restore it, or note that they
    accept it, with their reason; the script asks for it by name at the approval.
+   A requirement the user keeps against a challenge: `ledger --kind kept`, with the reason.
 4. Any edit, however small, needs another round: `--prepare-review` again names who
    reviews it (consistency, whoever raised what was fixed, zoom-out). Stop per
    review-protocol.md §4.

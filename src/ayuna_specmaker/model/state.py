@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 FORMAT = 1
+Kind = Literal["code", "docs", "roadmap", "spike"]
 Sprint = Annotated[str, Field(pattern=r"^[1-9]\d*$")]       # JSON has only text as the name of a field
 
 
@@ -46,6 +47,18 @@ class Event(Strict):
     detail: str = ""
 
 
+class Row(Strict):
+    """A feature of the roadmap, as a person signed it."""
+
+    milestone: str
+    gives: str
+    priority: str
+    needs: list[str]
+    because: str
+    risk: str
+    sprints: int
+
+
 class Approval(Strict):
     """The design in force: approved with a signature, or agreed in chat on the lite track."""
 
@@ -58,6 +71,7 @@ class Approval(Strict):
     requirements: dict[str, str]        # requirement -> fingerprint
     plan: str | None                    # fingerprint of the backlog without its ticks; None for a docs change
     appetite: int
+    row: Row | None = None              # its row of the roadmap
     early: Code = {}                    # code that was there before
 
 
@@ -157,7 +171,7 @@ class State(Strict):
     id: str
     title: str
     track: Literal["full", "lite"]
-    kind: Literal["code", "docs"]
+    kind: Kind
     preset: Literal["quick", "standard", "deep"] | None = None
     mode: Literal["signed", "unsigned"]
     phase: Literal["ideate", "propose", "accredit", "scrum", "sprint", "retro", "archived"]
@@ -166,7 +180,6 @@ class State(Strict):
     specmaker: str
     epic: str | None = None
     attempt_of: str | None = None
-    depends_on: list[str] = []
     skip_specs: bool = False
     appetite: int
     ideate_first: bool = False

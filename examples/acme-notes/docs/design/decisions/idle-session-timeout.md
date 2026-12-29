@@ -57,17 +57,25 @@ team's notes.
 ## 2. Impact
 
 - Changes: SESS-02 (a token now also ends when idle), the session record, the
-  interface of `SessionStore`, and `src/notes/session.py`.
-- Must keep working: sign-in (SESS-01.1) and sign-out (SESS-02.2).
+  interface of `SessionStore`, `src/notes/session.py` and
+  `tests/test_session.py`.
 - The HTTP layer passes any reason code on as it is, so it doesn't change.
   Clients that show a generic error for unknown codes keep working.
 - Everyone is signed out once at the release, as with any restart. Support gets a
   notice.
 
+### Must keep working
+
+- SESS-01.1: sign-in returns a token
+- SESS-02.2: signing out ends the session
+
 ## 3. Challenge
 
-| Requirement | Goal | Without it | Simpler or existing option checked | Outcome, with the reason if kept against a challenge |
+| Requirement | Goal | Without it | Simpler or existing option checked | Outcome |
 |---|---|---|---|---|
+| G1, an idle limit | G1 | The five-week-old tokens of the October review still work | A shorter lifetime alone: it signs active users out | Kept |
+| G2, a total limit | G2 | A script that replays the token keeps it alive for ever | Only the idle limit | Kept: Dana from security asked for both (L-001) |
+| G3, reasons that differ | G3 | "Invalid" and "please sign in again" look the same | The generic error of today: support already gets tickets about it | Kept |
 | SESS-02, idle limit | G1, G3 | A copied token works for as long as someone uses it | The proxy's idle timeout: it ends connections, not sessions | Kept |
 | SESS-03, 12 hours in total | G2, G3 | A script that replays the token every 29 minutes keeps it alive | Only the idle limit | Kept: Dana from security asked for both (L-001) |
 

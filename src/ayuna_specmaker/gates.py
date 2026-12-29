@@ -9,11 +9,13 @@ import subprocess
 from pathlib import Path
 from typing import NamedTuple
 
+from .backlog import Backlog, parse_backlog, regression_due
 from .evidence.code import all_code, fingerprint, sprint_code
 from .evidence.results import GAPS, gate_command
 from .git.compare import differ
 from .git.states import NoComparison, Repo
 from .markdown import OPEN_BLOCK, sections, unclosed
+from .spikes import spike_mark
 from .system.contracts import contract_users, contracts_in
 from .system.delta import effective_system
 from .system.map import KIND_PATH, owner_of, path_problem, system_dependents
@@ -28,6 +30,11 @@ class Gate(NamedTuple):
     cmd: str
     results: str        # its JUnit XML results, a path or glob inside the folder where it runs; "" for none
     always: bool = False
+    ignores: str = ""   # the scanner's own file with the weaknesses that are tolerated
+
+
+SECURITY = "security"
+IGNORES_RE = re.compile(r"(`.*`)\s+ignores\s+`([^`]+)`$", re.IGNORECASE)
 
 
 def quality_gates(ws: Workspace) -> list[Gate]:
@@ -42,11 +49,19 @@ def quality_gates(ws: Workspace) -> list[Gate]:
     out = []
     for ln in (find_section(sections(text, 2), "quality gates") or "").splitlines():
         if m := PROJECT_GATE_RE.match(ln):
-            if not (g := gate_command(m.group(3))):
+            name, tail = m.group(1).strip(), IGNORES_RE.fullmatch(m.group(3).strip())
+            ignores, secure = tail[2].strip().removeprefix("./") if tail else "", name.lower() == SECURITY
+            if ignores and (not secure or path_problem(ignores)):
+                die(f"project.md: '{ln.strip()[:80]}': " + (path_problem(ignores) if secure else "only the gate `security` names an ignore file"))
+            if not (g := gate_command(tail[1] if tail else m.group(3))):
                 die(f"project.md: can't read the gate '{ln.strip()[:80]}'; write - name: `command` -> `results.xml`, "
                     f"or without the arrow")
-            out.append(Gate(m.group(1).strip(), *g, bool(m.group(2))))
+            out.append(Gate(name, *g, bool(m.group(2)) or secure, ignores))
     return out
+
+
+def security_gate(ws: Workspace) -> Gate | None:
+    return next((g for g in quality_gates(ws) if g.name.lower() == SECURITY), None)
 
 
 def gate_lines(c: Change) -> list[str]:
@@ -55,7 +70,7 @@ def gate_lines(c: Change) -> list[str]:
     of = [("project.md", g) for g in quality_gates(c.ws)]
     of += [(name, Gate(*g)) for name, comp in sorted(m.comps.items()) for g in comp.gates] if m else []
     return [f"{where}/{g.name}{' (always)' if g.always else ''}: `{g.cmd}`" + (f" -> `{g.results}`" if g.results else "")
-            for where, g in of]
+            + (f" ignores `{g.ignores}`" if g.ignores else "") for where, g in of]
 
 
 def gate_plan(c: Change, n: int) -> tuple[list[dict], list[str], list[str]]:
@@ -69,6 +84,8 @@ def gate_plan(c: Change, n: int) -> tuple[list[dict], list[str], list[str]]:
     gates = quality_gates(c.ws)
     project = [_entry(None, g, ".") for g in gates]
     always = [_entry(None, g, ".") for g in gates if g.always]
+    if c.kind == "spike":
+        return [], ["a spike changes no product code, so no gate runs"], []
     m, rep = effective_system(c)
     if m is None:
         return project, [], []
@@ -120,10 +137,23 @@ def gate_plan(c: Change, n: int) -> tuple[list[dict], list[str], list[str]]:
     elif always:
         notes.append(f"project.md gates marked (always) run too: {', '.join(g['name'] for g in always)}")
         plan = always + plan
-    uncovered = [] if project else bare
+    if named_checks(c):
+        every = project + [_entry(name, Gate(*g), comp.path if KIND_PATH.get(comp.kind) == "folder" else ".")
+                           for name, comp in sorted(m.comps.items()) if not path_problem(comp.path) for g in comp.gates]
+        if more := [g for g in every if g["results"] and g not in plan and (c.ws.project / g["cwd"]).is_dir()]:
+            notes.append(f"section 2 names what must keep working, so every gate with results runs: {', '.join(map(gate_key, more))}")
+            plan = plan + more
+    uncovered = [] if any(g["name"] != SECURITY for g in project) else bare
     if uncovered:
-        notes.append(f"no gate covers: {', '.join(uncovered)} (project.md lists no Quality Gates)")
+        notes.append(f"no gate covers: {', '.join(uncovered)} (project.md lists no other Quality Gate than {SECURITY})")
     return plan, notes, uncovered
+
+
+def named_checks(c: Change) -> list[str]:
+    """Everything that section 2, or a story that repairs something, names as a check."""
+    f = c.p("backlog.md")
+    b = parse_backlog(read(f))[0] if f.is_file() else Backlog()
+    return regression_due(c, b, max(b.plan, default=0))
 
 
 def _entry(component: str | None, g: Gate, cwd: str) -> dict:
@@ -158,19 +188,24 @@ def read_gates(c: Change, n: int) -> dict | None:
         rec = json.loads(read(f)) if f.is_file() else None
     except (ValueError, OSError):
         return None
-    needs = {"code": str, "own": str, "passed": bool, "results": list, "scenarios": dict}
+    needs = {"code": str, "own": str, "passed": bool, "results": list, "scenarios": dict, "checks": dict}
     return rec if isinstance(rec, dict) and all(isinstance(rec.get(k), t) for k, t in needs.items()) else None
 
 
-def scenario_gaps(c: Change, n: int, ids: list[str]) -> tuple[dict[str, str], list[str]]:
-    """(scenarios whose tests are missing or were skipped, those that failed). Only the first can be accepted."""
-    said = (read_gates(c, n) or {}).get("scenarios", {})
+def test_gaps(c: Change, n: int, ids: list[str], of: str = "scenarios") -> tuple[dict[str, str], list[str]]:
+    """(scenarios or, `of` checks, names whose tests are missing or were skipped, those that failed). Only the first
+    can be accepted."""
+    said = (read_gates(c, n) or {}).get(of, {})
     return ({i: said.get(i, "missing") for i in ids if said.get(i, "missing") in GAPS},
             [i for i in ids if said.get(i) == "failed"])
 
 
 def check_gates_evidence(c: Change, n: int, repo: Repo) -> Report:
     rep = Report()
+    if c.kind == "spike":
+        if (read_gates(c, n) or {}).get("own") != spike_mark(c):
+            rep.err("gates", f"the record, the answer or the experiment changed since, or `gates {c.id} {n}` never ran: run it, then the verifier")
+        return rep
     plan, _, uncovered = gate_plan(c, n)
     again = f"run `specmaker gates {c.id} {n}`"
     if uncovered:

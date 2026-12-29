@@ -8,21 +8,20 @@
   "mode": "unsigned",
   "phase": "archived",
   "created": "2026-11-03T09:12:00+05:30",
-  "change_uid": "592d54a7398347cb8f19c131a68b4244",
+  "change_uid": "f9243c90950f4b7682c64b9d79eb2849",
   "specmaker": "0.5.0",
   "epic": null,
   "attempt_of": null,
-  "depends_on": [],
   "skip_specs": false,
   "appetite": 3,
   "ideate_first": false,
   "ideate_done": true,
   "start": {
-    "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
     "on_main": false
   },
   "point": {
-    "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {
@@ -43,14 +42,14 @@
       }
     }
   },
-  "first_commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+  "first_commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
   "approval": {
     "status": "approved",
     "by": "Alex Chen",
     "at": "2026-11-06T18:20:00+05:30",
     "source": "approvals/001-design.json",
     "lock": {
-      "record": "fdc2d5272df57ba404db0abcc2eff2bc096bdc7ac78a2c355ab88d3ad32976af"
+      "record": "64c2dc13198088be75dd80297572b66d81ff8af9d664ec20a19c68ff083f8138"
     },
     "base": {
       "areas/identity/session.md#SESS-02": "7e3a068821e0cb4585158f1fe764ed7ab8fb8b852112f9671418552f07f29cac",
@@ -61,8 +60,9 @@
       "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
       "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
     },
-    "plan": "132d8ce92049a1d63bdc2daf15156c8d5130985711d4ff45ede8a67d80091d41",
+    "plan": "eacee90ae67e73639696d7b8a855e2111e2d3134ca63e09f503a3ca0e136ea1d",
     "appetite": 3,
+    "row": null,
     "early": {}
   },
   "sprints": {
@@ -79,9 +79,9 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "af702c694fdbb9a4ea4913b1e6b32b85fd3b74b0",
+      "base_sha": "c67d804fe667b1922ec579ddec5b164092f45dbf",
       "began": {
-        "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+        "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {}
@@ -123,9 +123,9 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "0d49aae013b2692c99cdd247d2fc896b1fdc5f10",
+      "base_sha": "3772464d0cf20256f795e77050ed76e523bc17e9",
       "began": {
-        "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+        "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {

@@ -6,11 +6,11 @@ from __future__ import annotations
 import re
 
 from ..markdown import sections
-from ..model.header import EMAIL_RE
 from ..model.ledger import FINDING_KINDS, agreements, entries, finding_outcomes
+from ..model.parts import new_dependencies
 from ..model.record import load_record
-from ..model.versions import Version, fingerprint, of_this_count, settled_version, versions
-from ..util import Report, find_section, read, table_cells, write_text
+from ..model.versions import Version, fingerprint, of_this_count, settled_version, stage_of, versions
+from ..util import Report, find_section, read, table_cells
 from ..workspace import Change, project_setting
 
 PRESETS = {"quick": ("consistency", "readiness"),
@@ -18,7 +18,7 @@ PRESETS = {"quick": ("consistency", "readiness"),
            "deep": ("zoom-out", "comprehension", "critic", "consistency", "readiness", "security", "codebase")}
 MARKS = ("same", "stronger", "weaker")
 BLIND = "comprehension"                 # gets only the design, so it marks nothing
-NEW_DEPENDENCY_RE = re.compile(r"(?im)^\W*New dependencies or services\W*:\W*(\S.*)$")
+CHALLENGER = "challenger"               # argues against what ideate asks for: a Major at most, which the user can turn down
 SENSITIVE_RE = re.compile(r"(?im)^\W*Touches login, secrets, personal data or payments\W*:\W*yes\b")
 VERDICT_RE = re.compile(r"^\s*[-*]\s*Verdict\s*:\s*(PASS-WITH-NOTES|PASS|FAIL)\b", re.MULTILINE | re.IGNORECASE)
 FINDING_RE = re.compile(r"^###\s+(G\d+)\s+\[(Blocker|Major|Nit)\]\s*(.*?)\s*$", re.MULTILINE | re.IGNORECASE)
@@ -40,9 +40,13 @@ def preset_of(c: Change) -> str:
 def lenses_of(c: Change) -> list[str]:
     """The reviewers of a design: those of its preset, and `security` where something new is brought in or, on full,
     where login, secrets, personal data or payments are touched."""
-    out, text = list(PRESETS[preset_of(c)]), load_record(c).text(6)
-    new = NEW_DEPENDENCY_RE.search(text)
-    if (new and not re.match(r"none\b", new[1], re.IGNORECASE)) or (c.track == "full" and SENSITIVE_RE.search(text)):
+    if c.kind == "spike":
+        return ["readiness"]            # its one reviewer, also of the rows that its answer changes
+    if c.phase == "ideate":
+        return [CHALLENGER]
+    record = load_record(c)
+    out, text = list(PRESETS[preset_of(c)]), record.text(6)
+    if new_dependencies(record) or (c.track == "full" and SENSITIVE_RE.search(text)):
         out += [] if "security" in out else ["security"]
     return out
 
@@ -68,7 +72,11 @@ def findings(text: str, *severities: str) -> list[tuple[str, str]]:
 def needed_lenses(c: Change, count: list[Version]) -> list[str]:
     """Who reviews the last round of a count: everyone the first time. After a fix: consistency, whoever raised what
     was fixed, zoom-out if it takes part, and anyone who hasn't reported in this count."""
-    every = ["consistency"] if count[-1].wording_only else lenses_of(c)
+    every = lenses_of(c)
+    if len(every) == 1:
+        return every
+    if count[-1].wording_only:
+        return ["consistency"]
     if len(count) == 1:
         return every
     settled, before = finding_outcomes(c), [v.round for v in count[:-1]]
@@ -115,7 +123,7 @@ def agreed_weaker(c: Change) -> dict[str, str]:
     """Item -> reason, of what was accepted as weaker with an agreement in chat, unless it was restored since: then it
     reads again as in the master design, or as in an earlier round that no reviewer marked as weaker. After any other
     edit it stays, so that the signer sees it."""
-    found, out = versions(c), {}
+    found, out = [v for v in versions(c) if v.stage != "answer"], {}
     if not found:
         return {}
     for a in agreements(c):
@@ -143,7 +151,8 @@ def check_reviews(c: Change, wording_only: bool = False, accepted: tuple[str, ..
         rep.err("reviews/", f"no review was prepared: {prepare}, then dispatch the reviewers it names")
         return rep
     last = found[-1]
-    if last.fingerprint != fingerprint(c) or last.amendments != len(c.state["amendments"]) or last.wording_only != wording_only:
+    if last.fingerprint != fingerprint(c) or last.amendments != len(c.state["amendments"]) or \
+            (last.wording_only, last.stage) != (wording_only, stage_of(c)):
         rep.err("reviews/", f"the design was edited after its last review (round {last.round}): {prepare} and have the edit reviewed")
         return rep
     count = of_this_count(c, found)
@@ -151,15 +160,47 @@ def check_reviews(c: Change, wording_only: bool = False, accepted: tuple[str, ..
         _check_report(c, last, lens, rep)
     _check_blockers(c, count, rep)
     weak, given = weaker_items(c, found), {plain_name(x) for x in accepted}
+    dropped = dropped_by_user(c)
     for name, by in weak.items():
         if wording_only:
             rep.err("wording-only", f"{by} marks '{name}' as weaker, so this is no wording fix: `amend`")
-        elif name not in given:
+        elif name not in given and name not in dropped:
             say = rep.err if at_ask else rep.warn
             say("reviews/", f"{by} marks '{name}' as weaker: restore it, or the user accepts it: --accept \"weaker:{name}\" \"<reason>\"")
     if at_ask and (extra := sorted(given - weak.keys())):
         rep.err("--accept", f"no reviewer marks {', '.join(extra)} as weaker, so there is nothing to accept")
     return rep
+
+
+def dropped_by_user(c: Change) -> dict[str, str]:
+    """Item (its plain name) -> the ledger entry in which the user decided to drop it after a challenge. Until something
+    is agreed or signed that counts as accepting it (design 5.1)."""
+    if c.state["approval"] or c.state["amendments"] or agreements(c) or not (found := versions(c)):
+        return {}
+    said = [(lid, ref, text) for lid, kind, ref, text in entries(c) if kind == "decision" and ref]
+    out = {}
+    for item, how in found[-1].changed.items():
+        name = plain_name(item)
+        m = re.search(r"(?:^|[/ ])([A-Z][A-Z0-9]*-\d+(?:\.\d+)?|roadmap/[a-z0-9-]+)$", name)
+        ids = {m[1].removeprefix("roadmap/")} if m else set()
+        if name == "1/goals":
+            ids = {g for g in re.findall(r"\bG\d+\b", _first(found, item)) if not re.search(rf"\b{g}\b", found[-1].items.get(item, ""))}
+        elif how != "gone":
+            continue
+        hits = {x: lid for x in ids for lid, ref, _ in said if re.search(rf"(?<![\w-]){re.escape(x)}(?![\w.-])", ref)}
+        if ids and hits.keys() == ids:
+            out[name] = ", ".join(dict.fromkeys(hits.values()))
+    return out
+
+
+def dropped_weaker(c: Change) -> dict[str, str]:
+    """Those that a reviewer calls weaker: the signer still sees them."""
+    found, said = versions(c), dropped_by_user(c)
+    return {x: f"the user dropped it after a challenge ({said[x]})" for x in weaker_items(c, found) if x in said} if found else {}
+
+
+def _first(found: list[Version], item: str) -> str:
+    return next((v.items[item] for v in found if item in v.items), "")
 
 
 def _check_report(c: Change, v: Version, lens: str, rep: Report) -> None:
@@ -193,6 +234,9 @@ def _check_blockers(c: Change, count: list[Version], rep: Report) -> None:
         name, text = report_name(last, lens), report_text(c, last, lens)
         blockers = [g for g, _ in findings(text, "blocker")]
         verdict = m[1].upper() if (m := VERDICT_RE.search(text)) else ""
+        if blockers and lens == CHALLENGER:
+            rep.err("reviews/", f"{name}: a challenge is a Major at most, because the user may turn it down; have the reviewer correct {', '.join(blockers)}")
+            continue
         if verdict == "FAIL" and not blockers:
             rep.err("reviews/", f"{name} says FAIL but lists no '### G<n> [Blocker] ...' finding")
         elif blockers and verdict and verdict != "FAIL":
@@ -200,55 +244,9 @@ def _check_blockers(c: Change, count: list[Version], rep: Report) -> None:
                     f"a report with any Blocker is FAIL")
         for g in blockers:
             stance = [(lid, k) for lid, k in outcomes.get((name, g), []) if k in FINDING_KINDS]
-            if stance and stance[-1][1] == "declined":
-                rep.err("ledger.md", f"{stance[-1][0]} declines Blocker {name}#{g}; a Blocker is never declined: fix it and have it "
+            if stance and stance[-1][1] in ("declined", "kept"):
+                rep.err("ledger.md", f"{stance[-1][0]} ({stance[-1][1]}) turns down Blocker {name}#{g}; a Blocker is never declined: fix it and have it "
                         f"reviewed again, contest or escalate it, or carry it into the plan (`--kind condition`)")
             elif not stance:
                 rep.err("reviews/", f"Blocker {name}#{g} is unresolved: fix it and have '{lens}' review it again, contest or escalate it "
                         f"(`ledger --kind contested|escalated --ref {name}#{g}`), or carry it into the plan (`--kind condition`)")
-
-
-def write_accreditation(c: Change) -> str:
-    """The accreditation record, from the reviews and the ledger: who reviewed what, and how each finding was settled.
-    One that a statement covers is never written again. Returns its path in the change folder."""
-    found = versions(c)
-    count = of_this_count(c, found)
-    text = accreditation_text(c, count)
-    n = 1
-    while (f := c.p(f"reviews/design-r{count[-1].round}-accreditation{'' if n == 1 else f'-{n}'}.md")).is_file() and read(f) != text:
-        if not covered(c, c.rel(f)):
-            break
-        n += 1
-    write_text(f, text)
-    return c.rel(f)
-
-
-def covered(c: Change, name: str) -> bool:
-    from ..approvals.statement import chain
-    return any(x.said and x.said.verdict == "approved" and name in x.said.files for x in chain(c))
-
-
-def accreditation_text(c: Change, count: list[Version]) -> str:
-    outcomes, said = finding_outcomes(c), {lid: text for lid, _, _, text in entries(c)}
-    rows, reviewers = [], []
-    for i, v in enumerate(count):
-        for f in sorted(c.p("reviews").glob(f"accredit-r{v.round}-*.md")):
-            text, lens = read(f), f.stem.split("-", 2)[2]
-            m = VERDICT_RE.search(text)
-            reviewers.append(f"| {v.round} | {lens} | {m[1].upper() if m else 'not finished'} |")
-            for g, title in findings(text, "blocker", "major"):
-                stance = [(lid, k) for lid, k in outcomes.get((f.name, g), []) if k in FINDING_KINDS]
-                again = any(report_text(c, w.round, lens) for w in count[i + 1:])
-                how = (f"{stance[-1][1]} ({stance[-1][0]}): {said.get(stance[-1][0], '')}" if stance
-                       else "fixed, and reviewed again" if again else "**open**")
-                cell = " ".join(f"{title} | {how}".split())
-                sev = "Blocker" if (g, title) in findings(text, "blocker") else "Major"
-                rows.append(f"| {f.stem}#{g} | {sev} | {EMAIL_RE.sub('(e-mail left out)', cell)} |")
-    short = [f"# Accreditation: {c.id}", "", f"Written by the script from the reviews and the ledger. Preset: {preset_of(c)}.", "",
-             "| Round | Reviewer | Verdict |", "|---|---|---|", *reviewers, ""]
-    return "\n".join([*short, *(["| Finding | Severity | Title | Settled |", "|---|---|---|---|", *rows, ""] if rows else
-                                ["No Blocker and no Major.", ""])])
-
-
-def open_majors(c: Change) -> list[str]:
-    return [ln for ln in accreditation_text(c, of_this_count(c, versions(c))).splitlines() if ln.endswith("**open** |")]

@@ -2,19 +2,19 @@
 
 [The first walkthrough](walkthrough.md) took one change, idle session timeout,
 from idea to archive. This one picks up where it ends: Acme Notes is one small
-Python service, and product now wants search and an admin tool. Over six
+Python service, and product now wants search and an admin tool. Over seven
 changes the repository grows into a small system of a shared library, a contract
 library, two applications and a tool. Two optional files carry the plan and the
 structure:
 
-- `specmaker/roadmap.md`: the milestones, and which changes belong to each.
+- `specmaker/roadmap.md`: the milestones, their features and what each one needs.
 - `docs/design/components.md`: the system map, the parts of the repository and how
   they depend on each other.
 
 Every command output below comes from a real run on a copy of
 [`examples/acme-notes`](../examples/acme-notes), trimmed where marked `...`.
 `S` stands for the `specmaker` command. The recording ran with
-`Human gates: unsigned`, so that it needed nobody, and a stub stood in for `buf`. In
+`Human gates: unsigned`, so that it needed nobody, and stubs stood in for `buf` and `trivy`. In
 practice Alex signs, as the first walkthrough explains.
 
 All but one of the changes below take the **lite track**, so they skip ideate. Some
@@ -32,40 +32,80 @@ first walkthrough, so this story covers only what is new.
 > **Alex:** @specmaker Product wants search, and later an admin CLI. Search needs the notes
 > outside the API, so we have to pull storage out first. Can we plan that?
 >
-> **Agent:** Three milestones, in order: a shared notes library, then search, then the admin
-> tool. Each lists the changes that deliver it. Changes that don't exist yet are fine; they
-> show as planned. Here's a draft of `specmaker/roadmap.md` for you to review.
+> **Agent:** That is an idea with several features, so it gets a change of its own, of kind
+> `roadmap`. Its record holds what all of them share: why, what they touch, and the approach. Its
+> product is `specmaker/roadmap.md`: three milestones, and one row for each feature. Here's a draft.
+
+```text
+$ S new plan-system --kind roadmap --title "From one service to a small system"
+created specmaker/changes/plan-system/ (kind=roadmap, track=full, phase=ideate)
+record: docs/design/decisions/plan-system.md
+```
 
 ```markdown
 # Roadmap
 
+Acme Notes grows from one service into a small system.
+
 ## Milestone: m1-shared-core
 - Goal: note storage is a library that the API and later parts share.
-- Changes: extract-notes-core
+
+| Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+|---|---|---|---|---|---|---|
+| extract-notes-core | One note store for every part | Must | none | | Medium | 1 |
 
 ## Milestone: m2-search
 - Goal: users find their notes by text.
-- Changes: search-contracts, search-service, reindex-tool
+
+| Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+|---|---|---|---|---|---|---|
+| reindex-tool | Operators rebuild the index after a restore | Should | search-service | It calls the service's API | Low | 1 |
+| search-service | Search by text | Must | extract-notes-core, search-contracts | It reads the store and answers the contract | Medium | 1 |
+| search-contracts | The search API, defined once | Must | none | | High | 1 |
 
 ## Milestone: m3-admin
 - Goal: operators manage accounts from a command line tool.
-- Changes: admin-cli
+
+| Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+|---|---|---|---|---|---|---|
+| admin-cli | Accounts without touching the database | Could | extract-notes-core | It reads notes through the library | Low | 2 |
 ```
 
-The roadmap is a plan, not a gate: nothing is ever refused because of it. Alex
-reviews and commits it like any other edit.
+The rows of a milestone may stand in any order. `roadmap` works out the order in which
+they are built: first what others need, then by priority, then the higher risk:
 
 ```text
 $ S roadmap
 m1-shared-core  CURRENT  0/1 archived  - note storage is a library that the API and later parts share.
-  extract-notes-core                       planned
+  extract-notes-core                       planned  Must, 1 sprint(s)
 m2-search  open  0/3 archived  - users find their notes by text.
-  search-contracts                         planned
-  search-service                           planned
-  reindex-tool                             planned
+  search-contracts                         planned  Must, 1 sprint(s)
+  search-service                           planned  Must, 1 sprint(s), needs extract-notes-core, search-contracts
+  reindex-tool                             planned  Should, 1 sprint(s), needs search-service
 m3-admin  open  0/1 archived  - operators manage accounts from a command line tool.
-  admin-cli                                planned
+  admin-cli                                planned  Could, 2 sprint(s), needs extract-notes-core
 ```
+
+One reviewer, the **challenger**, argues against every feature: which goal does it
+serve, what happens without it, and what exists already? What the challenger can't
+argue away stays, and Alex signs the result:
+
+```text
+$ S ask plan-system design
+== ask design: PASS (0 error(s), 0 warning(s))
+To decide: the roadmap of plan-system
+  challenge: search-contracts: Kept
+...
+  roadmap: search-contracts [m2-search] The search API, defined once; Must, needs nothing, risk High, 1 sprint(s)
+  roadmap: search-service [m2-search] Search by text; Must, needs extract-notes-core, search-contracts, risk Medium, 1 sprint(s)
+  roadmap in order: extract-notes-core, search-contracts, search-service, reindex-tool, admin-cli
+  roadmap in total: 6 sprint(s), before: 0
+...
+```
+
+From here on, the roadmap changes only by signature. A feature may add or correct its
+own row, and its own signature covers that. Everything else takes another
+`roadmap` change.
 
 ## Step 2: describe what exists
 
@@ -122,6 +162,16 @@ of a change.
 $ S new extract-notes-core --track lite
 created specmaker/changes/extract-notes-core/ (track=lite, phase=propose)
 record: docs/design/decisions/extract-notes-core.md
+appetite: at most 1 sprint(s) (from its row of the roadmap); agree it with the user before the design is approved (`set extract-notes-core appetite <sprints>`)
+```
+
+Before anything is designed, the agent writes down what the change touches, and Alex
+confirms it. Section 2 of the record names `src/notes/`, and what must keep working:
+SESS-01.1, signing in. The gates prove that one again at the end.
+
+```text
+$ S impact extract-notes-core --confirm "Yes, that is all it touches."
+L-001: the user confirmed section 2; if it changes, it is confirmed again
 ```
 
 Section 8 of its record adds a page for the new `notes/storage` capability (its
@@ -187,19 +237,20 @@ Dana is keen and starts the search service while milestone 1 is still open:
 ```text
 $ S new search-service --track lite
 created specmaker/changes/search-service/ (track=lite, phase=propose)
+...
 
 $ S roadmap
 m1-shared-core  CURRENT  0/1 archived  - note storage is a library that the API and later parts share.
-  extract-notes-core                       propose
+  extract-notes-core                       propose  Must, 1 sprint(s)
 m2-search  open  0/3 archived  - users find their notes by text.
 ...
-WARN  roadmap.md: change 'search-service' (m2-search) is active while earlier milestone 'm1-shared-core' is open (extract-notes-core propose); if work there was dropped, remove it from roadmap.md
+WARN  roadmap.md: 'search-service' (m2-search) is active while earlier milestone 'm1-shared-core' is open (extract-notes-core propose); if work there was dropped, take it out of the roadmap
 ```
 
-It is a warning, not a refusal. Alex and Dana agree that designing search in
-parallel is fine, as long as it is built on the library once that lands. If a
-hard order were needed, `S set search-service depends_on extract-notes-core`
-would make `archive` enforce it.
+The warning refuses nothing: Alex and Dana agree that designing search in parallel is
+fine. Its row says that it needs `extract-notes-core`, though, so its design can be
+drafted now and is agreed only when the library is archived on main. By then its real
+interface is known, and nothing rests on a guess.
 
 ## Step 5: the sprint runs the right gates
 
@@ -214,6 +265,8 @@ note: project.md gates run too: no gates of their own: notes-api
     PASS
 --> byte-compile: python3 -m compileall -q src
     PASS
+--> security: trivy fs --exit-code 1 .
+    PASS
 --> notes-core/test: python3 -m pytest -q --junitxml=build/tests.xml tests (in libs/notes-core)
     PASS
 PASS - recorded in reviews/sprint-01-gates.json
@@ -222,6 +275,8 @@ PASS - recorded in reviews/sprint-01-gates.json
 
 - `notes-core` runs its own gate, **in its own folder**. The part after the arrow
   names the results file. That is how `gates` knows that `NOTE-01.1` has a passing test.
+- The gate `security` runs the project's scanner in every sprint. A finding fails it. What
+  someone hides with a new line in `.trivyignore`, a person accepts by name.
 - `notes-api` changed too but has no gates of its own, so the project-wide
   gates from `project.md` run as well. No component goes unchecked.
 
@@ -314,11 +369,11 @@ Nobody had to write a `Uses` line for it.
 
 While planning the reindex tool, the team finds that large accounts get
 thousands of hits in one response. Search must return pages, and the response
-message changes shape. Alex adds a change to milestone 2 in `roadmap.md`, a
-reviewed edit:
+message changes shape. The new change brings its own row for milestone 2, which its
+signature will cover:
 
 ```markdown
-- Changes: search-contracts, search-service, search-paging, reindex-tool
+| search-paging | Answers of a bounded size | Must | search-service | It changes that service's API | High | 1 |
 ```
 
 Changing a contract always takes the full track, so this change starts in ideate:
@@ -381,7 +436,12 @@ To decide: the design and plan of search-paging
 ...
   changes in areas/notes/search.md: modified search api
 ...
+  must keep working: SRCH-01.1
+...
   sprint 1: S1 (M, 2 file(s), 1 contract(s)) Page search results
+  roadmap: search-paging [m2-search] Answers of a bounded size; Must, needs search-service, risk High, 1 sprint(s)
+...
+  roadmap in total: 7 sprint(s), before: 6
   appetite: at most 1 sprint(s)
 ...
 ```
@@ -391,11 +451,19 @@ The second one comes after the sprint, with the code and the evidence:
 ```text
 $ S gates search-paging 1
 note: components in scope: search-proto, search-service
+note: project.md gates marked (always) run too: security
+note: section 2 names what must keep working, so every gate with results runs: unit tests, notes-core/test
+--> security: trivy fs --exit-code 1 .
+    PASS
 --> search-proto/lint: buf lint (in proto)
     PASS
 --> search-proto/breaking: buf breaking --against '../.git#branch=main,subdir=proto' (in proto)
     PASS
 --> search-service/test: python3 -m pytest -q --junitxml=build/tests.xml tests (in apps/search)
+    PASS
+--> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
+    PASS
+--> notes-core/test: python3 -m pytest -q --junitxml=build/tests.xml tests (in libs/notes-core)
     PASS
 PASS - recorded in reviews/sprint-01-gates.json
 ```
@@ -434,14 +502,14 @@ milestone 'm2-search' complete
 
 $ S roadmap
 m1-shared-core  done  1/1 archived  - note storage is a library that the API and later parts share.
-  extract-notes-core                       archived (2026-11-30-extract-notes-core)
+  extract-notes-core                       archived (2026-12-28-extract-notes-core)  Must, 1 sprint(s)
 m2-search  done  4/4 archived  - users find their notes by text.
-  search-contracts                         archived (2026-11-30-search-contracts)
-  search-service                           archived (2026-11-30-search-service)
-  search-paging                            archived (2026-11-30-search-paging)
-  reindex-tool                             archived (2026-11-30-reindex-tool)
+  search-contracts                         archived (2026-12-28-search-contracts)  Must, 1 sprint(s)
+  search-service                           archived (2026-12-28-search-service)  Must, 1 sprint(s), needs extract-notes-core, search-contracts
+  search-paging                            archived (2026-12-28-search-paging)  Must, 1 sprint(s), needs search-service
+  reindex-tool                             archived (2026-12-28-reindex-tool)  Should, 1 sprint(s), needs search-service
 m3-admin  CURRENT  0/1 archived  - operators manage accounts from a command line tool.
-  admin-cli                                planned
+  admin-cli                                planned  Could, 2 sprint(s), needs extract-notes-core
 ```
 
 ## Where Acme Notes ends up
@@ -475,13 +543,14 @@ PASS  roadmap       roadmap.md: current milestone m3-admin
 
 Nobody ever edited `docs/design/components.md` by hand. Every component arrived
 through a change, was reviewed and approved with that change's design, and was
-written by `archive`. So the map, the other pages and the code moved together. The roadmap needed only two edits, the plan in Step 1 and the added
-change in Step 9; its progress came from the changes themselves.
+written by `archive`. So the map, the other pages and the code moved together. The
+roadmap changed twice, each time by signature: the plan in Step 1, and the added row in
+Step 9. Its progress came from the changes themselves.
 
 ## What to take away
 
-- **Plan with milestones, order with `depends_on`.** `roadmap` shows progress and
-  warns when work runs ahead; `depends_on` is the only hard order.
+- **Plan with a signed roadmap.** `roadmap` shows the order and the progress. `Needs` is a
+  hard order: a design is agreed only when what it needs is archived on main.
 - **Start the map from what exists.** One docs-only change; after that, components
   change with the code.
 - **Gates follow the change.** A sprint runs the gates of the components its

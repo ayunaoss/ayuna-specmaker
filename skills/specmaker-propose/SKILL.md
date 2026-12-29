@@ -47,10 +47,11 @@ this change touches (`spec`, then `spec <REQ-ID>` for one requirement; `system`
 for the components, `$SM/references/system-map.md`). Read the code areas named
 in section 2.
 
-On the **lite track** sections 1 to 5 are still empty. Run a short version of
-the ideate conversation: problem, goal, non-goals, impact, the chosen approach
-and the appetite (`set <id> appetite <sprints>`, default 1), in a few questions.
-Fill the sections with the answers, impact first.
+On the **lite track** sections 1 to 5 are still empty. Fill Problem and section 2
+first and have the user confirm them (step 1a of the ideate skill). Then a short
+version of the ideate conversation: goal, non-goals, the chosen approach and the
+appetite (`set <id> appetite <sprints>`, default 1), in a few questions. A change of
+kind `spike` follows "Spikes" in `$SM/references/unknowns.md` instead of steps 2 to 5.
 
 Then propose a **section plan** to the user: which requirements and other blocks
 are added or changed (with ID prefixes for new capabilities), which decisions
@@ -63,7 +64,8 @@ Read `$SM/references/unknowns.md`. Complete section 4 before the sections that
 depend on it: add what the code and the section plan raise, and recommend a
 class for each. Settle the resolve and probe rows now: an unknown settled before
 the approval costs an edit; one found after it costs an amendment and reopened
-sprints. Prefer a probe to a spike whenever an agent can answer it in an hour.
+sprints. Prefer a probe to a spike whenever an agent can answer it in an hour. A
+spike is a change of its own that comes first; this design waits as a draft.
 
 ### 2. Decisions (section 6)
 
@@ -72,6 +74,12 @@ Read [decision-guide.md](references/decision-guide.md) for the topics
 
 - Record only what is **new or changed** relative to `project.md`, the master
   and earlier decisions. What they settle needs none.
+- **One approach, chosen once.** Take the first that meets every requirement and
+  constraint: what the project uses; the standard library or platform; the
+  official SDK or a widely used, maintained tool; own code. Name the exact version,
+  and stop looking. Own code needs the reason why each earlier step failed.
+- Each new dependency or service gets its security check in section 6 (the table in the
+  template), with evidence and date. What you can't confirm is an unknown.
 - A costly decision compares at least two real options. Recommend one, explain
   the reason, and ask the user to choose. Never write it down as decided before
   they agree.
@@ -129,7 +137,9 @@ each group for the user's go-ahead (one question per message):
 Before leaving the phase, check the whole record yourself:
 
 - Every goal maps to at least one requirement, or section 3 explains why not,
-  and every requirement has its row in the challenge table.
+  and every requirement has its row in the challenge table, answered as in ideate.
+- Section 2 names everything section 8 and the file boundary touch. If you had to
+  add something, the user confirms it again.
 - Nothing normative (SHALL or MUST behaviour) appears outside the requirements.
 - Sections 6, 7 and 8 and the contracts agree on names, fields, error codes and
   limits.

@@ -1,4 +1,4 @@
-"""The decision record of a change: its eight sections, and the changes to the design in section 8 (design 3.6)."""
+"""The decision record of a change: its sections, and the changes to the design in section 8 (design 3.6)."""
 
 from __future__ import annotations
 
@@ -15,8 +15,13 @@ from .blocks import Block, read_blocks
 
 SECTIONS = {1: "Why", 2: "Impact", 3: "Challenge", 4: "Unknowns and risks", 5: "Approach", 6: "Decisions", 7: "Build",
             8: "Changes to the design"}
+SPIKE_SECTIONS = {9: "Experiment", 10: "Answer"}       # they have no number in the heading
+NAMES = {**SECTIONS, **SPIKE_SECTIONS}
+OF_KIND = {"code": (1, 2, 3, 4, 5, 6, 7, 8), "docs": (1, 2, 3, 4, 6, 8), "roadmap": (1, 2, 3, 4, 5), "spike": (1, 2, 3, 4, 9, 10)}
+LINES = ("New dependencies or services", "Touches login, secrets, personal data or payments")
 WHERE = "record"                           # how messages name the record of the change they are about
 HEAD_RE = re.compile(r"##\s+(?:([1-8])\.\s*)?(\S.*?)\s*$")
+ANSWER_RE = re.compile(r"##\s+Answer\s*$", re.IGNORECASE)
 PAGE_HEAD_RE = re.compile(r"##\s+Page:\s*`?([^`]*?)`?\s*$")
 TOPIC_RE = re.compile(r"[-*]\s+(\S.*?):\s*N/A\b[\s:-]*(.*?)\s*$", re.IGNORECASE)
 DECISION_RE = re.compile(r"###\s+(D\d+):\s*(.*?)\s*$")
@@ -71,8 +76,14 @@ class Record(NamedTuple):
                 now.append(x.text)
         return {k: "\n".join(v) for k, v in out.items()}
 
-    def field(self, n: int, name: str) -> str | None:
-        return next((v for k, v in self.fields(n).items() if k.startswith(name)), None)
+    def field(self, n: int, name: str, seen: bool = False) -> str | None:
+        """The text under a `###` heading that starts with this name. `seen`: without comments."""
+        found = next((v for k, v in self.fields(n).items() if k.startswith(name)), None)
+        return strip_comments(found) if found and seen else found
+
+
+def title(n: int) -> str:
+    return str(n) if n in SECTIONS else NAMES[n]
 
 
 def record_path(ws: Workspace, cid: str) -> Path:
@@ -91,8 +102,48 @@ def split_record(text: str) -> tuple[str, str]:
     return ("".join(lines[:at - 1]), "".join(lines[at - 1:])) if at else (text, "")
 
 
-def body_digest(text: str) -> str:
-    return hashlib.sha256(split_record(text)[1].encode()).hexdigest()
+def answer_at(text: str) -> int:
+    """Where the Answer section of a spike begins; the end of the text without one."""
+    at = next((x.no for x in scan(text) if not x.kind and ANSWER_RE.match(x.seen)), None)
+    return len("".join(text_lines(text)[:at - 1])) if at else len(text)
+
+
+def body_digest(text: str, spike: bool = False) -> str:
+    """What people approve. The answer of a spike comes later, and the signature after its sprint covers it."""
+    body = split_record(text)[1]
+    return hashlib.sha256(body[:answer_at(body) if spike else None].encode()).hexdigest()
+
+
+def answer_digest(text: str) -> str:
+    return hashlib.sha256(text[answer_at(text):].encode()).hexdigest()
+
+
+def named_items(body: str, label: str) -> list[str]:
+    """The text of a line '<label>: ...' and the list or the wrapped lines under it, one entry for each item. A label
+    that is a list item itself has only what is indented further."""
+    m = re.search(rf"^([ \t]*)([-*]\s+)?\**{re.escape(label)}\**\s*:\**[ \t]*(.*?)[ \t]*$", body, re.MULTILINE | re.IGNORECASE)
+    if not m:
+        return []
+    out, gap = [m[3]] if m[3] else [], False
+    for ln in body[m.end():].splitlines()[1:]:
+        item = re.match(r"([ \t]*)([-*][ \t]+)?(\S.*?)\s*$", ln)
+        if not item:
+            gap = True
+            continue
+        deeper = len(item[1]) > len(m[1])
+        if re.match(r"[|#]|<!--", item[3]) or (m[2] and not deeper) or (gap and not item[2]) or (gap and m[3] and not deeper) or (
+                not item[2] and not deeper and any(item[3].strip("*_ ").lower().startswith(x.lower()) for x in (*LINES, "Contradictions"))):
+            break
+        if item[2] or not out:
+            out.append(item[3])
+        else:
+            out[-1] += " " + item[3]
+        gap = False
+    return out
+
+
+def named_line(body: str, label: str) -> str:
+    return "; ".join(named_items(body, label))
 
 
 def load_record(change: Change) -> Record:
@@ -111,16 +162,16 @@ def parse_record(text: str) -> Record:
             if now is not None:
                 now.append(x)
             continue
-        n = int(m.group(1) or 0)
+        n = int(m.group(1) or 0) or next((k for k, v in SPIKE_SECTIONS.items() if v.lower() == m.group(2).lower()), 0)
         now = []
-        if not n or m.group(2).lower() != SECTIONS[n].lower():
+        if not n or m.group(2).lower() != NAMES[n].lower():
             odd.append((x.no, f"'{x.seen.strip()}' is no section of a record ("
                               + ", ".join(f"{k}. {v}" for k, v in SECTIONS.items()) + ")"))
         elif n in parts:
-            odd.append((x.no, f"section {n} is here twice"))
+            odd.append((x.no, f"section {title(n)} is here twice"))
         else:
             if parts and n < max(parts):
-                odd.append((x.no, f"section {n} must come before section {max(parts)}"))
+                odd.append((x.no, f"section {title(n)} must come before section {title(max(parts))}"))
             parts[n] = now
     changes, skipped, more = _read_changes(parts.get(8, []))
     return Record(parts, tuple(changes), skipped, tuple(odd + more))

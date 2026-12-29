@@ -208,7 +208,7 @@ def boundary_paths(change: Change) -> list[str]:
 def check_boundary_paths(change: Change) -> Report:
     """The File boundary is what the plan and the sprint are held to, so it must name files, not folders."""
     rep = Report()
-    if change.kind == "docs":
+    if change.kind != "code":
         return rep
     if not has_content(load_record(change).field(7, BOUNDARY) or ""):
         return rep   # missing or empty: check_record reports it

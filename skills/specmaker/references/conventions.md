@@ -46,7 +46,8 @@ skill wins for that phase.
   `Autonomy: guided`, ask first and end your turn. In `autopilot`, advance when
   the check passes.
 - **A person decides**, in every mode, on:
-  - the design with its plan and appetite, and each sprint
+  - the impact (`impact <id> --confirm "<their words>"`), before anything is designed
+  - the design with its plan and appetite, the roadmap, and each sprint
   - change requests, rewinds, dropping a change
   - an amendment over the limit, loosening the mode, a new starting point
 

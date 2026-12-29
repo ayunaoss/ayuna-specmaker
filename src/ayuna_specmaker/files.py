@@ -74,7 +74,7 @@ def skip_path(path: str, ws: Workspace) -> bool:
 def task_paths(story) -> list[str]:   # a backlog.Story
     out = []
     for _, _, text, _ in story.tasks:
-        m = re.search(r"\bfiles?\s*:\s*(.+?)(?:\s+[\u2014-]\s+owner\s*:.*)?$", text, re.IGNORECASE)
+        m = re.search(r"\bfiles?\s*:\s*(.+?)(?:\s+[\u2014-]\s+(?:owner|needs)\s*:.*)?$", text, re.IGNORECASE)
         if m:
             for x in m.group(1).split(","):
                 x = x.strip().strip("`'\"").strip()

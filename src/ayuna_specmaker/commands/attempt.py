@@ -15,6 +15,7 @@ from ..sizing import (
     stop_message,
     stopped_work,
 )
+from ..spikes import story_hours
 from ..util import die, now, read
 from ..workspace import Change, Workspace, active_sprint, append_ledger
 
@@ -75,9 +76,9 @@ def cmd_attempt(a: argparse.Namespace) -> int:
         if a.failed is not None:
             if not note:
                 die("--failed needs what was tried and what still fails")
-            note_failure(ws, w, note, timed=story)
+            note_failure(ws, w, note, story_hours(c) if story else None)
         elif story:
-            note_time(ws, w)
+            note_time(w, story_hours(c))
         if a.wait is None:
             end_wait(w)
         elif not w.get("stopped"):

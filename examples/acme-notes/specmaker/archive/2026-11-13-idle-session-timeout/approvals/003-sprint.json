@@ -3,10 +3,10 @@
   "line": "1.0",
   "release": "0.5.0",
   "seq": 3,
-  "prev": "670b7bab44d3fe55f2c3d4355e4f760c44bffec9fbda7e4be0eacc283690525c",
+  "prev": "5958d959f3e341b769f45feb040c16e0efd4dda6830d8d8272e6412947c59c7d",
   "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
   "change": "idle-session-timeout",
-  "change_uid": "592d54a7398347cb8f19c131a68b4244",
+  "change_uid": "f9243c90950f4b7682c64b9d79eb2849",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -18,8 +18,8 @@
     "appetite": 3
   },
   "ledger": {
-    "size": 1106,
-    "sha256": "86758429ef94c6a939e33d5f8090f844c63bb6300a92574e47a05890be46b667"
+    "size": 1438,
+    "sha256": "1a7c392a788b45cbce12a9c68488234e8e125012f227df690991d3d0089d731c"
   },
   "action": "sprint",
   "verdict": "approved",
@@ -32,13 +32,18 @@
   "agents": [],
   "accepted": [
     {
+      "type": "security",
+      "name": "no-gate",
+      "reason": "the package has no dependency to scan; the platform team adds the scanner in December"
+    },
+    {
       "type": "finding",
       "name": "G1",
       "reason": "a follow-up test for the last step of SESS-02.3 goes to the next change that touches sessions"
     }
   ],
   "files": {
-    "reviews/sprint-02-gates.json": "91522164feeb5723ca0b6ac42c0a83b5ddc023bb7e9868b0ddf65c3289d3b974",
+    "reviews/sprint-02-gates.json": "3eae5a1df059097fb7d87f3dba547ec84b8109683705eac985c42cfde3451259",
     "reviews/sprint-02-trace.md": "c7192638bb8c65bf2bc1df7f0ae159c92cb5e58be597908d82b7225a4155c993",
     "reviews/sprint-02-verification.md": "d969e2f37462a91e3a94f406516f0012dc6e4724df6d3b733bc95782e193aeec",
     "sprints/sprint-02.md": "b513cebdb496bd6f901055387d125206106fab258889e1bef936f4cf93904899"
@@ -48,7 +53,7 @@
     "n": 2,
     "run": 1,
     "began": {
-      "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+      "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
       "on_main": false,
       "sprint_on_main": false,
       "ahead": {
@@ -80,9 +85,15 @@
     "scenarios": {
       "SESS-03.1": "passed"
     },
+    "checks": {
+      "SESS-01.1": "passed",
+      "SESS-02.2": "passed"
+    },
+    "answer": null,
     "departures": [],
     "early": {}
   },
+  "roadmap": null,
   "request": null,
   "rewind": null,
   "amendment": null,
@@ -101,7 +112,7 @@
     }
   },
   "start": {
-    "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {

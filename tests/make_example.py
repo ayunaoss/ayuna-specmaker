@@ -19,6 +19,9 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+CONFIRMED = {"baseline-session": "Right, nothing but the description changes.",
+             "idle-session-timeout": "Yes. Support knows that everyone signs in again after the release."}
+NO_SCANNER = ("--accept", "security:no-gate", "the package has no dependency to scan; the platform team adds the scanner in December")
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "acme-notes"
 BASE, IDLE = "baseline-session", "idle-session-timeout"
 BY = ("--by", "Alex Chen")
@@ -128,10 +131,18 @@ class Story:
         rel = f"docs/design/decisions/{cid}.md"
         head = (self.w / rel).read_text().split("\n## ")[0]
         body = self.text(rel).split("\n## ", 1)[1]
+        problem = re.search(r"(?s)\n### Problem\n.*?(?=\n### )", body)
+        self.write(rel, f"{head}\n## 1. Why\n{problem[0]}\n## 2. {body.split('\n## 2. ')[1].split('\n## 3. ')[0]}")
+        if not self.confirmed(cid):
+            self.run("impact", cid, "--confirm", CONFIRMED[cid])
         if until < 8:
             names = ("6. Decisions", "7. Build", "8. Changes to the design")
             body = body[:body.index("\n## 6.")] + "".join(f"\n## {x}\n" for x in names)
         self.write(rel, f"{head}\n## {body}")
+
+    def confirmed(self, cid: str) -> bool:
+        f = self.w / f"specmaker/changes/{cid}/ledger.md"
+        return f.is_file() and "CONFIRMED" in f.read_text()
 
     def review(self, cid: str, *extra: str) -> None:
         out = self.run("check", cid, "design", "--prepare-review")
@@ -180,10 +191,11 @@ def baseline(s: Story) -> None:
 LEDGER = [
     ("decision", "", "Idle timeout is 30 minutes, matching the laptop screen-lock policy; security (Dana) confirmed. Absolute lifetime 12 hours."),
     ("decision", "", "Keep server-side session records; self-expiring signed tokens rejected (dependency rule, sign-out still needs state)."),
-    ("declined", "accredit-r1-comprehension#G1", ("Precedence (lifetime before idle) stays only in the flow \"Validating a token\": both reasons "
+    ("kept", "accredit-r1-challenger#G1", "Dana: a copied token that a script keeps using is the case we worry about most, so the total limit stays."),
+    ("declined", "accredit-r2-comprehension#G1", ("Precedence (lifetime before idle) stays only in the flow \"Validating a token\": both reasons "
      "trigger the same client action (sign in again). Revisit if a client ever branches on the code.")),
-    ("declined", "accredit-r1-consistency#G1", "The same finding as accredit-r1-comprehension#G1, with the same reason (L-003)."),
-    ("answer", "accredit-r1-comprehension#Q1", ("Yes: the HTTP layer forwards SessionExpired.reason verbatim into the 401 body "
+    ("declined", "accredit-r2-consistency#G1", "The same finding as accredit-r2-comprehension#G1, with the same reason (L-005)."),
+    ("answer", "accredit-r2-comprehension#Q1", ("Yes: the HTTP layer forwards SessionExpired.reason verbatim into the 401 body "
      "(src/notes/http.py in the main product; not part of this example).")),
 ]
 
@@ -200,13 +212,15 @@ def idle(s: Story) -> None:
     ledger(s, 1, 2)
     s.record(IDLE, until=5)
     s.at(3, 16, 40)
+    s.review(IDLE)
+    ledger(s, 3)
     s.run("phase", IDLE, "propose")
     s.record(IDLE)
     s.at(5, 17, 5)
     s.run("phase", IDLE, "accredit")
-    s.review(IDLE, "accredit-r1-comprehension.md")
+    s.review(IDLE, "accredit-r2-comprehension.md")
     s.at(6, 15, 30)
-    ledger(s, 3, 4, 5)
+    ledger(s, 4, 5, 6)
     s.run("phase", IDLE, "scrum")
     s.file(IDLE, "backlog.md", lambda t: t.replace("- [x]", "- [ ]"))
     s.at(6, 18, 20)
@@ -217,8 +231,8 @@ def idle(s: Story) -> None:
     first = first.replace(", SESS-02 (idle validity),\nSESS-03 (absolute lifetime). See", ", SESS-02 (idle validity).\nSee")
     build(s, 1, 10, 17, {"src/notes/clock.py": s.text("src/notes/clock.py"), "src/notes/session.py": first,
                          "tests/test_session.py": cut(tests, "    def test_absolute", "if __name__").replace("\n\nif __name__", "\n\n\nif __name__")},
-          lambda t: re.sub(r"- \[x\] (T2\.)", r"- [ ] \1", t))
-    build(s, 2, 12, 16, {"src/notes/session.py": session, "tests/test_session.py": tests}, lambda t: t,
+          lambda t: re.sub(r"- \[x\] (T2\.)", r"- [ ] \1", t), *NO_SCANNER)
+    build(s, 2, 12, 16, {"src/notes/session.py": session, "tests/test_session.py": tests}, lambda t: t, *NO_SCANNER,
           "--accept", "finding:G1", "a follow-up test for the last step of SESS-02.3 goes to the next change that touches sessions")
     s.run("phase", IDLE, "retro")
     s.at(13, 10)

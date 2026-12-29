@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime
 
 from .markdown import strip_comments
-from .util import now
+from .util import now, whole_number
 from .workspace import Change, Workspace, project_setting
 
 # Size is the human effort to review and verify a story. Points are the same thing for trackers and capacity sums.
@@ -18,12 +18,6 @@ MAX_ATTEMPTS = 3
 MAX_HOURS = 6
 MAX_AMENDMENTS = 3
 READ_CODE = ("M", "L")   # at sign-off a person has read the diff of these; for smaller stories the evidence is enough
-
-
-def whole_number(text: str | None) -> int | None:
-    """The number a setting starts with ('8 points (a guess)'), or None if it is not a positive whole number."""
-    m = re.match(r"\s*(\d{1,4})(?![\d.,/-])", text or "")
-    return int(m.group(1)) if m and int(m.group(1)) > 0 else None
 
 
 def limit(ws: Workspace, label: str, default: int) -> int:
@@ -117,26 +111,26 @@ def larger_size(a: str, b: str) -> str:
     return max(a, b, key=lambda s: SIZE_POINTS.get(s, 0))
 
 
-def note_failure(ws: Workspace, work: dict, what: str, timed: bool) -> str | None:
+def note_failure(ws: Workspace, work: dict, what: str, hours: float | None) -> str | None:
     """Record a failed attempt. Returns the reason to stop, if a limit is reached."""
     work.setdefault("failed", []).append({"at": now(), "what": what})
     if len(work["failed"]) >= max_attempts(ws):
         work["stopped"] = f"{len(work['failed'])} failed attempts"
-    return work.get("stopped") or (note_time(ws, work) if timed else None)
+    return work.get("stopped") or (note_time(work, hours) if hours else None)
 
 
-def note_time(ws: Workspace, work: dict) -> str | None:
-    if not work.get("stopped") and work.get("started") and hours_worked(work) >= max_hours(ws):
-        work["stopped"] = f"{max_hours(ws)} hours without finishing"
+def note_time(work: dict, hours: float) -> str | None:
+    if not work.get("stopped") and work.get("started") and hours_worked(work) >= hours:
+        work["stopped"] = f"{hours:g} hours without finishing"
     return work.get("stopped")
 
 
-def overdue(ws: Workspace, sprint: dict, unfinished: list[str]) -> list[tuple[str, str]]:
+def overdue(sprint: dict, unfinished: list[str], hours: float) -> list[tuple[str, str]]:
     """Stories begun, not finished and over the hours limit that no `attempt` has reported yet."""
     work = sprint.get("work")
-    return [(k, f"{max_hours(ws)} hours without finishing") for k in unfinished
+    return [(k, f"{hours:g} hours without finishing") for k in unfinished
             if isinstance(work, dict) and isinstance(work.get(k), dict) and not work[k].get("stopped")
-            and work[k].get("started") and hours_worked(work[k]) >= max_hours(ws)]
+            and work[k].get("started") and hours_worked(work[k]) >= hours]
 
 
 def waiting_work(sprint: dict) -> list[tuple[str, str]]:

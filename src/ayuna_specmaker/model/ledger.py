@@ -11,11 +11,11 @@ from ..util import digest, read
 from ..workspace import Change
 
 # decision: a design or process choice. contested / escalated / declined / condition: the outcome of a
-# review finding (--ref <report>#G<n>). answer: an answered reviewer question. escaped: an unknown found after
+# review finding (--ref <report>#G<n>). kept: what the user keeps although a reviewer challenged it. answer: an answered reviewer question. escaped: an unknown found after
 # the design was approved that its register did not list (counted by `status` and the retro).
-KINDS = ["decision", "contested", "escalated", "declined", "condition", "question", "answer", "deviation", "note", "escaped"]
-FINDING_KINDS = ("contested", "escalated", "declined", "condition")
-# written only by the script: `agreed`, `accepted`, `attempt`, `stop`
+KINDS = ["decision", "contested", "escalated", "declined", "condition", "kept", "question", "answer", "deviation", "note", "escaped"]
+FINDING_KINDS = ("contested", "escalated", "declined", "condition", "kept")
+# written only by the script: `confirmed`, `agreed`, `accepted`, `attempt`, `stop`
 
 ENTRY_RE = re.compile(r"^- \*\*(L-\d+)\*\* `([A-Z]+)` (\S+) \[\w+\](?: \(re: ([^)]*)\))?: (.*)$", re.MULTILINE)
 REF_RE = re.compile(r"(?<![\w-])(?:accredit-)?(r\d+-[a-z0-9-]+?)(?:\.md)?#(G\d+)", re.IGNORECASE)
@@ -41,6 +41,11 @@ def conditions(c: Change) -> list[str]:
     return [lid for lid, kind, _, _ in entries(c) if kind == "condition"]
 
 
+def kept(c: Change) -> list[str]:
+    """What the user keeps against a challenge, with the reason. Reviewers don't raise it again."""
+    return [f"{lid}: {text}" + (f" (re: {ref})" if ref else "") for lid, kind, ref, text in entries(c) if kind == "kept"]
+
+
 def ledger_state(c: Change) -> dict | None:
     f = c.p("ledger.md")
     data = f.read_bytes() if f.is_file() else b""
@@ -56,7 +61,7 @@ def ledger_prefix(c: Change, size: int) -> str:
 def agreement(c: Change) -> tuple[str, str]:
     """What an AGREED entry covers, as it stands in the entry: a fingerprint of the design, and the starting point."""
     a, p = c.state["approval"], c.state["point"]
-    covered = {k: a[k] for k in ("lock", "base", "requirements", "plan", "appetite", "early")}
+    covered = {k: a[k] for k in ("lock", "base", "requirements", "plan", "appetite", "row", "early")}
     where = "main" if p["on_main"] else "a branch"
     return f"[covers {digest(covered)[:16]}]", f"[start {p['commit']} on {where}]"
 

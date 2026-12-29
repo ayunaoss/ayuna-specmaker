@@ -15,7 +15,7 @@
 | Lite turns out too small for the change | Before the go-ahead: `set <id> track full`. After it: `amend` first |
 | Code was edited by hand outside specmaker | Run the retro skill's drift check; fix the code, or open a change for the design |
 | A change will not be built | "Dropping a change", below |
-| Two open changes touch the same requirement | `set <id> depends_on <other>`; the dependent change archives second |
+| Two open changes touch the same requirement | one of them gets the other under `Needs` in the roadmap, and is designed after it is archived |
 
 ## Dropping a change
 
@@ -33,7 +33,7 @@ as it is, and the roadmap row is free.
      `--accept unchanged:<file> "<reason>"`.
 
 To take a feature that was marked Dropped up again, run `new <id> --again`: it becomes
-`<id>-2`, and the roadmap and `depends_on` follow it. After a deleted draft, `new <id>` is enough.
+`<id>-2`, and the roadmap row follows it. After a deleted draft, `new <id>` is enough.
 
 ## Adopt: describe an existing codebase
 

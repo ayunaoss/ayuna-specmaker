@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -17,7 +19,8 @@ from ..evidence.code import uncommitted
 from ..git.states import NoComparison
 from ..model.header import refresh_head
 from ..model.ledger import ledger_state
-from ..roadmap import epic_of
+from ..roadmap import ROADMAP_FILE, epic_of
+from ..rows import statements
 from ..util import VERSION, die, now, sha256, today, write_text
 from ..workspace import Change, Workspace
 from .ask import prepare, show
@@ -146,7 +149,7 @@ def _record(c: Change, ask: Ask, p: Prepared, answer: Answer, signer: tuple[Appr
     done = f"{p.what}: {answer.verdict} by {answer.name}" + (f" - {answer.reason}" if answer.reason else "")
     if approved and p.finish:
         lines, where = p.finish(s, name), next(iter(c.ws.archive.glob(f"*-{c.id}"))).relative_to(c.ws.project)
-        paths = f"{where} {c.dir.relative_to(c.ws.project)} docs/design"
+        paths = f"{where} {c.dir.relative_to(c.ws.project)} docs/design" + (f" {(c.ws.root / ROADMAP_FILE).relative_to(c.ws.project)}" if s.roadmap else "")
         print("\n".join([done, *lines, "commit it on its own:"]))
         print(f"  git add -A -- {paths} && git commit -m \"specmaker: {s.action} of {c.id} {answer.verdict}\" -- {paths}")
         return 0
@@ -163,8 +166,8 @@ def _record(c: Change, ask: Ask, p: Prepared, answer: Answer, signer: tuple[Appr
         except NoComparison as e:
             print(f"the decision could not be committed: {e}")
     here = c.dir.relative_to(c.ws.project)
-    print(f"commit it before more work:\n  git add -A -- {here} docs/design/decisions/{c.id}.md && "
-          f"git commit -m \"specmaker: {s.action} of {c.id} {answer.verdict}\" -- {here} docs/design/decisions/{c.id}.md")
+    paths = f"{here} docs/design/decisions/{c.id}.md" + (f" {(c.ws.root / ROADMAP_FILE).relative_to(c.ws.project)}" if s.roadmap else "")
+    print(f"commit it before more work:\n  git add -A -- {paths} && git commit -m \"specmaker: {s.action} of {c.id} {answer.verdict}\" -- {paths}")
     return 0
 
 
@@ -172,6 +175,9 @@ def _statement(c: Change, ask: Ask, p: Prepared, parts: dict, answer: Answer, si
     links = chain(c)
     prev = links[-1] if links else None
     at = now()
+    while parts.get("roadmap") and any(datetime.fromisoformat(s.at) == datetime.fromisoformat(at) for s in statements(c.ws)):
+        time.sleep(0.05)            # the later signature of a row counts, and statements know whole seconds
+        at = now()
     return Statement.model_validate({
         "format": 1, "line": LINE, "release": VERSION, "seq": prev.seq + 1 if prev else 1, "prev": prev.sha if prev else None,
         "repo": repo_identity(c.ws, prev.said.repo if prev and prev.said else ""), "change": c.id, "change_uid": c.state["change_uid"], "epic": epic_of(c.ws, c.feature), "feature": c.feature,

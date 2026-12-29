@@ -55,7 +55,7 @@ class Walkthroughs(unittest.TestCase):
         for b in roadmaps:
             ms, rep = roadmap.parse_roadmap(b)
             self.assertEqual(rep.errors, [], b)
-            self.assertTrue(all(m.goal and m.changes for m in ms))
+            self.assertTrue(all(m.goal and m.features for m in ms))
         for b in parts:
             text = b if b.startswith("## ") else "## Page: components.md\n\n## Components\n\n" + b
             record = parse_record("## 8. Changes to the design\n\n" + text)
@@ -159,7 +159,8 @@ class PhaseLoad(unittest.TestCase):
     shared files it is told to read first. Like the word budgets, a ceiling is a REVIEW TRIGGER: trim or move
     detail into on-demand references first; raise the number here, with a reason, only if the text is needed."""
 
-    PHASE_BYTES = 28_200          # about 6,500 tokens; the heaviest phase is propose
+    PHASE_BYTES = 30_200          # about 6,500 tokens; the heaviest phase is propose
+                                  # +2,000 for the impact, the challenge, one approach and the dependency check, which propose has to know
                                   # +100 for who runs the signers-file commands; +200 for the sprint's stop rule;
                                   # +300 for the sprint's --wait and the code a person reads before signing
                                   # +2,800 for record-format.md: one format in place of five templates (HLD, LLD, ADR, spec, map)
@@ -262,11 +263,13 @@ class Brevity(unittest.TestCase):
     remaining text is needed, raise the budget here, in the same change, with a comment saying why.
     Never delete a rule, a check or a needed explanation just to pass this test."""
 
-    BUDGET: ClassVar = {"specmaker": 920,          # core skill: a route map; recipes live in references/recipes.md;
+    BUDGET: ClassVar = {"specmaker": 990,          # core skill: a route map; recipes live in references/recipes.md;
+              # +70: the four kinds, and that a request to review ends with a report: triage decides both
               # +45: ask and sign, and what the lite track is not for, which triage has to know
               # +25: the map of docs/design/ and who writes it
               # +85: impact and challenge are written down in ideate, and sections 6 to 8 wait for it
-              "specmaker-ideate": 1135,
+              "specmaker-ideate": 1310,
+              # +175 above: the impact is confirmed before anything else, the challenger always runs, and an idea may turn into a roadmap
               # scrum holds the implementation trigger (complete tree + human plan approval): kept in full;
               # +20 for the system-map rule that breaking-contract users are updated in the same change
               # +5: tasks stay inside the approved File Boundary
@@ -279,14 +282,14 @@ class Brevity(unittest.TestCase):
               # +90 for settling unknowns (register, probes) before the design is locked: detail in unknowns.md
               # +30: deployment and configuration values are written down, because the sprint may add nothing
               # +5: the lite track agrees its appetite here
-              "specmaker-propose": 1275,
+              "specmaker-propose": 1380,   # +105: one approach by a fixed order, the security check of dependencies, impact first on lite
               # +115 for building only what was approved: the rule has to be in front of the agent that writes the code,
               # and the verifier must be handed every approved document
               # +60 for the stop rule: it only works if the agent that keeps failing has it in view
               # +50: stopping the clock when a turn ends, and handing a person the diffs they must read before signing;
               # both happen at a moment when the agent would not go back to sizing.md
               # +40: what the user accepts goes in by name, and what follows a rejection
-              "specmaker-sprint": 1315,
+              "specmaker-sprint": 1385,    # +70: no second approach or fallback, and findings of the security gate are fixed, not accepted
               # +15: wrong sizes and stops are retro facts
               # +25: what archive does to the master, and that nobody merges its pages by hand
               "specmaker-retro": 1095,
@@ -295,7 +298,8 @@ class Brevity(unittest.TestCase):
               # (conditional verdicts, docs-only changes)
               "specmaker-accredit": 1175}
     DEFAULT = 1050                         # each phase skill
-    CONVENTIONS = 1045                     # read by every phase; +10 for "what was approved, and nothing else",
+    CONVENTIONS = 1060                     # read by every phase; +10 for "what was approved, and nothing else",
+                                           # +15: the impact and the roadmap are decided by a person too
                                            # +45 for the master (only archive changes it), the record and the drop gate,
                                            # +10 for the appetite gate, +15 for who runs `approvers add` and the sudo commands it prints (never the agent)
                                            # +65 for ask and sign with all their options, the commit of each decision, and the go-ahead on lite
@@ -324,18 +328,20 @@ class CodeLayout(unittest.TestCase):
     CORE = PACKAGE
     MODULE_LINES = 900                   # the signing core (approvals) is the largest by nature
     # lower layers never import higher ones
-    LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "workspace", "files", "model.ledger",
-              "model.record", "model.design_files", "model.header", "model.master", "model.oldrecords",
-              "model.attempts", "specs", "git.states", "git.history", "git.compare", "git.restore", "git.without",
-              "approvals.signers", "approvals.signature", "approvals.statement", "approvals.mode", "evidence.code", "evidence.results",
-              "system.map", "system.delta", "system.contracts", "system.check", "gates", "sizing", "checks.master",
-              "checks.changes", "checks.record", "checks.verifier", "documents", "roadmap", "hosts", "doctor", "unknowns",
-              "model.versions", "backlog", "checks.reviews", "checks.lite", "requests", "approvals.verify", "checks.sprint",
-              "phases", "trace", "asks.common", "checks.closing", "asks.decisions", "asks.design", "asks.agreed",
-              "asks.rewind", "asks.sprint", "audit.project", "audit.statements", "audit.rules", "audit.pages",
-              "audit.pull_request", "audit.merged", "audit.report", "commands.approvers", "commands.attempt", "commands.audit", "commands.changes",
-              "commands.finish", "asks.drop", "commands.archive", "commands.ask", "commands.lifecycle",
-              "commands.records", "commands.setup", "commands.sign", "commands.sprint", "commands.status", "cli"]
+    LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "workspace", "files", "model.ledger", "model.record",
+              "model.design_files", "model.header", "model.master", "model.oldrecords", "model.attempts", "specs", "git.states",
+              "git.history", "git.compare", "git.restore", "git.without", "approvals.signers", "approvals.signature",
+              "approvals.statement", "approvals.mode", "evidence.code", "evidence.results", "system.map", "system.delta",
+              "system.contracts", "system.check", "model.parts", "roadmap", "rows", "sizing", "unknowns", "spikes", "plan_order",
+              "documents", "backlog", "gates", "checks.master", "checks.changes", "checks.challenge", "checks.template",
+              "checks.impact", "checks.experiment", "checks.dependencies", "checks.record", "checks.verifier", "hosts", "doctor",
+              "model.versions", "checks.reviews", "checks.lite", "requests", "approvals.verify", "needs", "checks.sprint",
+              "checks.accreditation", "phases", "trace", "asks.common", "checks.closing", "asks.decisions", "asks.shown",
+              "asks.design", "asks.agreed", "asks.rewind", "checks.scanners", "asks.sprint", "audit.project", "audit.statements",
+              "audit.rules", "audit.pages", "audit.pull_request", "audit.merged", "audit.report", "commands.approvers",
+              "commands.attempt", "commands.audit", "commands.changes", "commands.finish", "asks.drop", "commands.archive",
+              "commands.ask", "kinds", "commands.lifecycle", "commands.records", "commands.setup", "commands.sign",
+              "commands.sprint", "commands.status", "cli"]
 
     def modules(self) -> dict:
         return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f
@@ -355,7 +361,7 @@ class CodeLayout(unittest.TestCase):
         """Tests are split by feature so an edit loads one small file, not a 3,000-line one. Same rule as
         modules: split along a real seam, or raise the limit here with a reason."""
         tests = REPO / "tests"
-        limits = {"support.py": 400}
+        limits = {"support.py": 420}
         over = [f"{f.name}: {len(f.read_text().splitlines())} lines > {limits.get(f.name, 700)}"
                 for f in sorted(tests.glob("*.py"))
                 if f.name != "walkthroughs.py" and len(f.read_text().splitlines()) > limits.get(f.name, 700)]

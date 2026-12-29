@@ -8,6 +8,7 @@ import shutil
 import unittest
 
 import test_archive
+from planning import milestone, planned, roadmap, row
 from support import (
     ADD_REQUIREMENT,
     LITE,
@@ -181,9 +182,12 @@ class Archive(test_archive.Case):
         self.approve("idea")
         self.drop("idea")
         p.run("new", "idea", "--again", "--track", "lite")
-        docs_to_retro(p, "next", on_page_only("AUTH-08"))
-        p.run("set", "next", "depends_on", "idea-2")
-        self.assertIn("change 'idea-2' must be archived first", p.run("archive", "next", ok=False).stdout)
+        planned(p, "the-plan", roadmap(milestone("m1", row("next", needs="idea"), row("idea"))))
+        p.run("new", "next", "--track", "lite", "--kind", "docs")
+        record(p, "next", {8: on_page_only("AUTH-08")})
+        p.run("phase", "next", "accredit")
+        reviews(p, "next")
+        self.assertIn("'idea-2' isn't archived yet", p.run("ask", "next", "design", ok=False).stdout)
 
     def test_an_indented_heading_is_no_way_around_the_checks(self) -> None:
         p = self.p

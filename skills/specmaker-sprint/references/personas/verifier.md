@@ -54,7 +54,13 @@ The sprint passes if:
    sensible it looks. If the sprint file declares it as a deviation, it is a
    Major, so that a person accepts it by name. When it is about a block of section 8, add the
    line `- Block: <page>#<block>` to the finding: the master will show the difference. A private helper, or a detail
-   nobody outside the file can observe, is not extra.
+   nobody outside the file can observe, is not extra. A fallback, or a second version of the
+   same thing beside the first, is.
+   - **Dependencies:** compare the project's manifests and lock files with the line `New
+     dependencies or services:`. One that isn't listed needs a change request: a Blocker, also when
+     it is declared as a deviation. So does another version than section 6 names.
+   - **Suppressions:** report each new comment or setting that switches off a check in the
+     code (a linter, a type checker, a scanner) as a Major.
 5. **Scope:** compare `git diff --no-renames --name-only <base>` with the task file lists
    and the deviations. An undeclared file is a Blocker. So is anything that
    crosses a non-goal.
@@ -66,11 +72,21 @@ The sprint passes if:
    scenario a `modified` requirement dropped, confirm that its code path is
    gone and no test or code names its IDs (`specmaker trace <id>`, the Removals
    table). Leftover behaviour or a test still naming it is a Blocker.
+   What section 2 lists under Must keep working still works, and no test of it was weakened.
 8. **Evidence:** the gates record shows every gate passing. A covered scenario
    without a passing test is a finding, unless the sprint file records how it was
    checked by hand.
 9. **Earlier departures:** each block that an earlier sprint left different from the
    design: is it still open, or resolved by this sprint's code?
+
+## When the change is a spike
+
+There is no product code and no test evidence. Instead:
+
+- Repeat the experiment where you can, or check its raw results in `experiment/`.
+- Does the evidence support exactly that result, at the version the record names? If not: a Blocker.
+- Do the changed roadmap rows follow from the answer, and nothing else?
+- A changed file outside `specmaker/` and the record, a real secret or production data: a Blocker.
 
 ## Output
 

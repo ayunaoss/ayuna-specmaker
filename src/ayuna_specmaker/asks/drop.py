@@ -12,6 +12,7 @@ from ..git.states import NoComparison, Repo
 from ..git.without import Step, left_over
 from ..model.design_files import design_digests, lock_drift
 from ..model.record import WHERE, record_path
+from ..rows import dependents, own_row, roadmap_part, row_text, signed_plan, started
 from ..util import Report, today
 from ..workspace import Change
 from .common import Ask, Prepared
@@ -36,11 +37,6 @@ def first_point(c: Change) -> Start | None:
         if s.start:
             return start_of(s.start)
     return start_of(c.state["point"]) if c.state["point"] else None
-
-
-def dependents(c: Change) -> list[str]:
-    return [cid for cid in c.ws.change_ids() if cid != c.id and
-            {c.id, c.feature} & set(c.ws.change(cid).state["depends_on"])]
 
 
 def decided(c: Change) -> bool:
@@ -80,7 +76,8 @@ def prepare_drop(c: Change, ask: Ask, repo: Repo) -> Prepared:
     now = repo.files("HEAD")
     back = sorted({f for s in steps for f in s.signed.code} - accepted.keys())
     before = saved(c)
-    need = dependents(c)
+    need, row = dependents(c.ws, c.feature), own_row(c)
+    rows = [x for x, by in signed_plan(c.ws).by.items() if by == c.id and x != c.feature and not started(c.ws, x)] if c.kind in ("roadmap", "spike") else []
     diff = [f"git diff {c.state['first_commit']} -- {' '.join(map(shlex.quote, back))}"] if back and c.state["first_commit"] else []
 
     def end(s: Statement, name: str) -> list[str]:
@@ -89,8 +86,10 @@ def prepare_drop(c: Change, ask: Ask, repo: Repo) -> Prepared:
                + "".join(f"; {f} accepted as it is: {why}" for f, why in accepted.items()))
         return [f"archived to {dest.relative_to(c.ws.project)}; its record stays, marked Dropped"]
     return Prepared(
-        what=f"DROPPING {c.id}", report=rep, finish=end, parts={"code": kept(repo, {f: now.get(f) for f in back}), "record": design_digests(c).get(WHERE)},
-        show=[*(f"needs this one: {x}" for x in need), *(f"taken back: {x}" for x in diff),
+        what=f"DROPPING {c.id}", report=rep, finish=end, parts={"code": kept(repo, {f: now.get(f) for f in back}), "record": design_digests(c).get(WHERE),
+                                                             "roadmap": roadmap_part(c, {c.feature: row}) if row else None},
+        show=[*(f"needs this one: {x}" for x in need), *([f"its row of the roadmap stays: {'; '.join(row_text(row).splitlines())}"] if row else []), *([f"rows of the roadmap that stay signed: {', '.join(rows)}; a new change of kind `roadmap` takes them out"] if rows else []),
+              *(f"taken back: {x}" for x in diff),
               *(f"stays as it is: {f} - {why}" for f, why in accepted.items())])
 
 

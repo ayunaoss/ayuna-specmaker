@@ -1,121 +1,242 @@
-"""The optional roadmap: milestones that group changes.
+"""The roadmap: milestones, each with a table of features, in the order that the script works out (design 4.4).
 
-Optional specmaker/roadmap.md: milestones, in order, that group changes (see references/roadmap.md).
-Planning only: nothing is gated on it. It is edited directly and reviewed, like the map's settings.
-"""
+specmaker/roadmap.md is optional. Which signature covers a row is told in rows.py."""
 
 from __future__ import annotations
 
+import heapq
 import re
+from typing import NamedTuple
 
-from .markdown import OPEN_BLOCK, scan, strip_comments, unclosed
+from .markdown import OPEN_BLOCK, scan, unclosed
 from .model.attempts import attempts, newest
+from .model.state import Row
 from .system.map import COMP_NAME_RE, NONE_VALUES
-from .util import CHANGE_ID_RE, Report, read
+from .util import CHANGE_ID_RE, TABLE_RULE_RE, Report, find_cycle, read, table_cells, whole_number
 from .workspace import Workspace
 
 ROADMAP_FILE = "roadmap.md"
-MILESTONE_LOOSE_RE = re.compile(r"^#{1,6}\s+\**Milestone\**\s*:", re.IGNORECASE)
+COLUMNS = ("Feature", "What it gives", "Priority", "Needs", "Because", "Risk", "Sprints")
+HEADER = "| " + " | ".join(COLUMNS) + " |\n" + "|---" * len(COLUMNS) + "|\n"
+PRIORITIES, RISKS = ("Must", "Should", "Could"), ("High", "Medium", "Low")      # what goes first stands first
+MOST_SPRINTS = 3
+LOOSE_RE = re.compile(r"^#{1,6}\s+\**Milestone\**\s*:", re.IGNORECASE)
 MILESTONE_RE = re.compile(r"^##\s+Milestone:\s*`?([^`]*?)`?\s*$")
-MILESTONE_FIELD_RE = re.compile(r"^[-*]\s+\**(Goal|Changes)\**\s*:\s*(.*?)\s*$", re.IGNORECASE)
+GOAL_RE = re.compile(r"^[-*]\s+\**Goal\**\s*:\**\s*(.*?)\s*$", re.IGNORECASE)
+FIELD_LIKE_RE = re.compile(r"^[-*]\s+\**([A-Za-z]+(?: [A-Za-z]+)?)\**\s*:(?!//)")       # a URL ('See https://...') is prose
 
 
-# one or two words then a colon, as a field would be; a URL ('See https://...') is prose
-FIELD_LIKE_RE = re.compile(r"^[-*]\s+\**([A-Za-z]+(?: [A-Za-z]+)?)\**\s*:(?!//)")
+class Feature(NamedTuple):
+    """A row of the roadmap, as it is written."""
+
+    id: str
+    line: int
+    gives: str
+    priority: str
+    needs: tuple[str, ...]
+    because: str
+    risk: str
+    sprints: str
 
 
-class Milestone:
-    def __init__(self, name: str, line_no: int) -> None:
-        self.name = name
-        self.line_no = line_no
-        self.fields: dict[str, str] = {}
+class Milestone(NamedTuple):
+    name: str
+    line: int
+    goal: str
+    features: tuple[Feature, ...]
 
-    @property
-    def goal(self) -> str:
-        return strip_comments(self.fields.get("goal", "")).strip()
 
-    @property
-    def changes(self) -> list[str]:
-        v = strip_comments(self.fields.get("changes", "")).strip()
-        if v.lower() in NONE_VALUES:
-            return []
-        return [x.strip(" `") for x in v.split(",") if x.strip(" `")]
+def none_or(text: str) -> str:
+    return "" if text.strip("*_` ").lower() in NONE_VALUES else text.strip()
 
 
 def parse_roadmap(text: str) -> tuple[list[Milestone], Report]:
-    """Milestone blocks: '## Milestone: <name>' followed by '- Goal:' and '- Changes:' bullets.
-    Other headings and prose are allowed; field-like bullets that are not fields are errors."""
-    rep = Report()
-    out: list[Milestone] = []
-    cur: Milestone | None = None
-    field = ""
+    """'## Milestone: <name>' with '- Goal: ...' and one table. Prose is allowed; what looks like a field or a feature
+    and can't be read is an error, because nobody would notice that it doesn't count."""
+    rep, out = Report(), list[Milestone]()
+    open_, goal_open, columns = False, False, list[str]()
     for i, _, kind, _, line in scan(text):
         if kind:
             continue
-        if MILESTONE_LOOSE_RE.match(line):
-            if not line.startswith("## "):
-                rep.err(f"line {i}", f"'{line.strip()[:60]}' must read '## Milestone: <name>' (level-2 heading), "
-                        f"or the milestone is not read")
-                cur, field = None, ""
-                continue
+        if line.startswith("#"):
+            goal_open, columns = False, []
             m = MILESTONE_RE.match(line)
-            cur, field = Milestone(m.group(1).strip() if m else "", i), ""
-            out.append(cur)
-            continue
-        if re.match(r"^#{1,6}\s", line):
-            if cur and re.match(r"^#{3,6}\s", line):
-                rep.err(f"line {i}", f"heading '{line.strip()[:60]}' inside milestone '{cur.name}' would be "
-                        f"hidden from checks; use '- Goal:' and '- Changes:' bullets")
-            cur, field = None, ""
-            continue
-        if not cur:
-            continue
-        m = MILESTONE_FIELD_RE.match(line)
-        if m:
-            field = m.group(1).lower()
-            if field in cur.fields:
-                rep.err(f"line {i}", f"milestone '{cur.name}' sets '{m.group(1)}' twice")
-            cur.fields[field] = m.group(2)
-            continue
-        nested = re.match(r"^\s+[-*]\s+(.*?)\s*$", line)
-        if field and nested:
-            # '- Changes:' with one '  - <id>' per line, as the system map lists Gates and Contracts
-            sep = ", " if field == "changes" and strip_comments(cur.fields[field]).strip() else " "
-            cur.fields[field] += sep + nested.group(1)
-            continue
-        if field and line.strip() and re.match(r"^\s+\S", line):
-            cur.fields[field] += " " + line.strip()  # a wrapped field value
-            continue
-        field = ""
-        m = FIELD_LIKE_RE.match(line)
-        if m:
-            rep.err(f"line {i}", f"'{m.group(1).strip()}' in milestone '{cur.name}' is not a milestone field "
-                    f"(Goal, Changes)")
+            if LOOSE_RE.match(line) and not m:
+                rep.err(f"line {i}", f"'{line.strip()[:60]}' must read '## Milestone: <name>', or the milestone is not read")
+            elif open_ and re.match(r"#{3,}\s", line):
+                rep.err(f"line {i}", f"heading '{line.strip()[:60]}' inside milestone '{out[-1].name}' would hide what follows from the checks")
+            open_ = bool(m)
+            out += [Milestone(m[1].strip(), i, "", ())] if m else []
+        elif not open_:
+            if line.startswith("|") and table_cells(line)[0].lower() == "feature":
+                rep.err(f"line {i}", "a table of features stands under no '## Milestone: <name>'")
+        elif line.strip().startswith("|"):
+            goal_open = False
+            columns = _read_row(line, i, columns, out, rep)
+        elif m := GOAL_RE.match(line):
+            if out[-1].goal:
+                rep.err(f"line {i}", f"milestone '{out[-1].name}' has two goals")
+            out[-1], goal_open = out[-1]._replace(goal=none_or(m[1])), True
+        elif goal_open and re.match(r"\s+\S", line):
+            out[-1] = out[-1]._replace(goal=f"{out[-1].goal} {line.strip()}")
+        else:
+            goal_open, columns = False, columns if line.strip() else []
+            if m := FIELD_LIKE_RE.match(line):
+                rep.err(f"line {i}", f"'{m[1].strip()}' in milestone '{out[-1].name}' is not read: a milestone has '- Goal: ...' and "
+                        f"a table with the columns {', '.join(COLUMNS)}")
     if never := unclosed(text):
         rep.err(f"line {never}", OPEN_BLOCK)
     return out, rep
 
 
+def _read_row(line: str, no: int, columns: list[str], out: list[Milestone], rep: Report) -> list[str]:
+    """Adds the feature of a table line to the last milestone. Returns the columns of the table it is in."""
+    cells = [x.replace("\\|", "|") for x in table_cells(line)]
+    if not columns:
+        if [x.lower() for x in cells] != [x.lower() for x in COLUMNS]:
+            rep.err(f"line {no}", f"the table of features needs exactly the columns {', '.join(COLUMNS)}")
+        elif out[-1].features:
+            rep.err(f"line {no}", f"milestone '{out[-1].name}' has two tables of features; make it one")
+        return list(COLUMNS)
+    if TABLE_RULE_RE.fullmatch(line.strip()):
+        return columns
+    if len(cells) != len(COLUMNS):
+        rep.err(f"line {no}", f"this row has {len(cells)} cells instead of {len(COLUMNS)}")
+        return columns
+    name, gives, priority, needs, because, risk, sprints = cells
+    wanted = tuple(x.strip("`* ") for x in none_or(needs).split(",") if x.strip("`* "))
+    feature = Feature(name.strip("`* "), no, none_or(gives), priority.strip("*_ ").capitalize(), wanted, none_or(because),
+                      risk.strip("*_ ").capitalize(), sprints)
+    out[-1] = out[-1]._replace(features=(*out[-1].features, feature))
+    return columns
+
+
 def living_roadmap(ws: Workspace) -> tuple[list[Milestone], Report]:
-    if not (ws.root / ROADMAP_FILE).is_file():
-        return [], Report()
-    return parse_roadmap(read(ws.root / ROADMAP_FILE))
+    f = ws.root / ROADMAP_FILE
+    return parse_roadmap(read(f)) if f.is_file() else ([], Report())
+
+
+def all_features(ms: list[Milestone]) -> dict[str, tuple[int, Feature]]:
+    """Feature -> (position of its milestone, its row)."""
+    return {f.id: (k, f) for k, m in enumerate(ms) for f in m.features}
+
+
+def row_from(milestone: str, f: Feature) -> Row:
+    """The row as a statement holds it. Only a roadmap that passes its checks is signed."""
+    return Row(milestone=milestone, gives=f.gives, priority=f.priority, needs=sorted(f.needs), because=f.because, risk=f.risk,
+               sprints=whole_number(f.sprints) or 0)
+
+
+def feature_order(ms: list[Milestone]) -> list[str]:
+    """What to build first: by milestone, then needs, priority, higher risk, position."""
+    out: list[str] = []
+    for m in ms:
+        here = {f.id: f for f in m.features}
+        waits = {f.id: {n for n in f.needs if n in here} for f in m.features}
+        rank = {f.id: (_place(f.priority, PRIORITIES), _place(f.risk, RISKS), k) for k, f in enumerate(m.features)}
+        ready = [(rank[x], x) for x, needs in waits.items() if not needs]
+        heapq.heapify(ready)
+        while ready:
+            _, x = heapq.heappop(ready)
+            out.append(x)
+            for y, needs in waits.items():
+                if x in needs:
+                    needs.discard(x)
+                    if not needs:
+                        heapq.heappush(ready, (rank[y], y))
+        out += [x for x in here if x not in out]        # in a cycle, which the check refuses
+    return out
+
+
+def _place(value: str, order: tuple[str, ...]) -> int:
+    return order.index(value) if value in order else len(order)
+
+
+def check_roadmap(ws: Workspace) -> Report:
+    """Everything in roadmap.md that would make its order wrong or unclear (design 4.4)."""
+    ms, rep = living_roadmap(ws)
+    features, names, seen = all_features(ms), dict[str, int](), dict[str, str]()
+    for m in ms:
+        here = f"{ROADMAP_FILE} line {m.line}"
+        if not COMP_NAME_RE.fullmatch(m.name):
+            rep.err(here, f"milestone name '{m.name}' must be kebab-case (m1-identity)")
+        elif m.name in names:
+            rep.err(here, f"milestone '{m.name}' is also defined on line {names[m.name]}")
+        names.setdefault(m.name, m.line)
+        if not m.goal:
+            rep.err(here, f"milestone '{m.name}' needs a '- Goal: ...' line")
+        if not m.features:
+            rep.warn(here, f"milestone '{m.name}' lists no features yet, so it is never done")
+        for f in m.features:
+            where = f"{ROADMAP_FILE} line {f.line}"
+            if not CHANGE_ID_RE.fullmatch(f.id) or len(f.id) > 64:
+                rep.err(where, f"'{f.id}' is no feature name (kebab-case, at most 64 characters)")
+            if f.id in seen:
+                rep.err(where, f"'{f.id}' is listed in milestone '{seen[f.id]}' already; keep it in one place")
+            seen.setdefault(f.id, m.name)
+            _check_feature(where, f, features, rep)
+    if ring := find_cycle({x: list(f.needs) for x, (_, f) in features.items()}):
+        rep.err(ROADMAP_FILE, "features need each other: " + " -> ".join(ring))
+    if not ms and (ws.root / ROADMAP_FILE).is_file():
+        rep.warn(ROADMAP_FILE, "no '## Milestone: <name>' blocks found")
+    _warn_progress(ws, ms, rep)
+    return rep
+
+
+def _warn_progress(ws: Workspace, ms: list[Milestone], rep: Report) -> None:
+    """Work that runs ahead of an open milestone, and changes without a row."""
+    progress = roadmap_progress(ws, ms)
+    for k, p in enumerate(progress):
+        for r in (r for r in p["features"] if r["state"] == "active"):
+            if e := next((e for e in progress[:k] if not e["done"]), None):
+                still = [f"{x['id']} {x.get('phase') or x['state']}" for x in e["features"] if x["state"] != "archived"] or ["no features listed"]
+                rep.warn(ROADMAP_FILE, f"'{r['id']}' ({p['name']}) is active while earlier milestone '{e['name']}' is open ({', '.join(still)}); "
+                         "if work there was dropped, take it out of the roadmap")
+    for cid in ws.change_ids() if ms else ():
+        c = ws.change(cid)
+        if c.kind != "roadmap" and c.feature not in all_features(ms):
+            rep.warn(ROADMAP_FILE, f"active change '{cid}' is in no milestone")
+
+
+def _check_feature(where: str, f: Feature, features: dict[str, tuple[int, Feature]], rep: Report) -> None:
+    for column, value, allowed in (("Priority", f.priority, PRIORITIES), ("Risk", f.risk, RISKS)):
+        if value not in allowed:
+            rep.err(where, f"{column} of '{f.id}' must be {', '.join(allowed[:-1])} or {allowed[-1]}")
+    if not f.gives:
+        rep.err(where, f"'{f.id}' doesn't say what it gives")
+    sprints = whole_number(f.sprints)
+    if not sprints or f.sprints != str(sprints):
+        rep.err(where, f"Sprints of '{f.id}' must be a whole number, at least 1")
+    elif sprints > MOST_SPRINTS:
+        rep.warn(where, f"'{f.id}' takes {sprints} sprints; more than {MOST_SPRINTS} means that it should be split")
+    if f.needs and not f.because:
+        rep.err(where, f"'{f.id}' needs {', '.join(f.needs)}: 'Because' must say what exactly it uses from it")
+    for name in f.needs:
+        if name == f.id:
+            continue                    # a cycle, reported once for the whole roadmap
+        if name not in features:
+            rep.err(where, f"'{f.id}' needs '{name}', which is no feature of the roadmap")
+            continue
+        at, other = features[name]
+        if at > features[f.id][0]:
+            rep.err(where, f"'{f.id}' needs '{name}', which belongs to a later milestone")
+        if _place(other.priority, PRIORITIES) > _place(f.priority, PRIORITIES):
+            rep.err(where, f"'{f.id}' ({f.priority}) needs '{name}', which has the lower priority {other.priority}")
 
 
 def roadmap_progress(ws: Workspace, ms: list[Milestone]) -> list[dict]:
-    """Per milestone: its changes with their state (planned | active | archived | dropped), done and current flags.
-    A row keeps the name of its feature; its state is that of the newest attempt."""
+    """Per milestone: its features in order with their state (planned, active, archived or dropped), done and current
+    flags. A row keeps the name of its feature; its state is that of the newest attempt."""
     if not ms:
         return []
-    found = attempts(ws)
-    out: list[dict] = []
-    current_seen = False
+    found, order, out, current_seen = attempts(ws), feature_order(ms), list[dict](), False
     for m in ms:
         rows = []
-        for name in m.changes:
-            a = newest(found, name)
-            row = {"id": name, "state": "planned" if a is None or a.state == "old" else a.state}
-            if a and a.id != name:
+        for f in sorted(m.features, key=lambda x: order.index(x.id)):
+            a = newest(found, f.id)
+            row = {"id": f.id, "state": "planned" if a is None or a.state == "old" else a.state, "gives": f.gives, "priority": f.priority,
+                   "needs": list(f.needs), "risk": f.risk, "sprints": whole_number(f.sprints)}
+            if a and a.id != f.id:
                 row["attempt"] = a.id
             if a and a.state == "active":
                 row["phase"] = a.phase
@@ -126,66 +247,14 @@ def roadmap_progress(ws: Workspace, ms: list[Milestone]) -> list[dict]:
         done = bool(rows) and n == len(rows)
         current = not done and not current_seen
         current_seen = current_seen or current
-        out.append({"name": m.name, "goal": m.goal, "changes": rows, "archived": n, "total": len(rows),
-                    "done": done, "current": current})
+        out.append({"name": m.name, "goal": m.goal, "features": rows, "archived": n, "total": len(rows), "done": done, "current": current})
     return out
 
 
-def check_roadmap(ws: Workspace) -> Report:
-    """Lint roadmap.md: structure, names, change ids, one milestone per change; warn about
-    work that runs ahead of an open milestone and active changes in no milestone."""
-    ms, rep = living_roadmap(ws)
-    where = ROADMAP_FILE
-    names: dict[str, int] = {}
-    owner: dict[str, str] = {}
-    for m in ms:
-        here = f"{where} line {m.line_no}"
-        if not COMP_NAME_RE.fullmatch(m.name):
-            rep.err(here, f"milestone name '{m.name}' must be kebab-case (m1-identity)")
-        elif m.name in names:
-            rep.err(here, f"milestone '{m.name}' is also defined on line {names[m.name]}")
-        names.setdefault(m.name, m.line_no)
-        if not m.goal or m.goal.lower() in NONE_VALUES:
-            rep.err(here, f"milestone '{m.name}' needs a '- Goal: ...' line")
-        if not m.changes:
-            rep.warn(here, f"milestone '{m.name}' lists no changes yet, so it is never done")
-        for cid in m.changes:
-            if not CHANGE_ID_RE.fullmatch(cid) or len(cid) > 64:
-                rep.err(here, f"'{cid}' in milestone '{m.name}' is not a change id (kebab-case, at most 64 chars)")
-            elif owner.get(cid) == m.name:
-                rep.err(here, f"change '{cid}' is listed twice in milestone '{m.name}'")
-            elif cid in owner:
-                rep.err(here, f"change '{cid}' is listed in milestone '{owner[cid]}' and in '{m.name}'; "
-                        f"keep it in one")
-            else:
-                owner[cid] = m.name
-    if not ms and (ws.root / ROADMAP_FILE).is_file():
-        rep.warn(where, "no '## Milestone: <name>' blocks found")
-    progress = roadmap_progress(ws, ms)
-    for k, p in enumerate(progress):
-        for r in p["changes"]:
-            if r["state"] != "active":
-                continue
-            for e in progress[:k]:
-                if not e["done"]:
-                    still = [x["id"] + (f" {x.get('phase') or x['state']}")
-                             for x in e["changes"] if x["state"] != "archived"] or ["no changes listed"]
-                    rep.warn(where, f"change '{r['id']}' ({p['name']}) is active while earlier milestone "
-                             f"'{e['name']}' is open ({', '.join(still)}); if work there was dropped, "
-                             f"remove it from roadmap.md")
-                    break
-    if ms:
-        for cid in ws.change_ids():
-            if ws.change(cid).feature not in owner:
-                rep.warn(where, f"active change '{cid}' is in no milestone")
-    return rep
+def milestone_of(progress: list[dict], feature: str) -> dict | None:
+    return next((p for p in progress if any(r["id"] == feature for r in p["features"])), None)
 
 
 def epic_of(ws: Workspace, feature: str) -> str | None:
     """The milestone that has this feature now."""
-    ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), feature)
-    return ms["name"] if ms else None
-
-
-def milestone_of(progress: list[dict], cid: str) -> dict | None:
-    return next((p for p in progress if any(r["id"] == cid for r in p["changes"])), None)
+    return next((m.name for m in living_roadmap(ws)[0] if any(f.id == feature for f in m.features)), None)

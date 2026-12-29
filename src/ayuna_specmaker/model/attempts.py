@@ -8,7 +8,7 @@ import re
 from typing import NamedTuple
 
 from ..util import STATE_FILE, read
-from ..workspace import Change, Workspace
+from ..workspace import Workspace
 from .header import FINISHED
 from .oldrecords import load_old, old_status
 
@@ -68,22 +68,3 @@ def newest(found: dict[str, list[Attempt]], name: str) -> Attempt | None:
     """The newest attempt at a feature, which is named by its own ID or by that of any attempt."""
     tries = found.get(name) or next((t for t in found.values() if any(a.id == name for a in t)), None)
     return tries[-1] if tries else None
-
-
-def unmet_needs(c: Change) -> list[tuple[str, str]]:
-    """(name, why) for each change this one depends on that isn't archived. A dropped one never counts."""
-    out, found = [], attempts(c.ws)
-    for name in c.state.get("depends_on", []):
-        last = newest(found, name)
-        if last and last.state == "active":
-            back = c.id in c.ws.change(last.id).state.get("depends_on", [])
-            out.append((name, f"change '{last.id}' must be archived first"
-                        + (f" - but '{last.id}' also depends on '{c.id}' (a cycle): remove one of the two depends_on"
-                           if back else "")))
-        elif not last:
-            out.append((name, f"change '{name}' was never started; build it first, or change `set {c.id} depends_on`"))
-        elif last.state != "archived":
-            out.append((name, f"change '{last.id}' was " + ("dropped" if last.state == "dropped" else "never built")
-                        + f", so what this change needs isn't there: start it again (`new {name} --again`), or change "
-                          f"`set {c.id} depends_on`"))
-    return out

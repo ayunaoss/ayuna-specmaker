@@ -1,8 +1,8 @@
 """Replays the walkthroughs in docs/ on a copy of examples/acme-notes and returns their transcripts.
 
 Every command output a walkthrough shows comes from one of these runs, and the test suite checks that the
-doc still matches it. Decisions are unsigned so the runs need nobody, and a stub `buf` on PATH stands in for
-the real tool. Not a test module itself: tests/test_docs_and_layout.py calls the replay_* functions.
+doc still matches it. Decisions are unsigned so the runs need nobody, and stubs of `buf` and `trivy` on PATH stand
+in for the real tools. Not a test module itself: tests/test_docs_and_layout.py calls the replay_* functions.
 """
 import json
 import os
@@ -84,10 +84,29 @@ def decide(cid, *ask, show=False, read=False):
 
 
 def record(cid, sections):
-    """Fills the record that `new` created: {number: text}. The header stays as the script wrote it."""
+    """Fills the record that `new` created: {number: text}. The header stays as the script wrote it. The user confirms
+    section 2 before the rest is there."""
     f = R.w / f"docs/design/decisions/{cid}.md"
     head = f.read_text().split("## 1.")[0]
+    problem = re.search(r"(?s)### Problem\n.*?(?=\n### )", textwrap.dedent(sections[1]))[0]
+    impact = textwrap.dedent(sections[2]).strip()
+    if IMPACT.get(cid) != impact:
+        f.write_text(f"{head}## 1. Why\n\n{problem}\n\n## 2. Impact\n\n{impact}\n")
+        S("impact", cid, "--confirm", "Yes, that is all it touches.", show=cid in SHOWN)
+        IMPACT[cid] = impact
     f.write_text(head + "\n".join(f"## {n}. {TITLES[n]}\n\n{textwrap.dedent(text).strip()}\n" for n, text in sorted(sections.items())))
+
+
+IMPACT: dict = {}          # change -> the section 2 that the user confirmed
+SHOWN = ("extract-notes-core", "share-notes")      # where the confirmation is part of the story
+CHALLENGE = ("| Requirement | Goal | Without it | Simpler or existing option checked | Outcome |\n|---|---|---|---|---|\n"
+             "| G1, {goal} | G1 | {without} | {checked} | Kept |\n{rows}\nContradictions: none")
+
+
+def challenge(goal, changes, without="Nothing in the project does it", checked="Looked through `src/`: none found"):
+    ids = re.findall(r"### Requirement: \[([A-Z0-9-]+)\] (.*)", changes)
+    rows = "".join(f"| {rid}, {title.lower()} | G1 | {without} | {checked} | Kept |\n" for rid, title in ids)
+    return CHALLENGE.format(goal=goal.rstrip("."), without=without, checked=checked, rows=rows)
 
 
 TITLES = {1: "Why", 2: "Impact", 3: "Challenge", 4: "Unknowns and risks", 5: "Approach", 6: "Decisions", 7: "Build",
@@ -111,7 +130,7 @@ def fill(cid, tldr, goal, approach, tests, files, changes, impact="None: nothing
     boundary = "\n".join(f"| `{path}` | {what} | P1 | |" for path, what in files.items())
     record(cid, {
         1: f"> **TL;DR** {tldr}\n\n### Problem\n\n{tldr}\n\n### Goals\n\n- G1: {goal}\n\n### Non-goals\n\n- Anything else.",
-        2: impact, 3: "Contradictions: none", 4: "None: every part was read or tried before.", 5: approach, 6: decisions,
+        2: impact, 3: challenge(goal, changes), 4: "None: every part was read or tried before.", 5: approach, 6: decisions,
         7: f"### Test strategy\n\n{tests}\n\n" + (f"### Contracts\n\n{contracts}\n\n" if contracts else "")
            + f"### File boundary\n\n| Path | C/M/D | Phase | Note |\n|---|---|---|---|\n{boundary}",
         8: changes})
@@ -139,8 +158,9 @@ PAGING = {
     ### Constraints and assumptions
     Both parts are released together.
     """,
-    2: "Every caller of the search API; there is one, search-service.",
-    3: "Paging serves G1; nothing that exists limits an answer.\n\nContradictions: none",
+    2: "Changes the contract search-proto/search in `proto/acme/search/v1/search.proto`, and its one caller, `apps/search/search.py`.\n\n"
+       "### Must keep working\n\n- SRCH-01.1: a matching note is found",
+    3: challenge("a bounded answer", "", "Large accounts wait seconds, or time out", "A fixed limit without pages: the other hits could never be seen"),
     4: "### Unknowns\n\nNone: the API has one caller, and its code was read.\n\n### Risks\n\nNone beyond the breaking change (D1).",
     5: "### Solution\n\n`SearchResponse` returns `hits` with a `next_page` token.\n\n### Alternatives\n\nA fixed limit without pages: "
        "the rest of the hits could never be seen.\n\n### Settled for propose\n\nPages of 50 hits.",
@@ -187,6 +207,7 @@ PAGING_DECISION = """
 def ideate_first(cid, sections):
     """Sections 1 to 5 in ideate, then the whole record. Leaves the change in propose."""
     record(cid, {n: text for n, text in sections.items() if n <= 5} | {6: "", 7: "", 8: ""})
+    review(cid)
     S("phase", cid, "propose", show=False)
     record(cid, sections)
 
@@ -238,12 +259,83 @@ def start(work: Path, areas: str = "") -> None:
         shutil.rmtree(R.w)
     shutil.copytree(REPO / "examples/acme-notes", R.w)
     sh("git init -q -b main && git config user.email alex@example.com && git config user.name Alex")
-    write(".bin/buf", "#!/bin/sh\nexit 0\n")
-    os.chmod(R.w / ".bin/buf", 0o755)
+    for tool in ("buf", "trivy"):
+        write(f".bin/{tool}", "#!/bin/sh\nexit 0\n")
+        os.chmod(R.w / f".bin/{tool}", 0o755)
+    IMPACT.clear()
     write(".gitignore", (R.w / ".gitignore").read_text() + ".bin/\n")
     pm = R.w / "specmaker/project.md"
-    pm.write_text(pm.read_text().replace("- SESS: identity/session\n", "- SESS: identity/session\n" + areas))
+    pm.write_text(pm.read_text().replace("- SESS: identity/session\n", "- SESS: identity/session\n" + areas).replace(
+        "\n## Definition of Ready", "- security: `trivy fs --exit-code 1 .` ignores `.trivyignore`\n\n## Definition of Ready"))
     commit("acme notes")
+
+
+ROADMAP = """
+    # Roadmap
+
+    Acme Notes grows from one service into a small system.
+
+    ## Milestone: m1-shared-core
+    - Goal: note storage is a library that the API and later parts share.
+
+    | Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+    |---|---|---|---|---|---|---|
+    | extract-notes-core | One note store for every part | Must | none | | Medium | 1 |
+
+    ## Milestone: m2-search
+    - Goal: users find their notes by text.
+
+    | Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+    |---|---|---|---|---|---|---|
+    | reindex-tool | Operators rebuild the index after a restore | Should | search-service | It calls the service's API | Low | 1 |
+    | search-service | Search by text | Must | extract-notes-core, search-contracts | It reads the store and answers the contract | Medium | 1 |
+    | search-contracts | The search API, defined once | Must | none | | High | 1 |
+
+    ## Milestone: m3-admin
+    - Goal: operators manage accounts from a command line tool.
+
+    | Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+    |---|---|---|---|---|---|---|
+    | admin-cli | Accounts without touching the database | Could | extract-notes-core | It reads notes through the library | Low | 2 |
+    """
+ROADMAP_RECORD = {
+    1: """
+    > **TL;DR** Users can't find their notes, and operators edit the database by hand. Five features in three milestones.
+
+    ### Problem
+    Users scroll to find a note. Operators fix accounts in the database.
+
+    ### Users
+    People with many notes; the two operators.
+
+    ### Goals
+    - G1: a user finds a note by its words.
+    - G2: operators never open the database.
+
+    ### Non-goals
+    - NG1: sharing notes.
+
+    ### Success measures
+    Searches that end with an opened note: more than half.
+
+    ### Constraints and assumptions
+    One repository; each part is released on its own.
+    """,
+    2: "The API of today reads and writes notes itself. `src/notes/` will use a library for that; sessions stay as they are.",
+    3: """
+    | Feature | Goal | Without it | Simpler or existing option checked | Outcome |
+    |---|---|---|---|---|
+    | extract-notes-core | G1, G2 | Search and the admin tool each read notes in their own way | Copying the store: two versions to keep alike | Kept |
+    | search-contracts | G1 | Each caller writes its own client | The OpenAPI file of the service: it covers one language | Kept |
+    | search-service | G1 | Users scroll | A filter in the client: it loads every note first | Kept |
+    | reindex-tool | G1 | After a restore, search finds nothing | Restarting the service: it doesn't rebuild | Kept |
+    | admin-cli | G2 | Accounts are fixed by hand | None found in `src/` | Kept |
+
+    Contradictions: none
+    """,
+    4: "### Unknowns\n\nNone: each part was tried in a prototype last month.\n\n### Risks\n\nThe API may still change while search is built.",
+    5: "### Solution\n\nFirst the shared library, then search on top of it, then the tools.\n\n### Alternatives\n\nOne large change: nobody could "
+       "review it.\n\n### Settled for propose\n\nOne repository, one library for notes."}
 
 
 def replay_system(work: Path) -> str:
@@ -252,26 +344,14 @@ def replay_system(work: Path) -> str:
 
     # ---------------------------------------------------------------- 1. roadmap and map
     mark("roadmap and map")
-    write("specmaker/roadmap.md", """
-        # Roadmap
-
-        Acme Notes grows from one service into a small system. Each milestone is
-        agreed with product before work on it starts.
-
-        ## Milestone: m1-shared-core
-        - Goal: note storage is a library that the API and later parts share.
-        - Changes: extract-notes-core
-
-        ## Milestone: m2-search
-        - Goal: users find their notes by text.
-        - Changes: search-contracts, search-service, reindex-tool
-
-        ## Milestone: m3-admin
-        - Goal: operators manage accounts from a command line tool.
-        - Changes: admin-cli
-        """)
+    S("new", "plan-system", "--kind", "roadmap", "--title", "From one service to a small system")
+    write("specmaker/roadmap.md", ROADMAP)
+    record("plan-system", ROADMAP_RECORD)
     S("roadmap")
-    commit("roadmap")
+    review("plan-system")
+    decide("plan-system", "design", show=True)
+    S("archive", "plan-system")
+    commit("archive plan-system")
     S("new", "describe-parts", "--track", "lite", "--kind", "docs", show=False)
     S("set", "describe-parts", "skip_specs", "true", show=False)
     record("describe-parts", {
@@ -386,7 +466,8 @@ def replay_system(work: Path) -> str:
         Change: added
 
         `add(owner, text)` saves a note. `list(owner) -> list` returns that owner's notes, oldest first.
-        """, impact="The API reads notes through the library. Sessions stay as they are.")
+        """, impact="The API in `src/notes/` reads notes through the library. Sessions stay as they are.\n\n"
+         "### Must keep working\n\n- SESS-01.1: sign-in returns a token")
     S("system", "--change", "extract-notes-core")
     S("check", "extract-notes-core", "design")
     S("status", "extract-notes-core")
@@ -406,10 +487,11 @@ def replay_system(work: Path) -> str:
         - **Covers**: NOTE-01.1
         - **Points**: 2
         - **Priority**: Must
+        - **Depends**: none
         - **Type**: story
-        - [ ] T1.1 Write a failing test for NOTE-01.1 - files: libs/notes-core/tests/test_store.py
-        - [ ] T1.2 Implement NoteStore - files: libs/notes-core/notes_core/__init__.py
-        - [ ] T1.3 Use NoteStore in the API - files: src/notes/notes.py
+        - [ ] T1.1 Write a failing test for NOTE-01.1 - files: libs/notes-core/tests/test_store.py - needs: none
+        - [ ] T1.2 Implement NoteStore - files: libs/notes-core/notes_core/__init__.py - needs: T1.1
+        - [ ] T1.3 Use NoteStore in the API - files: src/notes/notes.py - needs: T1.2
 
         ## Sprint Plan
 
@@ -495,8 +577,9 @@ def replay_system(work: Path) -> str:
         #### S1 - Define the search API
         - **Points**: 1
         - **Priority**: Must
+        - **Depends**: none
         - **Type**: enabler
-        - [ ] T1.1 Write search.proto and buf.yaml - files: proto/buf.yaml, proto/acme/search/v1/search.proto
+        - [ ] T1.1 Write search.proto and buf.yaml - files: proto/buf.yaml, proto/acme/search/v1/search.proto - needs: none
 
         ## Sprint Plan
 
@@ -579,9 +662,10 @@ def replay_system(work: Path) -> str:
         - **Covers**: SRCH-01.1
         - **Points**: 3
         - **Priority**: Must
+        - **Depends**: none
         - **Type**: story
-        - [ ] T1.1 Write a failing test for SRCH-01.1 - files: apps/search/tests/test_search.py
-        - [ ] T1.2 Implement search - files: apps/search/search.py, apps/search/openapi.yaml
+        - [ ] T1.1 Write a failing test for SRCH-01.1 - files: apps/search/tests/test_search.py - needs: none
+        - [ ] T1.2 Implement search - files: apps/search/search.py, apps/search/openapi.yaml - needs: T1.1
 
         ## Sprint Plan
 
@@ -617,11 +701,11 @@ def replay_system(work: Path) -> str:
 
     # ---------------------------------------------------------------- 5. m2: a breaking contract change
     mark("search-paging")
-    roadmap = R.w / "specmaker/roadmap.md"
-    roadmap.write_text(roadmap.read_text().replace("- Changes: search-contracts, search-service, reindex-tool",
-                                                   "- Changes: search-contracts, search-service, search-paging, reindex-tool"))
-    commit("roadmap: add search-paging to m2")
     S("new", "search-paging", "--track", "full", "--appetite", "1")
+    roadmap = R.w / "specmaker/roadmap.md"
+    after = re.search(r"\| search-contracts .*\n", roadmap.read_text())[0]
+    roadmap.write_text(roadmap.read_text().replace(after, after + "| search-paging | Answers of a bounded size | Must | search-service "
+                                                   "| It changes that service's API | High | 1 |\n"))
     S("set", "search-paging", "skip_specs", "true", show=False)
     paging = PAGING | {8: """
         - Structure: N/A: no part moves
@@ -649,8 +733,9 @@ def replay_system(work: Path) -> str:
         #### S1 - Page search results
         - **Points**: 3
         - **Priority**: Must
+        - **Depends**: none
         - **Type**: enabler
-        - [ ] T1.1 Add paging to search.proto - files: proto/acme/search/v1/search.proto
+        - [ ] T1.1 Add paging to search.proto - files: proto/acme/search/v1/search.proto - needs: none
         {extra_task}
         ## Sprint Plan
 
@@ -676,7 +761,7 @@ def replay_system(work: Path) -> str:
     S("check", "search-paging", "design")
     S("check", "search-paging", "backlog", ok=False)
     plan("search-paging", backlog_paging.replace("{extra_tldr}", " and its one caller")
-         .replace("{extra_task}", "- [ ] T1.2 Read paged results in search-service - files: apps/search/search.py\n"))
+         .replace("{extra_task}", "- [ ] T1.2 Read paged results in search-service - files: apps/search/search.py - needs: T1.1\n"))
     S("check", "search-paging", "backlog")
     S("impact", "search-paging")
     reviewed("search-paging")
@@ -733,8 +818,9 @@ def replay_system(work: Path) -> str:
         #### S1 - Rebuild the search index
         - **Points**: 1
         - **Priority**: Should
+        - **Depends**: none
         - **Type**: chore
-        - [ ] T1.1 Write the tool and its test - files: tools/reindex/reindex.py, tools/reindex/tests/test_reindex.py
+        - [ ] T1.1 Write the tool and its test - files: tools/reindex/reindex.py, tools/reindex/tests/test_reindex.py - needs: none
 
         ## Sprint Plan
 
@@ -797,7 +883,8 @@ def replay_tracks(work: Path) -> str:
               "approach": '`SessionStore.validate` raises `SessionExpired("session_idle_timeout")`. Nothing else changes.',
               "tests": "The existing SESS-02.3 test asserts the new reason.",
               "files": {"src/notes/session.py": "M", "tests/test_session.py": "M"},
-              "impact": "The mobile app is the only client that reads the reason, and ships the new value in the same release."}
+              "impact": "Changes SESS-02 in `src/notes/session.py` and `tests/test_session.py`. The mobile app is the only client that reads the reason, "
+                        "and ships the new value in the same release.\n\n### Must keep working\n\n- SESS-03.1: a session still ends after 12 hours"}
     requirement = f"## Page: areas/identity/session.md\n\n## Requirements\n\n{renamed}\n"
     fill("idle-reason-code", **reason, changes="- Structure: N/A: no part moves\n\n" + requirement)
     S("check", "idle-reason-code", "design", ok=False)
@@ -827,9 +914,10 @@ def replay_tracks(work: Path) -> str:
         - **Covers**: {covers}
         - **Points**: 1
         - **Priority**: Must
+        - **Depends**: none
         - **Type**: story
-        - [ ] T1.1 Assert the new reason in the SESS-02.3 test - files: tests/test_session.py
-        - [ ] T1.2 Raise the new reason - files: src/notes/session.py
+        - [ ] T1.1 Assert the new reason in the SESS-02.3 test - files: tests/test_session.py - needs: none
+        - [ ] T1.2 Raise the new reason - files: src/notes/session.py - needs: T1.1
 
         ## Sprint Plan
 
@@ -884,8 +972,9 @@ def replay_tracks(work: Path) -> str:
         #### S1 - As a user, I want to share a note, so that a teammate can read it
         - **Size**: XL
         - **Priority**: Must
+        - **Depends**: none
         - **Type**: enabler
-        - [ ] T1.1 Add a share table - files: src/notes/sharing.py
+        - [ ] T1.1 Add a share table - files: src/notes/sharing.py - needs: none
 
         ## Sprint Plan
 
@@ -932,8 +1021,10 @@ SHARE_WHY = """
     """
 
 SHARE_CHALLENGE = """
-    | Requirement | Goal | Without it | Simpler or existing option checked | Outcome, with the reason if kept against a challenge |
+    | Requirement | Goal | Without it | Simpler or existing option checked | Outcome |
     |---|---|---|---|---|
+    | G1, a link | G1 | people go on pasting copies | invite the teammate to the note: it needs accounts per note | Kept |
+    | G2, withdraw | G2 | a leaked link works forever | a link that expires | Kept: Dana wants it withdrawn at once |
     | SHARE-01, open by link | G1 | people go on pasting copies | invite the teammate to the note | Kept |
     | SHARE-02, revoke | G2 | a leaked link works forever | a link that expires | Kept: Dana wants it withdrawn at once |
 
@@ -962,13 +1053,13 @@ SETTLED = {
           "a link would sign the reader in. L-002",
     "u2": "SHARE-02 | probe | One: `sign_out` ends only the token given, so revoking a link cannot ride on sign-out "
           "(probes/U2-sign-out-scope.md)",
-    "u3": "SHARE-01 | spike | Assumed: a path segment survives on iOS and Android. Fallback: a query parameter, which the "
-          "server also reads",
+    "u3": "SHARE-01 | spike | spike-link-token: a path segment survives on iOS and Android",
     "u4": "NG2 | assume | Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches"}
 
 SHARE_IDEATE = {
     1: SHARE_WHY,
-    2: "None of the existing pages change. Sessions must keep working as they are: a link never signs anyone in.",
+    2: "None of the existing pages or files change; `docs/design/README.md` gets one more key decision. A link never signs anyone in, so "
+       "sessions stay as they are.",
     3: SHARE_CHALLENGE,
     4: SHARE_UNKNOWNS.format(**OPEN),
     5: """
@@ -1014,15 +1105,13 @@ SHARE_DESIGN = {
     ### Phases
     | Phase | Delivers | Scenarios | Exit check |
     |---|---|---|---|
-    | P1 | U3 answered on real phones | - | spike note written |
-    | P2 | Links open and revoke | SHARE-01.1, SHARE-01.2, SHARE-02.1 | tests pass |
+    | P1 | Links open and revoke | SHARE-01.1, SHARE-01.2, SHARE-02.1 | tests pass |
 
     ### File boundary
     | Path | C/M/D | Phase | Note |
     |---|---|---|---|
-    | `docs/share-links.md` | C | P1 | spike result |
-    | `src/notes/sharing.py` | C | P2 | |
-    | `tests/test_sharing.py` | C | P2 | |
+    | `src/notes/sharing.py` | C | P1 | |
+    | `tests/test_sharing.py` | C | P1 | |
     """,
     8: """
     - Structure: N/A: one more module in the same process
@@ -1099,39 +1188,93 @@ SHARE_DESIGN = {
 SHARE_BACKLOG = """
     # Backlog: share-notes
 
-    > **TL;DR** One spike on real phones, then the links. {sprints} sprint(s).
+    > **TL;DR** Two stories, one sprint.
 
-    ## E1 - Notes can be shared
-
-    ### F1 - Share links
-
-    #### S1 - As the team, we want to know whether the token survives the in-app browser, so that links work on phones
-    - **Points**: 2
-    - **Priority**: Must
-    - **Type**: spike
-    - **Resolves**: U3
-    - [ ] T1.1 Open a test link in the iOS and Android apps; record what arrives - files: docs/share-links.md - owner: human
-
-    #### S2 - As a teammate, I want to open a shared note, so that I can read it without an account
+    #### S1 - As a teammate, I want to open a shared note, so that I can read it without an account
     - **Covers**: SHARE-01.1, SHARE-01.2
     - **Points**: 3
     - **Priority**: Must
-    {depends}- [ ] T2.1 Write failing tests for SHARE-01.1, SHARE-01.2 - files: tests/test_sharing.py
-    - [ ] T2.2 Create and open links - files: src/notes/sharing.py
+    - **Depends**: none
+    - [ ] T1.1 Write failing tests for SHARE-01.1, SHARE-01.2 - files: tests/test_sharing.py - needs: none
+    - [ ] T1.2 Create and open links - files: src/notes/sharing.py - needs: T1.1
 
-    #### S3 - As an owner, I want to revoke a link, so that a leaked link stops working
+    #### S2 - As an owner, I want to revoke a link, so that a leaked link stops working
     - **Covers**: SHARE-02.1
     - **Points**: 2
     - **Priority**: Must
-    - **Depends**: S2
-    - [ ] T3.1 Write failing tests for SHARE-02.1 - files: tests/test_sharing.py
-    - [ ] T3.2 Revoke links - files: src/notes/sharing.py
+    {depends}- [ ] T2.1 Write failing tests for SHARE-02.1 - files: tests/test_sharing.py - needs: none
+    - [ ] T2.2 Revoke links - files: src/notes/sharing.py - needs: T2.1
 
     ## Sprint Plan
 
     | Sprint | Goal | Stories | Points |
     |---|---|---|---|
-    {plan}
+    | 1 | Links open and revoke | S1, S2 | 5 |
+    """
+
+SPIKE_ROADMAP = """
+    # Roadmap
+
+    ## Milestone: m1-sharing
+    - Goal: a note is shared without copying it.
+
+    | Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+    |---|---|---|---|---|---|---|
+    | spike-link-token | Spike: does the token survive the in-app browsers? | Must | none | | High | 1 |
+    | share-notes | Read-only links to a note | Must | spike-link-token | The form of the link depends on the answer | Medium | 1 |
+    """
+
+SPIKE_RECORD = """
+    ## 1. Why
+
+    > **TL;DR** Two hours with two phones decide what a share link looks like.
+
+    ### Question
+
+    Does a token in the path of a link reach our server unchanged from the in-app browsers of the iOS and Android apps? Neither
+    vendor documents it, and U3 of share-notes waits for it.
+
+    ## 2. Impact
+
+    None: no code changes. The design of share-notes depends on the answer.
+
+    ## 3. Challenge
+
+    | Requirement | Goal | Without it | Simpler or existing option checked | Outcome |
+    |---|---|---|---|---|
+    | The question | Links that open on phones | The design rests on a guess | The vendors' documentation: it says nothing about paths | Kept |
+
+    Contradictions: none
+
+    ## 4. Unknowns and risks
+
+    None: the question is the only one.
+
+    ## Experiment
+
+    ### What is tried
+
+    Priya opens `https://notes.acme.test/s/<token>` in both apps. The test server logs what arrives.
+
+    ### Limit
+
+    - Hours: 2
+    - Money: 0
+
+    ### Version
+
+    iOS app 5.2, Android app 5.2.
+
+    ### Results
+
+    | Result | What it means | Changes in the roadmap |
+    |---|---|---|
+    | survives | The token stays a path segment | none |
+    | changed | The link carries it as a query parameter | share-notes |
+
+    ## Answer
+
+    Result:
     """
 
 SHARE_CODE = '''"""Share links for notes (notes/sharing: SHARE-01, SHARE-02). Separate from sessions: share-notes/D1."""
@@ -1249,6 +1392,7 @@ def replay_unknowns(work: Path) -> str:
     S("ledger", cid, "--kind", "decision", "Links are read-only; editing through a link is out of scope.", show=False)
     record(cid, SHARE_IDEATE)
     S("check", cid, "record")
+    review(cid, show=True)
     S("phase", cid, "propose", show=False)
 
     # ---------------------------------------------------------------- 2. propose: resolve, probe, then design
@@ -1281,48 +1425,64 @@ def replay_unknowns(work: Path) -> str:
         ## Effect on the Design
         SHARE-02 revokes per link, and `ShareLinks.revoke` stores no user.
         """)
+    S("check", cid, "design", ok=False)
+
+    # ---------------------------------------------------------------- 3. the spike: a small change of its own
+    mark("spike")
+    spike, sc = "spike-link-token", "specmaker/changes/spike-link-token/"
+    S("new", spike, "--kind", "spike", "--title", "Spike: does the token survive the in-app browsers?")
+    write("specmaker/roadmap.md", SPIKE_ROADMAP)
+    f = R.w / f"docs/design/decisions/{spike}.md"
+    head, body = f.read_text().split("## 1.")[0], textwrap.dedent(SPIKE_RECORD).lstrip("\n")
+    f.write_text(head + body.replace(re.search(r"> .*\n\n", body)[0], "").split("## 3.")[0])
+    S("impact", spike, "--confirm", "Right, only the question.", show=False)
+    f.write_text(head + body)
+    S("phase", spike, "accredit", show=False)
+    review(spike)
+    S("phase", spike, "scrum")
+    S("phase", spike, "sprint", "--agreed", "Yes, two hours with Priya's phones.")
+    commit(f"{spike}: agreed")
+    S("sprint-start", spike, "1")
+    write(sc + "experiment/server-log.txt", """
+        2026-12-14T10:02:11 iOS     GET /s/q3Zp-Token_1
+        2026-12-14T10:03:40 Android GET /s/q3Zp-Token_1
+        """)
+    f.write_text(f.read_text().split("Result:\n")[0] + textwrap.dedent("""
+        Result: survives
+
+        Both apps delivered the full path (experiment/server-log.txt). Android dropped a `#fragment`, so a link must not use one.
+        To repeat it, open any `/s/<token>` link in both apps and read the log of the test server.
+        """).lstrip("\n"))
+    bl = R.w / sc / "backlog.md"
+    bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
+    sprint_file(spike, 1, "The question is answered.", "| S1 | 2 | - | done |", "- S1: it survives.")
+    commit(f"{spike}: answer")
+    verify(spike, 1)
+    decide(spike, "sprint", "1", show=True)
+    S("phase", spike, "retro", show=False)
+    write(sc + "retro.md", f"# Retro: {spike}\n\n- Two hours, as planned.\n")
+    commit(f"{spike}: retro")
+    S("archive", spike)
+    commit(f"archive {spike}")
+
+    # ---------------------------------------------------------------- 4. review, plan, and one decision for both
+    mark("review and plan")
     S("check", cid, "design")
     S("phase", cid, "accredit", show=False)
-
-    # ---------------------------------------------------------------- 3. review, plan, and one decision for both
-    mark("review and plan")
     review(cid, show=True)
     S("phase", cid, "scrum")
-    rows1 = "| 1 | Links open and revoke | S1, S2, S3 | 7 |"
-    write(c + "backlog.md", SHARE_BACKLOG.replace("{sprints}", "1").replace("{depends}", "").replace("{plan}", rows1))
+    write(c + "backlog.md", SHARE_BACKLOG.replace("{depends}", ""))
     S("check", cid, "backlog", ok=False)
-    rows2 = "| 1 | We know links work on phones | S1 | 2 |\n    | 2 | Links open and revoke | S2, S3 | 5 |"
-    write(c + "backlog.md", SHARE_BACKLOG.replace("{sprints}", "2").replace("{depends}", "- **Depends**: S1\n    ")
-          .replace("{plan}", rows2))
+    write(c + "backlog.md", SHARE_BACKLOG.replace("{depends}", "- **Depends**: S1\n    "))
     S("check", cid, "backlog")
     decide(cid, "design", show=True)
     S("status", cid)
     S("phase", cid, "sprint")
     commit("share-notes: phase sprint")
 
-    # ---------------------------------------------------------------- 4. sprint 1: the spike
-    mark("spike")
-    S("sprint-start", cid, "1")
-    write("docs/share-links.md", """
-        # Share links on phones (spike S1, U3)
-
-        Priya opened `https://notes.acme.test/s/<token>` in both apps on 2026-12-14.
-        iOS and Android both delivered the full path; Android dropped a `#fragment`.
-        The working assumption holds: the token stays a path segment. No fallback needed.
-        """)
-    bl = R.w / c / "backlog.md"
-    bl.write_text(bl.read_text().replace("- [ ] T1.1", "- [x] T1.1"))
-    S("ledger", cid, "--kind", "answer", "U3 (spike S1): a path segment survives both in-app browsers; the "
-      "assumption holds and the plan stands.")
-    sprint_file(cid, 1, "We know links work on phones.", "| S1 | 2 | - | done |",
-                "- S1: U3 answered, see docs/share-links.md.")
-    commit("share-notes: sprint 1")
-    verify(cid, 1)
-    decide(cid, "sprint", "1", show=True)
-
-    # ---------------------------------------------------------------- 5. sprint 2: an unknown nobody listed
+    # ---------------------------------------------------------------- 5. an unknown nobody listed
     mark("escaped")
-    S("sprint-start", cid, "2")
+    S("sprint-start", cid, "1")
     S("ledger", cid, "--kind", "escaped", "The web router lower-cases URL paths (Kim, web team), so the mixed-case "
       "tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link.")
     S("cr", "add", cid, "--title", "Share tokens must survive a lower-casing router", "--by", "Kim",
@@ -1345,15 +1505,16 @@ def replay_unknowns(work: Path) -> str:
     decide(cid, "design", show=True)
     S("phase", cid, "sprint", show=False)
     commit("share-notes: CR-001 applied")
-    S("sprint-start", cid, "2")
+    S("sprint-start", cid, "1")
     write("src/notes/sharing.py", SHARE_CODE)
     write("tests/test_sharing.py", SHARE_TESTS)
+    bl = R.w / c / "backlog.md"
     bl.write_text(bl.read_text().replace("- [ ]", "- [x]"))
-    sprint_file(cid, 2, "Links open and revoke.", "| S2 | 3 | SHARE-01.1, SHARE-01.2 | done |\n        "
-                "| S3 | 2 | SHARE-02.1 | done |", "- S2, S3 done, after CR-001 fixed the token alphabet.")
-    commit("share-notes: sprint 2")
-    verify(cid, 2, show=True)
-    decide(cid, "sprint", "2", show=True, read=True)
+    sprint_file(cid, 1, "Links open and revoke.", "| S1 | 3 | SHARE-01.1, SHARE-01.2 | done |\n        "
+                "| S2 | 2 | SHARE-02.1 | done |", "- S1, S2 done, after CR-001 fixed the token alphabet.")
+    commit("share-notes: sprint 1")
+    verify(cid, 1, show=True)
+    decide(cid, "sprint", "1", show=True, read=True)
     S("status", cid)
 
     # ---------------------------------------------------------------- 6. retro: the lesson goes back into project.md
@@ -1362,13 +1523,13 @@ def replay_unknowns(work: Path) -> str:
     write(c + "retro.md", """
         # Retro: share-notes
 
-        > **TL;DR** Shipped in two sprints. One escaped unknown cost one amendment before any code was written.
+        > **TL;DR** Shipped in one sprint, after a spike of two hours. One escaped unknown cost one amendment before any code was written.
 
         ## Metrics
 
         | Measure | Value |
         |---|---|
-        | Sprints planned / run | 2 / 2 |
+        | Sprints planned / run | 1 / 1, started twice |
         | Amendments | 1 (CR-001) |
         | Unknowns registered: resolve / probe / spike / assume | 2 / 1 / 1 / 1 (U5 added by CR-001) |
         | Escaped unknowns (found after the approval) | 1: the web router lower-cases paths |

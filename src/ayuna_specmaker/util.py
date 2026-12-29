@@ -80,6 +80,12 @@ def write_text(p: Path, text: str) -> None:
     os.replace(tmp, p)
 
 
+def whole_number(text: str | None) -> int | None:
+    """The number a setting starts with ('8 points (a guess)'), or None if it is not a positive whole number."""
+    m = re.match(r"\s*(\d{1,4})(?![\d.,/-])", text or "")
+    return int(m.group(1)) if m and int(m.group(1)) > 0 else None
+
+
 def sha256(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 

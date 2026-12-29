@@ -71,7 +71,7 @@ For each request, fill its `requests/CR-NNN.md`:
 | 0: Implementation | Q2 yes, Q1 no; stays within the file boundary | not a CR: do it in the sprint, or note a deviation | sprint |
 | 1: Plan | scenarios unchanged; order, size or split of work changes | `backlog` | edit `backlog.md`, `check backlog` |
 | 2: Design | Q1 yes and Q2 yes | `amend` | rewind if needed → `amend --to ideate\|propose` → review → re-plan → approve → re-build |
-| 3: New scope | Q2 no | `defer` | a new change (`new <id>`), with `depends_on` if it overlaps |
+| 3: New scope | Q2 no | `defer` | a new change (`new <id>`); a row in the roadmap if one needs the other |
 
 **Reject** is a valid outcome for any class: say why, in a sentence the
 requester would accept.

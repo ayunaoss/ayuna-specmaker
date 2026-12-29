@@ -56,7 +56,7 @@ something known to be wrong) is triaged at once, with the user.
 
 ## 2. Build, one story at a time
 
-In dependency order:
+In the order that `sprint-start` printed:
 
 1. **Read** the story's scenarios and the decisions and blocks it touches
    (sections 6 to 8 of the record), and its tasks.
@@ -84,6 +84,9 @@ and the rules below, and review its diff before ticking.
 
 **Stay inside the design:**
 
+- **One approach:** no second way, fallback or parallel version that the record
+  doesn't name. If the chosen one doesn't work, the stop rule ends the attempts, and the
+  user decides on a change request.
 - **Build nothing extra** (conventions §5). Before ticking a task, read its
   diff: each added block traces to a line of the record or the
   task. Remove what does not. If the design seems wrong or incomplete, say
@@ -100,9 +103,8 @@ and the rules below, and review its diff before ticking.
     `ledger <id> --kind deviation`, and ask the user. Design changes go
     through a change request. Never edit a locked design file to fit the code,
     and never weaken a test to pass a wrong scenario.
-- **Spikes and escaped unknowns** follow `$SM/references/unknowns.md`: a
-  disproved spike is a blocker request; an unknown the design never listed is
-  also recorded with `ledger <id> --kind escaped "<what, and what it affects>"`.
+- **Spikes and escaped unknowns** follow `$SM/references/unknowns.md`: a spike changes
+  no project file; an unknown the design never listed is also recorded with `ledger <id> --kind escaped "<what, and what it affects>"`.
 
 ## 3. Verify
 
@@ -110,7 +112,9 @@ When every committed story is done:
 
 1. **Gates:** commit, then `gates <id> N` (with a system map it runs the
    touched components' gates). It reads the results files for the covered scenarios
-   and prints `Code: <fingerprint>`. Fix and re-run until they pass. A code change
+   and for what must keep working, and prints `Code: <fingerprint>`. Fix and re-run until
+   they pass. A finding of the gate `security` is fixed, never accepted; a new line in the
+   scanner's ignore file needs the user's reason (`--accept security:"<file>: <line>"`). A code change
    after it needs a new run and a new verifier round; `specmaker/` files don't.
    Changing a contract file the record does not declare needs `amend`.
 2. **Trace:** `trace <id>`. A scenario without a passing test, for example one that

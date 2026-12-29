@@ -1,6 +1,6 @@
-# Security review - round 1
+# Security review - round 2
 - Target: docs/design/decisions/idle-session-timeout.md
-- Version: c5b7696cf26b578c
+- Version: 31023af5b77f265a
 - Mode: REVIEW | Model: (reviewer model) | Isolation: full
 - Verdict: PASS
 

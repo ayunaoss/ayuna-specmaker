@@ -23,7 +23,7 @@ flowchart LR
 
 | Phase | Skill | You get |
 |---|---|---|
-| ideate | `specmaker-ideate` | Sections 1 to 5 of the change's decision record: why, impact, challenge, unknowns and risks, approach. Shaped by a challenging, one-question-at-a-time conversation |
+| ideate | `specmaker-ideate` | Sections 1 to 5 of the change's decision record: why, impact, challenge, unknowns and risks, approach. Shaped by a challenging, one-question-at-a-time conversation, and argued against by a fresh reviewer. For an idea with several features: the roadmap |
 | propose | `specmaker-propose` | An unknowns register, settled by reading, asking or time-boxed probes before the design is approved; sections 6 to 8 of the record: decisions, build plan, and the exact new text for the master design, with requirement and scenario IDs |
 | accredit | `specmaker-accredit` | Reports from context-free reviewers, who mark every change to the design as same, stronger or weaker; triage to convergence |
 | scrum | `specmaker-scrum` | `backlog.md`: stories (covering scenario IDs) → tasks (with exact files), sizes, a sprint plan within the agreed limits, CSV export. You approve the design and the plan in one decision, and the design is then **locked** (hashed) |
@@ -49,9 +49,12 @@ reviewer applies.
   the exact new text, you approve it, and `archive` copies it in and checks the
   result. Requirements keep stable IDs. The folder is ordinary documentation
   and stays complete without specmaker.
-- **Unknowns settled early.** Full-track designs list what they do not know. What
-  an agent can answer is probed before the design is approved; what only a
-  sprint can answer runs first, so later sprints are not reopened by surprises.
+- **Impact first, and everything earns its place.** Before anything is designed, you
+  confirm what the change touches and what must keep working. Then a fresh reviewer
+  argues against every goal: is it needed, and is there something simpler?
+- **Unknowns settled early.** Designs list what they do not know. What an agent can
+  answer is probed before the design is approved. What needs real work gets a spike, a
+  small change whose only product is an answer, and the design waits for it.
 - **A locked design and signed human decisions.** An approved design is
   hashed. By default a person signs each decision with their SSH key: the design with
   its plan, and each sprint; on the lite track, once at the end. `audit` in
@@ -61,12 +64,14 @@ reviewer applies.
   you accept it by name.
 - **Built as approved.** Tasks may name only the files the design lists, the
   verifier compares design and code in both directions, and a departure from
-  the design stops the sprint until it is fixed or a person accepts it by name.
+  the design stops the sprint until it is fixed or a person accepts it by name. One
+  approach is chosen, once, and new dependencies pass a security check first.
 - **Evidence, not ticked boxes.** The script runs the quality gates and
   binds them to the exact code, keeps each sprint inside its file boundary, and reads in the
   test results that every scenario passed. A fresh verifier checks the design against
   the code.
-- **An agile planning layer.** Roadmap milestones as epics, changes as features,
+- **An agile planning layer.** A signed roadmap of milestones (epics) and features (changes),
+  built in the order of their needs;
   stories tied to scenario IDs, and tasks with exact files; a sprint plan, and
   CSV export for issue trackers.
 - **Limits that match human review.** Stories are sized XS to L by the effort to
@@ -82,7 +87,7 @@ reviewer applies.
 - **Process sized to the change.** Skip, lite or full tracks, and review cost
   presets.
 - **Room to grow.** An optional system map of libraries, applications and
-  tools that changes keep in step with the code, and a roadmap of milestones.
+  tools that changes keep in step with the code.
 
 [docs/design.md](docs/design.md) explains the principles and the reason behind
 each decision.
@@ -245,7 +250,7 @@ To pick up later, in any new session:
 |---|---|
 | [docs/walkthrough.md](docs/walkthrough.md) | A real change, "idle session timeout", told as a story from idea to archive |
 | [docs/walkthrough-tracks.md](docs/walkthrough-tracks.md) | Skip, lite or full: one day's three requests, each on its own track, and what each track runs |
-| [docs/walkthrough-unknowns.md](docs/walkthrough-unknowns.md) | The full-track "share notes" change, replayed for real: unknowns written down, a probe run against the code before the approval, a spike planned first, design and plan approved in one decision, and an escaped unknown that costs one amendment and no rework |
+| [docs/walkthrough-unknowns.md](docs/walkthrough-unknowns.md) | The full-track "share notes" change, replayed for real: unknowns written down, a probe run against the code before the approval, a spike that answers a question first, design and plan approved in one decision, and an escaped unknown that costs one amendment and no rework |
 | [docs/walkthrough-system.md](docs/walkthrough-system.md) | The same project grows into a library, a contract library, two applications and a tool, planned with a roadmap |
 | [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests. It is a **full-track** change, the heaviest lane: most everyday work is a skip or a lite change, as the tracks walkthrough shows |
 | [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |

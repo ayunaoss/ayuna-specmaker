@@ -11,8 +11,8 @@ and ends with an update of the **master design**, the other pages in
 [`docs/design/`](../examples/acme-notes/docs/design/README.md). An earlier change,
 `baseline-session`, described how sessions behaved before.
 [The unknowns walkthrough](walkthrough-unknowns.md) shows how the same team
-runs its next full-track change, with probes before the lock and the spike
-first.
+runs its next full-track change, with a probe and a spike before the design is
+approved.
 
 **The setup.** Acme Notes is a small Python service. Its sessions never expire.
 A security review found five-week-old tokens on a shared laptop that still
@@ -53,19 +53,37 @@ signed tokens would break the no-dependency rule in
 works on connections, not sessions. Those rejections become the Alternatives in
 section 5 of the record.
 
-When nothing important is left open, the agent writes sections 1 to 5 of
+Before the shape is worked out, the agent shows Alex what the change would touch:
+SESS-02, `session.py` and its tests, and everyone signs in once more after the
+release. Signing in and signing out must keep working; the gates will prove that in
+every sprint. Alex confirms, and `impact idle-session-timeout --confirm` puts the
+answer on record (L-003).
+
+When nothing important is left open, the agent writes the rest of sections 1 to 5 of
 [the record](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md). They hold:
 
 - a TL;DR with the one decision to make
 - three goals, three non-goals and measurable success criteria
 - the impact: what changes, and that sign-in and sign-out must keep working
-- the challenge: what happens without each limit, and `Contradictions:`
+- the challenge: what happens without each goal, what simpler option was checked, and
+  `Contradictions:`
 - the one unknown, already answered, and the risks
 - the approach, with a context diagram
 
 Sections 6 to 8 stay empty: `check` refuses content there before the approach is
-settled. `check idle-session-timeout record` passes. Alex agrees, and the agent runs
-`phase idle-session-timeout propose`.
+settled. `check idle-session-timeout record` passes.
+
+Then somebody who didn't write it argues against it. One fresh reviewer, the
+[challenger](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-challenger.md),
+asks of every goal whether it has to exist:
+
+> **Agent:** The challenger says that the 12-hour limit goes beyond the finding: the idle limit
+> alone ends the five-week-old tokens. Drop it, or keep it?
+>
+> **Alex:** Keep it. Dana worries most about a copied token that a script keeps using.
+
+The reason goes into the ledger as `KEPT` (L-004), so no later reviewer raises it again
+without new evidence. The agent runs `phase idle-session-timeout propose`.
 
 ## Day 2: propose
 
@@ -91,7 +109,7 @@ word. The details that matter most to the implementer are exact:
 - inclusive bounds (exactly 30 minutes means expired)
 - three reason codes
 
-Section 7 plans the build: two phases, a file boundary of three paths, and how
+No new dependency is needed, and the record says so. Section 7 plans the build: two phases, a file boundary of three paths, and how
 the tests are named.
 
 `check design` passes, and the agent runs `phase idle-session-timeout accredit`.
@@ -100,7 +118,7 @@ the tests are named.
 
 The agent runs `check idle-session-timeout design --prepare-review`. The script
 keeps this version of the design, names the reviewers, and writes
-[a list of everything the change alters](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r1-changes.md)
+[a list of everything the change alters](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r2-changes.md)
 in the master, with the old text next to the new.
 
 > **Agent:** Your default preset is *quick*: consistency and readiness. The record says this
@@ -116,15 +134,15 @@ ledger and the charter. The comprehension reviewer gets only the design files.
 The others mark each item on the list as same, stronger or weaker. One "weaker"
 would hold the design until the item is restored or Alex accepts it by name.
 
-- [Comprehension](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-comprehension.md)
+- [Comprehension](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-comprehension.md)
   paraphrases the design back. The paraphrase matches Alex's intent. It raises a
   Major: what a client sees when both limits pass is in the validation flow, but in no
   scenario.
-- [Consistency](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-consistency.md)
+- [Consistency](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-consistency.md)
   independently raises the same Major.
-- [Readiness](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-readiness.md)
+- [Readiness](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-readiness.md)
   finds no open decisions.
-- [Security](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-security.md)
+- [Security](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-security.md)
   finds nothing either.
 
 > **Agent:** One Major, raised by two reviewers: the precedence of `session_lifetime_exceeded`
@@ -133,7 +151,7 @@ would hold the design until the item is restored or Alex accepts it by name.
 >
 > **Alex:** Decline. Clients do the same thing for both codes.
 
-The decline goes into the ledger (L-003 and L-004), so a later round would not raise it
+The decline goes into the ledger (L-005 and L-006), so a later round would not raise it
 again. There is no verdict yet: Alex will decide on the design and the plan together.
 
 ## Day 3, later: scrum, and the first signature
@@ -150,13 +168,13 @@ The agent builds the
 | S2: 12-hour limit | SESS-03.1 | S, 2 points | S1 |
 
 Each story's first task writes the failing tests, and every task names its
-files. The Sprint Plan follows the record's two phases. `check backlog` confirms
+files and what it needs. The Sprint Plan follows the record's two phases. `check backlog` confirms
 that every scenario is covered, there are no cycles, and no dependency is
 planned in a later sprint.
 
 Then the agent runs `ask idle-session-timeout design`. It checks everything once
 more, writes the
-[accreditation record](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r1-accreditation.md)
+[accreditation record](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r2-accreditation.md)
 from the reviews and the ledger, and leaves the question for Alex:
 
 > **Agent:** The design and the plan are ready for your decision. Please run this in your own
@@ -205,6 +223,10 @@ Evidence, not claims:
 > `ask` printed the `git diff` command. Then run `specmaker sign idle-session-timeout`.
 >
 > **Alex:** Read it, and signed.
+
+Acme Notes has no scanner for vulnerable packages or leaked secrets yet. The script doesn't pass
+over that: until `project.md` names a gate `security`, Alex accepts the gap by name in each sprint
+(`--accept security:no-gate "..."`).
 
 Sprint 2 adds the 12-hour limit in the same way. The verifier raises the Nit
 from sprint 1 again, now as a Major, because nobody turned it into a task. An open

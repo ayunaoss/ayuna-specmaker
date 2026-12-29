@@ -172,7 +172,7 @@ def _check_requirements(change: Change, record: Record, rep: Report) -> None:
             rep.err(WHERE, f"[{r.id}] is also added by open change(s) {', '.join(others[r.id])}: use another ID in one of them")
         elif r.id in others:
             rep.warn(WHERE, f"[{r.id}] is also touched by open change(s) {', '.join(others[r.id])}; "
-                     f"agree an order (`set <id> depends_on ...`) before both are archived")
+                     f"agree an order (`Needs` in the roadmap) before both are archived")
         if r.section == "MODIFIED" and old:
             dropped = sorted({sid for sid, _, _ in old[1].scenarios} - {sid for sid, _, _ in r.scenarios})
             if dropped:

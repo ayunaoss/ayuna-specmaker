@@ -2,27 +2,34 @@
 
 from __future__ import annotations
 
-import re
+import shlex
 
 from ..approvals.statement import Statement, approved, content, point_of, start_of
-from ..backlog import Backlog, check_backlog, sprint_load, stories_to_read
+from ..backlog import Backlog, check_backlog, regression_due, sprint_load, stories_to_read
 from ..checks.lite import check_lite
-from ..checks.reviews import agreed_weaker
+from ..checks.record import check_links
+from ..checks.reviews import agreed_weaker, check_reviews
+from ..checks.scanners import other_lines, security_gaps
 from ..checks.sprint import check_sprint, departures, deviated_files, sprint_deviations, verifier_findings
-from ..evidence.code import fingerprint, kept, sprint_code
+from ..evidence.code import design_edits, fingerprint, kept, sprint_code, uncommitted
 from ..files import path_named, task_paths
-from ..gates import gates_file, read_gates, scenario_gaps
+from ..gates import gate_lines, gates_file, read_gates, test_gaps
 from ..git.compare import Code, next_start
 from ..git.states import Repo
 from ..model.ledger import agreements
+from ..model.parts import answer
+from ..model.record import answer_digest, load_record, record_path
+from ..needs import check_row
 from ..requests import delta_req_hashes
+from ..rows import roadmap_part, rows_to_sign
 from ..sizing import sprint_capacity, stopped_work
 from ..specs import check_removals
+from ..spikes import check_answer, experiment_files
 from ..trace import trace_matrix
 from ..util import Report, read, write_text
 from ..workspace import Change
 from .common import Ask, Prepared
-from .design import approve_design, design_evidence, design_part, show_design
+from .design import approve_design, design_evidence, design_part, gate_changes, show_design
 
 
 def prepare_sprint(c: Change, ask: Ask, repo: Repo) -> Prepared:
@@ -37,7 +44,9 @@ def prepare_sprint(c: Change, ask: Ask, repo: Repo) -> Prepared:
     rep = check_sprint(c, n, repo, code)
     covers = sorted({sc for sid in s["stories"] if sid in b.stories for sc in b.stories[sid].covers})
     _check_scope(c, n, s, b, covers, rep)
-    findings = _check_accepted(c, n, ask, b, s, code, covers, rep)
+    findings = _check_accepted(c, n, ask, repo, b, s, code, covers, rep)
+    if c.kind == "spike":
+        _check_spike(c, ask, repo, s, code, rep)
     deviations = sprint_deviations(c, n)
     open_departures = departures(c, n)
     trace = _write_trace(c, n, covers) if rep.ok else ""
@@ -50,7 +59,8 @@ def prepare_sprint(c: Change, ask: Ask, repo: Repo) -> Prepared:
             "requirements": {r: hashes[r] for r in sorted({sc.rsplit(".", 1)[0] for sc in covers}
                                                           | {x for sid in s["stories"] if sid in b.stories for x in b.stories[sid].removes})
                              if r in hashes},
-            "scenarios": scenario_results(c, n, covers), "departures": open_departures, "early": s["early"]}
+            "scenarios": outcomes(c, n, covers, "scenarios"), "checks": outcomes(c, n, regression_due(c, b, n), "checks"),
+            "answer": answer_digest(read(record_path(c.ws, c.id))) if c.kind == "spike" else None, "departures": open_departures, "early": s["early"]}
     parts: dict = {"sprint": part, "code": kept(repo, code), "start": point_of(next_start(repo, start_of(s["began"])))}
     show = [f"stories: {', '.join(s['stories'])}", f"changed files: {len(code)}", *(f"deviation from the plan: {x}" for x in deviations),
             *(f"accepted without a passing test: {x} - {why}" for x, why in ask.names("gap").items()),
@@ -58,8 +68,13 @@ def prepare_sprint(c: Change, ask: Ask, repo: Repo) -> Prepared:
             *(f"accepted, although no file of the story changed: {x} - {why}" for x, why in ask.names("unchanged").items()),
             *(f"differs from the design: {d['page']} {d['key']}: {d['text']}" for d in open_departures),
             *(f"code that was there before this sprint: {f}{'' if x else ' (deleted)'}" for f, x in s["early"].items()),
-            *_ignore_lines(repo, s, code)]
+            *(f"accepted for security: {x} - {why}" for x, why in ask.names("security").items()), *other_lines(c, repo, s, code)]
     files, weaker = _evidence(c, n), dict[str, str]()
+    show += gate_changes(c, gate_lines(c)) if not lite else []
+    parts["roadmap"] = roadmap_part(c) if lite else None
+    if c.kind == "spike":
+        show = [*_shown_answer(c), *(f"accepted as weaker: {x} - {why}" for x, why in ask.names("weaker").items()), *show]
+        files += [c.rel(f) for f in experiment_files(c)]
     if lite:
         rep.extend(check_lite(c))
         a = c.state["approval"]
@@ -82,9 +97,27 @@ def prepare_sprint(c: Change, ask: Ask, repo: Repo) -> Prepared:
             f"`amend {c.id} --reason \"...\"` corrects the design; this decision allows it once")])
 
 
-def scenario_results(c: Change, n: int, covers: list[str]) -> dict[str, str]:
-    said = (read_gates(c, n) or {}).get("scenarios", {})
-    return {sc: said.get(sc, "missing") for sc in covers}
+def outcomes(c: Change, n: int, names: list[str], of: str) -> dict[str, str]:
+    said = (read_gates(c, n) or {}).get(of, {})
+    return {x: said.get(x, "missing") for x in names}
+
+
+def _check_spike(c: Change, ask: Ask, repo: Repo, sprint: dict, code: Code, rep: Report) -> None:
+    """The answer is there, the rows it changes are reviewed, and no product code changed (design 4.5)."""
+    if found := sorted({*code, *uncommitted(repo), *design_edits(c, repo, start_of(sprint["began"]))}):
+        rep.err("code", f"a spike changes no product code and no page of the design: revert {', '.join(found[:20])}, or commit them after the spike")
+    rep.extend(check_answer(c))
+    check_links(c.ws, c.id, load_record(c), rep)
+    rep.extend(check_row(c))
+    if rows_to_sign(c).keys() - {c.feature}:
+        rep.extend(check_reviews(c, accepted=tuple(ask.names("weaker"))))
+    elif ask.names("weaker"):
+        rep.err("--accept", "the answer changes no row of another feature, so nothing is weaker")
+
+
+def _shown_answer(c: Change) -> list[str]:
+    said, evidence = answer(load_record(c))
+    return [f"the answer: {said}", *(f"  {ln}" for ln in evidence.splitlines()[:20] if ln.strip())]
 
 
 def _check_scope(c: Change, n: int, s: dict, b: Backlog, covers: list[str], rep: Report) -> None:
@@ -103,28 +136,32 @@ def _check_scope(c: Change, n: int, s: dict, b: Backlog, covers: list[str], rep:
         rep.err(target, f"stopped ({why}) and not resumed: the user decides first (`attempt {c.id} {target} --resume \"...\"`)")
 
 
-def _check_accepted(c: Change, n: int, ask: Ask, b: Backlog, s: dict, code: Code, covers: list[str], rep: Report) -> dict[str, str]:
+def _check_accepted(c: Change, n: int, ask: Ask, repo: Repo, b: Backlog, s: dict, code: Code, covers: list[str], rep: Report) -> dict[str, str]:
     """What a person must accept by name: scenarios without a passing test, open Majors, stories without a change.
     Returns the open Majors by ID."""
-    gaps, failed = scenario_gaps(c, n, covers)
+    gaps, failed = test_gaps(c, n, covers)
+    if c.kind == "code":
+        more, broken = test_gaps(c, n, regression_due(c, b, n), "checks")
+        gaps, failed = {**more, **gaps}, [*failed, *(x for x in broken if x not in failed)]
     for sc in failed:
         rep.err("tests", f"{sc} has a failing test; that can't be accepted")
     vf = c.verification_file(n)
     majors = {t.split()[0]: t for t in verifier_findings(read(vf), "major")} if vf.is_file() else {}
     untouched = {}
-    for sid in set(s["stories"]) - _signed_before(s):
+    for sid in set(s["stories"]) - _signed_before(s) if c.kind == "code" else ():
         paths = task_paths(b.stories[sid]) if sid in b.stories else []
         if not any(path_named(f, paths) for f in code):
             untouched[sid] = "none of its files changed"
     for kind, there, say in (("gap", {k: f"its test is {v}" if v == "missing" else "its test was skipped" for k, v in gaps.items()}, "tests"),
-                             ("finding", majors, c.rel(vf)), ("unchanged", untouched, "backlog.md")):
+                             ("finding", majors, c.rel(vf)), ("unchanged", untouched, "backlog.md"),
+                             ("security", security_gaps(c, repo, s, code, rep), "security")):
         given = ask.names(kind)
         for name, why in there.items():
             if name not in given:
-                rep.err(say, f"{name}: {why}. Correct it, or the user accepts it: --accept {kind}:{name} \"<reason>\"")
+                rep.err(say, f"{name}: {why}. Correct it, or the user accepts it: --accept {shlex.quote(f'{kind}:{name}')} \"<reason>\"")
         for name in given.keys() - there.keys():
             rep.err("--accept", f"{kind}:{name} is nothing that is open")
-    if ask.names("weaker"):
+    if ask.names("weaker") and c.kind != "spike":
         rep.err("--accept", "a weaker requirement is accepted when the design is agreed or approved")
     return majors
 
@@ -135,19 +172,6 @@ def _signed_before(sprint: dict) -> set[str]:
     out: set[str] = set()
     for run in sprint["history"]:
         out = set() if run["status"] == "rewound" else out | set(run["stories"]) if run["status"] in ("signed-off", "reopened") else out
-    return out
-
-
-def _ignore_lines(repo: Repo, s: dict, code: Code) -> list[str]:
-    """New lines in the ignore files of scanners: each one hides something from a check."""
-    began = start_of(s["began"])
-    out, before = [], {**repo.files(began.commit), **began.ahead}
-    for f, x in code.items():
-        if x and re.search(r"(^|/)(\.[\w.-]*ignore|[\w.-]*\.ignore|\.?trivyignore[\w.]*|\.?gitleaks[\w.]*|\.snyk)$", f):
-            was = before.get(f)
-            old = set(repo.run("cat-file", "blob", was.id).splitlines()) if was else set()
-            out += [f"new line in {f}: {ln.strip()}" for ln in repo.run("cat-file", "blob", x.id).splitlines()
-                    if ln.strip() and ln not in old and not ln.startswith("#")]
     return out
 
 

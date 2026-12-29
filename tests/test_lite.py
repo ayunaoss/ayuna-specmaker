@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from planning import milestone, plan, roadmap, row
 from support import (
     BACKLOG,
     CHANGES,
@@ -97,11 +98,16 @@ class Lite(unittest.TestCase):
         p.write(f"{C}/backlog.md", BACKLOG)
         six = LITE[6]
         for sections, why in (({6: six.replace("payments: no", "payments: yes")}, "Touches login"),
-                              ({4: "| ID | Question | Affects | Class | Answer |\n|---|---|---|---|---|\n| U1 | Fast enough? | AUTH-01 | spike | see probes/U1.md |\n"},
+                              ({4: "| ID | Question | Affects | Class | Answer |\n|---|---|---|---|---|\n| U1 | Fast enough? | AUTH-01 | spike | spike-speed answers it |\n"},
                                "U1 needs a spike")):
             with self.subTest(why):
                 p.edit(lambda st: st.update(phase="propose"))
                 record(p, sections={**SECTIONS, **sections})
+                if 4 in sections:
+                    self.assertIn("unknown U1: names no spike", self.refused("phase", CID, "accredit"))
+                    plan(p, roadmap(milestone("m1", row("spike-speed", gives="Spike: is it fast enough?"), row(CID, "spike-speed"))))
+                    self.assertIn("waits for spike-speed, which isn't archived yet", self.refused("phase", CID, "accredit"))
+                    continue
                 p.run("phase", CID, "accredit")
                 reviews(p)
                 p.run("phase", CID, "scrum")

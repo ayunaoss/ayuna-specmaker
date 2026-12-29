@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from planning import milestone, roadmap, row
 from support import BACKLOG, SPRINT, Project, approved, built, commit, design, ready, reviews, set_gates, sign, start
 
 from ayuna_specmaker import sizing
@@ -121,7 +122,7 @@ class SizesAndLimits(Base):
         self.check(True)
 
     def test_export_has_both_numbers_and_the_milestone_as_epic(self) -> None:
-        self.p.write("specmaker/roadmap.md", f"# Roadmap\n\n## Milestone: m1-identity\n- Goal: safe sessions.\n- Changes: {CID}\n")
+        self.p.write("specmaker/roadmap.md", roadmap(milestone("m1-identity", row(CID), goal="safe sessions.")))
         rows = list(csv.DictReader(io.StringIO(self.p.run("export", CID, "--format", "csv").stdout)))
         self.assertEqual([(r["type"], r["id"], r["parent"], r["points"], r["size"]) for r in rows[:3]],
                          [("Epic", "m1-identity", "", "", ""), ("Feature", CID, "m1-identity", "", ""), ("Story", "S1", CID, "3", "M")])

@@ -14,12 +14,14 @@ from ..files import path_named
 from ..git.compare import Signed, differ, in_order, latest, not_on, unsigned_in_pull_request
 from ..git.history import blobs
 from ..git.states import Files
+from ..roadmap import ROADMAP_FILE
+from ..rows import uncovered
 from ..util import STATE_FILE, Report, read
 from ..workspace import MASTER_PAGE_RE, Change, Workspace, active_sprint, decided, read_state
 from .pages import check_old_list, check_pages_written
 from .project import Project, change_folder, named
 
-LISTED = ("project.md", "roadmap.md")          # settings that no statement covers
+LISTED = ("project.md", ROADMAP_FILE)          # no statement covers the first, and signatures cover the second
 
 
 class Before(NamedTuple):
@@ -169,8 +171,10 @@ def _list_settings(p: Project, before: Before, rep: Report) -> None:
     for name in LISTED:
         old, new = before.ws.root / name, p.ws.root / name
         was, now = (read(f).splitlines() if f.is_file() else [] for f in (old, new))
-        if not old.is_file() and new.is_file():
+        if not old.is_file() and new.is_file() and name != ROADMAP_FILE:
             rep.warn(name, "is new; no statement covers it")
         elif was != now:
-            lines = [x for x in difflib.unified_diff(was, now, lineterm="", n=0) if x[:1] in "+-" and x[:3] not in ("+++", "---") and x[1:].strip()]
-            rep.warn(name, "was edited, and no statement covers it: " + " | ".join(lines))
+            lines = uncovered(p.ws) if name == ROADMAP_FILE else [
+                x for x in difflib.unified_diff(was, now, lineterm="", n=0) if x[:1] in "+-" and x[:3] not in ("+++", "---") and x[1:].strip()]
+            if lines or name != ROADMAP_FILE:
+                rep.warn(name, "was edited, and no statement covers it: " + " | ".join(lines))

@@ -8,6 +8,10 @@ import shlex
 from .documents import outside_boundary
 from .files import SCENARIO_ID_RE, skip_path, task_paths
 from .markdown import OPEN_BLOCK, scan, strip_comments, unclosed
+from .model.parts import regression_checks
+from .model.record import load_record
+from .plan_order import check_order
+from .rows import own_row
 from .sizing import (
     POINTS_SIZE,
     READ_CODE,
@@ -16,19 +20,19 @@ from .sizing import (
     smallest_plausible_size,
     sprint_capacity,
 )
-from .specs import delta_scenarios, removed_reqs
+from .specs import delta_scenarios, load_living, removed_reqs
+from .spikes import fixed_backlog
 from .system.contracts import breaking_users, contracts_in, undeclared_contracts
 from .system.delta import change_unowned, effective_system
 from .system.map import living_system, owner_of
-from .unknowns import design_unknowns
-from .util import ID_RE, Report, find_cycle, read
+from .util import ID_RE, Report, read
 from .workspace import Change
 
 EPIC_RE = re.compile(r"^##\s+(E\d+)\s*[-:—–]\s*(.+?)\s*$")
 FEAT_RE = re.compile(r"^###\s+(F\d+)\s*[-:—–]\s*(.+?)\s*$")
 STORY_RE = re.compile(r"^####\s+(S\d+)\s*[-:—–]\s*(.+?)\s*$")
 TASK_RE = re.compile(r"^\s*[-*]\s+\[([ xX~])\]\s+(T(\d+)\.(\d+))\b\s*(.*)$")
-FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type|Resolves|Size)\*\*\s*:\s*(.*)$", re.IGNORECASE)
+FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type|Repairs|Size)\*\*\s*:\s*(.*)$", re.IGNORECASE)
 H2_RE = re.compile(r"^##\s+")
 FIB = {1, 2, 3, 5, 8, 13}
 PRIORITIES = {"must", "should", "could", "won't", "wont"}
@@ -53,8 +57,9 @@ class Story:
         return re.findall(r"\b(" + ID_RE + r")\b(?!\.\d)", self.fields.get("removes", ""))
 
     @property
-    def resolves(self) -> list[str]:
-        return re.findall(r"\bU\d{1,3}\b", self.fields.get("resolves", ""))
+    def repairs(self) -> list[str]:
+        """Scenarios that are broken today, and work from this story on."""
+        return SCENARIO_ID_RE.findall(self.fields.get("repairs", ""))
 
     @property
     def size(self) -> str:
@@ -195,6 +200,10 @@ def check_limits(change: Change, b: Backlog, text: str) -> Report:
     if len(b.plan) > appetite:
         rep.err("backlog.md", f"the plan has {len(b.plan)} sprints, and the agreed appetite is {appetite}: cut the plan, "
                 f"or ask the user whether the change is worth more (`set {change.id} appetite {len(b.plan)}`)")
+    row = own_row(change)
+    if row and len(b.plan) > row.sprints:
+        rep.err("backlog.md", f"the plan has {len(b.plan)} sprints, and this feature's row of the roadmap says {row.sprints}: cut the plan, or agree with "
+                "the user to raise the row; `sign` shows the old and the new figure")
     for s in b.stories.values():
         files, contracts = footprint(change, s)
         least = smallest_plausible_size(files, contracts)
@@ -202,6 +211,17 @@ def check_limits(change: Change, b: Backlog, text: str) -> Report:
             rep.warn(f"backlog.md:{s.line} {s.id}", f"size {s.size} looks small for {files} file(s)"
                      + (f" and {contracts} contract(s)" if contracts else "") + f"; is it {least}?")
     return rep
+
+
+def regression_due(c: Change, b: Backlog, n: int) -> list[str]:
+    """What must work when sprint n is signed: the checks of section 2, and what is broken today from the sprint of the
+    story that repairs it."""
+    repaired: dict[str, int] = {}
+    for k, ids in b.plan.items():
+        for sc in (x for sid in ids if sid in b.stories for x in b.stories[sid].repairs):
+            repaired[sc] = max(k, repaired.get(sc, 0))
+    names = dict.fromkeys([*regression_checks(load_record(c))[0], *repaired])
+    return [x for x in names if repaired.get(x, 0) <= n]
 
 
 def footprint(change: Change, s: Story) -> tuple[int, int]:
@@ -235,6 +255,11 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
     b, prep = parse_backlog(read(f))
     for e in prep.errors:
         rep.err("backlog.md", e)
+    if change.kind == "spike":
+        if re.sub(r"\[[ xX~]\]", "[ ]", read(f)) != fixed_backlog(change):
+            rep.err("backlog.md", "a spike has one fixed story, and only its boxes are ticked: delete the file and run "
+                    f"`phase {change.id} scrum` again, or restore it from Git")
+        return rep, b
     if not b.stories:
         rep.err("backlog.md", "no stories found ('#### S1 - <story>')")
     # the roadmap milestone is the epic and the change the feature; where a plan has its own, none may be empty
@@ -244,7 +269,7 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
     for fid, (title, _) in b.features.items():
         if not any(st.feature == fid for st in b.stories.values()):
             rep.err("backlog.md", f"feature {fid} ({title}) has no stories")
-    scen = delta_scenarios(change)
+    scen, known = delta_scenarios(change), {sid for _, r in load_living(change.ws).values() for sid, _, _ in r.scenarios}
     removed = removed_reqs(change)
     removing: dict[str, list[str]] = {}
     covered: dict[str, list[str]] = {}
@@ -257,8 +282,8 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
             rep.warn(where, f"priority '{pri}' is not MoSCoW (Must/Should/Could/Won't)")
         wont = s.fields.get("priority", "").lower() in ("won't", "wont")
         stype = s.fields.get("type", "story").lower()
-        if not s.covers and not s.removes and stype not in ("enabler", "spike", "chore"):
-            rep.err(where, "**Covers** lists no scenario IDs (mark **Type**: enabler|spike|chore if it covers none, "
+        if not s.covers and not s.removes and stype not in ("enabler", "chore"):
+            rep.err(where, "**Covers** lists no scenario IDs (mark **Type**: enabler|chore if it covers none, "
                     "or list **Removes** for a story that deletes a requirement)")
         for rid in s.removes:
             if rid not in removed:
@@ -272,13 +297,11 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
                 covered.setdefault(sc, []).append(s.id)
             else:
                 wont_only.setdefault(sc, []).append(s.id)
-        for d in s.depends:
-            if d not in b.stories:
-                rep.err(where, f"depends on unknown story {d}")
-            if d == s.id:
-                rep.err(where, "depends on itself")
+        for sc in s.repairs:
+            if sc not in scen and sc not in known:
+                rep.err(where, f"**Repairs** {sc}, which neither the master design nor section 8 of the record has")
         if not s.tasks:
-            rep.err(where, "no tasks ('- [ ] T<story>.<n> <imperative> - files: <paths>')")
+            rep.err(where, "no tasks ('- [ ] T<story>.<n> <imperative> - files: <paths> - needs: none')")
         for tid, _, text, line in s.tasks:
             if not re.search(r"\bfiles?\s*:\s*[^\s-]", text, re.IGNORECASE):
                 rep.err(f"backlog.md:{line} {tid}", "task has no 'files:' boundary")
@@ -295,14 +318,10 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
         if rid not in removing:
             rep.err("backlog.md", f"removed requirement [{rid}] ({cap}) has no story that deletes its code and tests: "
                     f"add one with '**Removes**: {rid}'")
-    cycle = find_cycle({sid: s.depends for sid, s in b.stories.items()})
-    if cycle:
-        rep.err("backlog.md", "dependency cycle: " + " -> ".join(cycle))
-    # sprint plan
+    where_planned: dict[str, int] = {}
     if not b.plan:
         rep.err("backlog.md", "no '## Sprint Plan' table with rows '| 1 | <goal> | S1, S2 |'")
     else:
-        where_planned: dict[str, int] = {}
         for n, ids in sorted(b.plan.items()):
             if not ids:
                 rep.err("backlog.md", f"sprint {n} has no stories")
@@ -320,11 +339,8 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
             won = s.fields.get("priority", "").lower() in ("won't", "wont")
             if sid not in where_planned and not won:
                 rep.err("backlog.md", f"{sid} is not in any sprint (or mark **Priority**: Won't)")
-            for d in s.depends:
-                if sid in where_planned and d in where_planned and where_planned[d] > where_planned[sid]:
-                    rep.err("backlog.md", f"{sid} (sprint {where_planned[sid]}) depends on {d} (sprint {where_planned[d]})")
-        rep.extend(check_spikes(change, b, where_planned))
         rep.extend(check_limits(change, b, read(f)))
+    rep.extend(check_order(b, where_planned))
     for s in b.stories.values():
         if s.fields.get("priority", "").lower() in ("won't", "wont"):
             continue
@@ -358,55 +374,3 @@ def check_backlog(change: Change) -> tuple[Report, Backlog | None]:
                     rep.err("backlog.md", f"'{u}' uses '{key}', which this change breaks, but no task changes "
                             f"'{u}': add a story that updates it in this change")
     return rep, b
-
-
-def check_spikes(change: Change, b: Backlog, where_planned: dict[str, int]) -> Report:
-    """Unknowns of class spike are learned first: each has a spike story with **Resolves**, and the stories
-    that build what it affects depend on that spike and run in a later sprint."""
-    rep = Report()
-    register = {u.id: u for u in design_unknowns(change)}
-    resolved_by: dict[str, list[str]] = {}
-    # a story whose sprint is already signed off cannot be re-planned: it is history, not a plan
-    sprints = change.state["sprints"]
-    done_sprints = {int(n) for n, s in sprints.items() if s.get("status") == "signed-off"}
-    for s in b.stories.values():
-        where = f"backlog.md:{s.line} {s.id}"
-        wont = s.fields.get("priority", "").lower() in ("won't", "wont")
-        for uid in s.resolves:
-            u = register.get(uid)
-            if s.fields.get("type", "story").lower() != "spike":
-                rep.err(where, f"**Resolves** {uid}, but only a story of **Type**: spike resolves an unknown")
-            if u is None:
-                rep.err(where, f"**Resolves** {uid}, which the design's Unknowns register does not list")
-            elif u.cls != "spike":
-                rep.err(where, f"**Resolves** {uid}, whose class is '{u.cls}'; only class spike is left to a sprint "
-                     f"(a probe or resolve unknown is answered before accreditation). A spike's row keeps class "
-                     f"spike after it runs: write its outcome in the answer column")
-            elif not wont:
-                resolved_by.setdefault(uid, []).append(s.id)
-    first = min(b.plan) if b.plan else None
-    for uid, u in sorted(register.items()):
-        if u.cls != "spike":
-            continue
-        spikes = resolved_by.get(uid, [])
-        if not spikes:
-            rep.err("backlog.md", f"unknown {uid} is left to a spike, but no spike story lists '**Resolves**: {uid}'")
-            continue
-        when = min((where_planned[x] for x in spikes if x in where_planned), default=None)
-        if when is not None and first is not None and when != first:
-            rep.warn("backlog.md", f"the spike for {uid} ({', '.join(spikes)}) runs in sprint {when}; spikes belong "
-                     f"in sprint {first}, so later sprints are planned on what they learn")
-        reqs = set(u.requirements)
-        for s in b.stories.values():
-            if s.id in spikes or not reqs or s.fields.get("priority", "").lower() in ("won't", "wont"):
-                continue
-            hit = sorted({sc.rsplit(".", 1)[0] for sc in s.covers} & reqs)
-            if not hit or where_planned.get(s.id) in done_sprints:
-                continue
-            if not set(spikes) & set(s.depends):
-                rep.err("backlog.md", f"{s.id} builds {', '.join(hit)}, which unknown {uid} affects: add "
-                        f"'**Depends**: {spikes[0]}' so it waits for the spike")
-            if when is not None and s.id in where_planned and where_planned[s.id] <= when:
-                rep.err("backlog.md", f"{s.id} (sprint {where_planned[s.id]}) builds {', '.join(hit)}, which "
-                        f"unknown {uid} affects; plan it after the spike's sprint {when}")
-    return rep

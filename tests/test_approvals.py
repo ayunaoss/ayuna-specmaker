@@ -211,8 +211,8 @@ class Forgeries(unittest.TestCase):
                                           "reviews/sprint-01-verification.md"})
         self.assertEqual((s["seq"], s["line"], s["name"], s["by"]), (2, "1.0", "Alex Doe", "alex@example.com"))
         first = json.loads((self.p.change() / "approvals/001-design.json").read_text())
-        self.assertTrue({"reviews/design-r1.json", "reviews/design-r1-changes.md", "reviews/design-r1-accreditation.md",
-                         "reviews/accredit-r1-critic.md"} <= set(first["files"]))
+        self.assertTrue({"reviews/design-r2.json", "reviews/design-r2-changes.md", "reviews/design-r2-accreditation.md",
+                         "reviews/accredit-r2-critic.md", "reviews/accredit-r1-challenger.md"} <= set(first["files"]))
         self.assertTrue(any("results.xml" in g for g in first["design"]["gates"]))
 
     def test_every_field_of_change_json_that_a_statement_holds(self) -> None:
@@ -247,7 +247,7 @@ class Forgeries(unittest.TestCase):
                 self.bad(name)
 
     def test_evidence_and_ledger_never_change(self) -> None:
-        for name in ("reviews/accredit-r1-critic.md", "reviews/sprint-01-gates.json", "sprints/sprint-01.md"):
+        for name in ("reviews/accredit-r2-critic.md", "reviews/sprint-01-gates.json", "sprints/sprint-01.md"):
             with self.subTest(name):
                 f = self.p.change() / name
                 good = f.read_bytes()

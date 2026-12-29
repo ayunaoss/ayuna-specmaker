@@ -8,9 +8,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from planning import milestone, plan, roadmap, row
 from support import (
     BACKLOG,
-    FULL,
     Project,
     design,
     record,
@@ -24,48 +24,13 @@ HEADER = "| ID | Unknown | Affects | Class | Answer, assumption or tripwire |\n|
 
 
 def unknowns(body: str) -> dict[int, str]:
-    """Section 4 with this under Unknowns, and a file boundary that allows the spike."""
-    return {4: f"### Unknowns\n{body}\n\n### Risks\nClock skew between nodes.\n",
-            7: FULL[7].replace("`src/session.py`", "`src/session.py`, `tests/bench_session.py`")}
+    """Section 4 with this under Unknowns."""
+    return {4: f"### Unknowns\n{body}\n\n### Risks\nClock skew between nodes.\n"}
 
 
 def rows(text: str) -> dict[int, str]:
     return unknowns(HEADER + text)
 
-
-SPIKE_ROW = "| U1 | Does p99 stay under 50 ms? | AUTH-01 | spike | Assume yes; fallback: batch writes |\n"
-
-SPIKE_BACKLOG = """\
-# Backlog: session-expiry
-
-> **TL;DR** a spike, then the feature.
-
-## E1 - Idle sessions end
-
-### F1 - Expiry middleware
-
-#### S1 - As a developer, I want to measure the extra write, so that the design holds
-- **Points**: 2
-- **Priority**: Must
-- **Type**: spike
-- **Resolves**: U1
-- [ ] T1.1 Measure p99 with the extra write - files: tests/bench_session.py
-
-#### S2 - As a user, I want idle sessions to end, so that stolen cookies expire
-- **Covers**: AUTH-01.1, AUTH-01.2
-- **Points**: 3
-- **Priority**: Must
-- **Depends**: S1
-- [ ] T2.1 Write failing tests for AUTH-01.1, AUTH-01.2 - files: tests/test_session.py
-- [ ] T2.2 Implement idle check - files: src/session.py
-
-## Sprint Plan
-
-| Sprint | Goal | Stories | Points |
-|---|---|---|---|
-| 1 | The extra write is fast enough | S1 | 2 |
-| 2 | Idle sessions expire | S2 | 3 |
-"""
 
 
 class Register(unittest.TestCase):
@@ -131,12 +96,14 @@ class Register(unittest.TestCase):
         record(self.p, sections=rows("| U1 | Is a \\| b safe? | AUTH-01 | assume | Assumed yes; tripwire: logs |\n"))
         self.design_check()
 
-    def test_spike_must_name_real_requirements(self) -> None:
-        record(self.p, sections=rows("| U1 | Fast enough? | the session store design | spike | Assume yes; "
-                                            "fallback: batch |\n"))
-        self.assertIn("a spike's 'Affects' must name the requirement IDs", self.design_check(ok=False))
-        record(self.p, sections=rows("| U1 | Fast enough? | AUHT-01 | spike | Assume yes; fallback: batch |\n"))
-        self.assertIn("'Affects' names AUHT-01, which section 8 of the record doesn't define", self.design_check(ok=False))
+    def test_a_spike_is_a_change_that_this_feature_needs(self) -> None:
+        p, asks = self.p, "| U1 | Fast enough? | AUTH-01 | spike | spike-speed: it streams |\n"
+        record(p, sections=rows(asks))
+        self.assertIn("names no spike under 'Needs'", self.design_check(ok=False))
+        plan(p, roadmap(milestone("m1", row("spike-speed", gives="Spike: speed"), row("session-expiry", needs="spike-speed"))))
+        self.assertNotIn("names no spike", self.p.run("check", "session-expiry", "design", ok=None).stdout)
+        record(p, sections=rows(asks.replace("spike-speed", "spike-spee")))
+        self.assertIn("names no spike under 'Needs'", self.design_check(ok=False))
 
     def test_probe_notes_are_locked(self) -> None:
         p = self.p
@@ -149,41 +116,6 @@ class Register(unittest.TestCase):
         sign(p, "design")
         p.write(C + "probes/U1-store-ttl.md", "# Probe U1\n\n## Answer\n\nNo.\n")
         self.assertIn("probes/U1-store-ttl.md (modified)", p.run("status", "session-expiry").stdout)
-
-
-class SpikesFirst(unittest.TestCase):
-    def setUp(self) -> None:
-        self.p = p = Project()
-        start(p, branch="")
-        p.run("new", "session-expiry")
-        design(p, rows(SPIKE_ROW))
-        p.run("phase", "session-expiry", "accredit")
-        reviews(p)
-
-    def tearDown(self) -> None:
-        self.p.cleanup()
-
-    def backlog(self, text: str, ok: bool) -> str:
-        self.p.write(C + "backlog.md", text)
-        return self.p.run("check", "session-expiry", "backlog", ok=ok).stdout
-
-    def test_spike_story_and_order_are_enforced(self) -> None:
-        self.backlog(SPIKE_BACKLOG, ok=True)
-        self.assertIn("no spike story lists '**Resolves**: U1'",
-                      self.backlog(SPIKE_BACKLOG.replace("- **Resolves**: U1\n", ""), ok=False))
-        out = self.backlog(SPIKE_BACKLOG.replace("- **Depends**: S1\n", ""), ok=False)
-        self.assertIn("S2 builds AUTH-01, which unknown U1 affects: add '**Depends**: S1'", out)
-        same = SPIKE_BACKLOG.replace("| 1 | The extra write is fast enough | S1 | 2 |\n| 2 | Idle sessions expire | S2 | 3 |",
-                                     "| 1 | Measure, then expire | S1, S2 | 5 |")
-        self.assertIn("plan it after the spike's sprint 1", self.backlog(same, ok=False))
-        self.assertIn("only a story of **Type**: spike resolves an unknown",
-                      self.backlog(SPIKE_BACKLOG.replace("- **Type**: spike", "- **Type**: enabler"), ok=False))
-        self.assertIn("which the design's Unknowns register does not list",
-                      self.backlog(SPIKE_BACKLOG.replace("- **Resolves**: U1", "- **Resolves**: U1, U9"), ok=False))
-
-    def test_a_backlog_without_spikes_needs_none(self) -> None:
-        record(self.p, sections=unknowns("None - all read."))
-        self.backlog(BACKLOG, ok=True)
 
 
 class Escaped(unittest.TestCase):

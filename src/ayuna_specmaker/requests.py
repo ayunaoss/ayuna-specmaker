@@ -8,7 +8,8 @@ import re
 from .approvals.statement import approved, covered_by_sprint
 from .backlog import TASK_RE, parse_backlog
 from .files import scan_refs, task_paths
-from .specs import change_requirements, delta_scenarios, load_living
+from .rows import plan_now, started
+from .specs import change_requirements, delta_req_ids, delta_scenarios, load_living, removed_reqs
 from .system.contracts import change_contracts, contract_paths, contract_users, contracts_in
 from .system.delta import effective_system
 from .system.map import living_system, owner_of, system_dependents
@@ -108,17 +109,23 @@ def impact_report(c: Change, reqs_arg: list[str] | None) -> str:
     b = parse_backlog(read(c.p("backlog.md")))[0] if c.p("backlog.md").is_file() else None
     sprint_of = {sid: n for n, ids in (b.plan.items() if b else []) for sid in ids}
     sprints = c.state["sprints"]
-    scen = delta_scenarios(c)
+    scen, living, gone = delta_scenarios(c), load_living(c.ws), removed_reqs(c)
     lines = [f"# Impact: {c.id}", "", f"Generated {now()} by specmaker impact. Basis: {basis}.", ""]
     if not changed:
         files = [x for st in (b.stories.values() if b else []) for x in task_paths(st)]
-        return "\n".join(lines + ["No changed requirements.", ""] + impact_components(c, [], files)).rstrip() + "\n"
+        said = "No changed requirements." if now_h else (
+            "No requirement is designed yet. Name those that the idea touches, and this lists their scenarios, tests and open work: "
+            f"`impact {c.id} --reqs AUTH-01,AUTH-02` (`spec` shows all of them).")
+        return "\n".join([*lines, said, "", *impact_components(c, [], files), *_others(c, None)]).rstrip() + "\n"
     rows = ["| Requirement | Scenarios | Stories (sprint: status) | Files (from tasks) | Tests |", "|---|---|---|---|---|"]
     touched_sprints: dict[int, str] = {}
     all_scn: list[str] = []
     all_files: list[str] = []
     for rid in changed:
         scns = sorted(s for s in scen if s.rsplit(".", 1)[0] == rid)
+        if rid not in now_h or rid in gone:
+            scns = [x[0] for x in living[rid][1].scenarios] if rid in living else []
+        mark = " (removed)" if rid in gone or (rid not in now_h and rid in (old_h or {})) else "" if rid in now_h or rid in living else " (unknown)"
         stories = []
         files: list[str] = []
         if b:
@@ -133,7 +140,7 @@ def impact_report(c: Change, reqs_arg: list[str] | None) -> str:
                         touched_sprints[n] = status
         all_scn += scns
         all_files += files
-        rows.append(f"| {rid}{'' if rid in now_h else ' (removed)'} | {', '.join(scns) or '-'} | "
+        rows.append(f"| {rid}{mark} | {', '.join(scns) or '-'} | "
                     f"{'<br>'.join(stories) or '-'} | {'<br>'.join(sorted(set(files))) or '-'} | {{tests:{rid}}} |")
     refs = scan_refs(c.ws, sorted(set(all_scn)))
     text = "\n".join(rows)
@@ -143,6 +150,7 @@ def impact_report(c: Change, reqs_arg: list[str] | None) -> str:
     lines.append(text)
     lines.append("")
     lines += impact_components(c, changed, all_files)
+    lines += _others(c, changed)
     done = sorted(n for n, st in touched_sprints.items() if st == "signed-off")
     live = sorted(n for n, st in touched_sprints.items() if st in ("active", "interrupted"))
     lines.append("## Summary")
@@ -158,6 +166,16 @@ def impact_report(c: Change, reqs_arg: list[str] | None) -> str:
     else:
         lines.append("- No implemented work is affected; no rewind needed")
     return "\n".join(lines) + "\n"
+
+
+def _others(c: Change, reqs: list[str] | None) -> list[str]:
+    """Open changes that touch these requirements (None: all open ones), and what the roadmap still plans."""
+    touch = {x: [r for r in delta_req_ids(c.ws.change(x)) if reqs is None or r in reqs] for x in c.ws.change_ids() if x != c.id}
+    rows = plan_now(c.ws).rows
+    planned = [f"  - {x}: {row.gives}" for x, row in rows.items() if x != c.feature and not started(c.ws, x)]
+    others = [f"  - {x}" + (f": {', '.join(found)}" if found else "") for x, found in touch.items() if found or reqs is None]
+    return ["## Open and planned work", "", "- Open changes" + (" that touch the same:" if reqs else ":") + ("" if others else " none"), *others,
+            "- Planned features, to compare by hand:" + ("" if planned else " none"), *planned, ""]
 
 
 def impact_components(c: Change, reqs: list[str], files: list[str]) -> list[str]:

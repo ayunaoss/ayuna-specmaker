@@ -8,8 +8,9 @@ from ..backlog import check_backlog, sprint_load
 from ..markdown import strip_comments
 from ..model.record import decisions, load_record
 from ..specs import removed_reqs
+from ..spikes import results_needed
 from ..system.contracts import change_contracts
-from ..unknowns import design_unknowns
+from ..unknowns import design_unknowns, spikes_named
 from ..util import Report
 from ..workspace import Change
 from .reviews import SENSITIVE_RE
@@ -20,7 +21,7 @@ LITE_POINTS = 5
 def check_lite(c: Change) -> Report:
     """Checked with the go-ahead, and again before every signature: the design and the plan can change in between."""
     rep = Report()
-    if c.track != "lite" or c.kind == "docs":
+    if c.track != "lite" or c.kind != "code":
         return rep
     to = (f"put that back, or take it in as a request (`cr add`, `ask {c.id} request ... --outcome amend`), `amend`, and then "
           f"`set {c.id} track full`" if c.state["approval"] else f"`set {c.id} track full`")
@@ -41,8 +42,9 @@ def lite_problems(c: Change) -> list[str]:
         out.append(f"it changes the contract {', '.join(keys)}")
     if gone := sorted(removed_reqs(c)):
         out.append(f"it removes {', '.join(gone)}")
-    if spikes := [u.id for u in design_unknowns(c) if u.cls == "spike"]:
-        out.append(f"{', '.join(spikes)} needs a spike")
+    done = {r.spike for r in results_needed(c)}
+    if open_ := [u.id for u in design_unknowns(c) if u.cls == "spike" and not done & set(spikes_named(c, u))]:
+        out.append(f"{', '.join(open_)} needs a spike that isn't finished")
     if SENSITIVE_RE.search(text) or not re.search(r"(?im)^\W*Touches login, secrets, personal data or payments\W*:\W*no\b", text):
         out.append("section 6 doesn't say 'Touches login, secrets, personal data or payments: no'")
     return out

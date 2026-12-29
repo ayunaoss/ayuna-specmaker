@@ -16,7 +16,7 @@ from ..util import Report, die, read, write_text
 from ..workspace import Change, decided
 
 PENDING = "pending.json"
-ACCEPTS = {"design": ("weaker",), "sprint": ("weaker", "gap", "finding", "unchanged"), "drop": ("unchanged",),
+ACCEPTS = {"design": ("weaker",), "sprint": ("weaker", "gap", "finding", "unchanged", "security"), "drop": ("unchanged",),
            "early": ("early-code",), "agreed": ("weaker", "early-code")}
 
 
@@ -43,9 +43,9 @@ class Ask(Strict):
 def one_at_a_time(c: Change, repo: Repo) -> Report:
     """Directly on main nothing keeps the code of two changes apart, so only one is built there at a time (design 8.5)."""
     rep = Report()
-    if not decided(c) and repo.on_main():
+    if not decided(c) and repo.on_main() and c.kind != "spike":          # a spike builds nothing, so it runs beside any other
         for cid in c.ws.change_ids():
-            if cid != c.id and decided(c.ws.change(cid)):
+            if cid != c.id and decided(c.ws.change(cid)) and c.ws.change(cid).kind != "spike":
                 rep.err("main", f"'{cid}' is approved and not archived yet, and directly on main only one change is built at a time: finish it, "
                         "or work in a branch")
     return rep

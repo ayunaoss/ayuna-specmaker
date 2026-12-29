@@ -40,7 +40,7 @@ def check_unsigned(c: Change, accept: list[list[str]] | None, command: str) -> t
             latest = max((int(n) for n, s in c.state["sprints"].items() if s["status"] == "signed-off"), default=1)
             rep.err("code", f"nobody signed the content of {', '.join(left[:20])}: put it back, or run the last sprint again "
                     f"(`sprint-start {c.id} {latest}`)" if c.kind == "code" else
-                    f"a docs change builds nothing, but {', '.join(left[:20])} changed: put it back")
+                    f"a {c.kind} change builds nothing, but {', '.join(left[:20])} changed: put it back")
         elif not given:
             rep.err("code", "the work moved between a branch and main, so Git can't tell whose changes these are:\n    "
                     + "\n    ".join(left[:40]) + f"\n  Revert what is this change's, or the user accepts the rest: `{command} "

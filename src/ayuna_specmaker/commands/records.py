@@ -235,9 +235,10 @@ def cmd_roadmap(a: argparse.Namespace) -> int:
     for p in progress:
         flag = "done" if p["done"] else "CURRENT" if p["current"] else "open"
         print(f"{p['name']}  {flag}  {p['archived']}/{p['total']} archived  - {p['goal']}")
-        for r in p["changes"]:
+        for r in p["features"]:
             said = r["phase"] if r["state"] == "active" else r["state"] + (f" ({r['folder']})" if r.get("folder") else "")
-            print(f"  {r['id']:40s} {said}" + (f", as {r['attempt']}" if r.get("attempt") else ""))
+            print(f"  {r['id']:40s} {said}" + (f", as {r['attempt']}" if r.get("attempt") else "")
+                  + f"  {r['priority']}, {r['sprints']} sprint(s)" + (f", needs {', '.join(r['needs'])}" if r["needs"] else ""))
     for line in rep.errors:
         print(f"ERROR {line}")
     for line in rep.warnings:

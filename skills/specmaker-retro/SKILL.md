@@ -93,7 +93,7 @@ reviewer, one signature, and no sprint runs again.
 2. Only after the user has seen the dry-run and says yes, run `archive <id>`.
    An earlier "update the design" or "finish the retro" is not that yes, because
    the user had not yet seen what will change. The script:
-   - refuses if a `depends_on` change is not archived, a question still waits for a
+   - refuses if a question still waits for a
      signature, or code changed after the last one (`--accept early-code:all "<reason>"`
      when the user keeps it)
    - refuses if a block this change modifies or removes was changed in the

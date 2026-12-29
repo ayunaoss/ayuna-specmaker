@@ -11,14 +11,13 @@ from pydantic import ValidationError
 
 from ..git.compare import Signed, Start
 from ..git.states import Content
-from ..model.state import Code, Kept, Point, Strict, first_problem
+from ..model.state import Code, Kept, Point, Row, Strict, first_problem
 from ..workspace import Change, Workspace, git
 from .signature import sig_file
 
 LINE = "1.0"                            # the version line. Statements of one line are read by all its releases
 NAME_RE = re.compile(r"(\d{3,})-([a-z]+)\.json")
 ACTIONS = Literal["design", "sprint", "request", "rewind", "amend", "mode", "baseline", "drop"]
-ACCEPT_TYPES = ("weaker", "gap", "finding", "unchanged", "early-code")
 
 
 class Settings(Strict):
@@ -38,7 +37,7 @@ class Grown(Strict):
 
 
 class Accepted(Strict):
-    type: Literal["weaker", "gap", "finding", "unchanged", "early-code"]
+    type: Literal["weaker", "gap", "finding", "unchanged", "security", "early-code"]
     name: str
     reason: str
 
@@ -55,9 +54,22 @@ class DesignPart(Strict):
     sprints: dict[str, list[str]]
     sizes: dict[str, str]
     gates: list[str]                    # the lines of the quality gates
+    impact: str                         # the ledger entry in which the user confirmed section 2
+    row: Row | None                     # its own row of the roadmap
     early: Code
     changed: list[str]                  # what is new since the last signature: design, plan, appetite
     wording_only: bool = False
+
+
+class RoadmapPart(Strict):
+    """What a signature changes in the roadmap. A drop holds its row as it is."""
+
+    rows: dict[str, Row | None]         # feature -> its row; None: taken out
+    goals: dict[str, str | None]        # milestone -> its goal; None: taken out
+    milestones: list[str]               # all of them, in order
+    order: list[str]                    # all features, in the order the script worked out
+    total: int                          # sprints of the whole roadmap
+    before: int                         # the same before this signature
 
 
 class Departure(Strict):
@@ -77,6 +89,8 @@ class SprintPart(Strict):
     code_read: list[str]
     requirements: dict[str, str]        # those that its stories cover, with their fingerprints
     scenarios: dict[str, str]           # scenario -> outcome of its tests
+    checks: dict[str, str]              # what must keep working -> outcome of its tests
+    answer: str | None = None           # a spike: the fingerprint of its Answer section
     departures: list[Departure]         # all that are still open, also from earlier sprints
     early: Code
 
@@ -127,6 +141,7 @@ class Statement(Strict):
     files: dict[str, str]               # evidence that never changes later -> SHA-256
     design: DesignPart | None = None
     sprint: SprintPart | None = None
+    roadmap: RoadmapPart | None = None
     request: RequestPart | None = None
     rewind: RewindPart | None = None
     amendment: int | None = None        # `ask amend`: the index of the one it allows

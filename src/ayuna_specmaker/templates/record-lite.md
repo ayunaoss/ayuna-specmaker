@@ -19,15 +19,20 @@
 
 ## 2. Impact
 
-<!-- At most 500 words. Requirements, scenarios, components, contracts and files this touches; what must keep working
-     (scenarios or tests); who needs a notice; decisions and open changes it touches. Otherwise: none, because ... -->
+<!-- At most 500 words. Requirements, scenarios, components, contracts and files (in backticks) this touches; who
+     needs a notice; decisions and open changes it touches. The user confirms it before anything else is written.
+     Otherwise: none, because ... When something existing is touched, add "### Must keep working":
+- AUTH-01.1: why, or - `exact name of a test`: why -->
 
 ## 3. Challenge
 
-<!-- At most 500 words.
+<!-- At most 500 words. Every goal and requirement earns its place.
+     "None found" says where you looked. What is dropped also goes to the non-goals. -->
+
 | Requirement | Goal | Without it | Simpler or existing option checked | Outcome, with the reason if kept against a challenge |
 |---|---|---|---|---|
-     Contradictions: with the master, an accepted decision or the ledger, and how each was settled. -->
+
+<!-- With the master, an accepted decision or the ledger, and how each was settled: -->
 
 Contradictions:
 
@@ -58,6 +63,10 @@ Contradictions:
      No decision? Write: none, because ... -->
 
 New dependencies or services:
+
+<!-- Each one has its security check:
+| Dependency | Source | Known weaknesses | Licence | Reach | Pinning | Checked on |
+|---|---|---|---|---|---|---| -->
 
 Touches login, secrets, personal data or payments:
 

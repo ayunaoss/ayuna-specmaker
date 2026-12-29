@@ -7,10 +7,10 @@ import re
 
 from ..model.design_files import design_digests
 from ..model.ledger import accepted_as, agreed_entries, agreement, entries, ledger_prefix
-from ..model.record import WHERE
+from ..model.record import WHERE, answer_digest, record_path
 from ..requests import OUTCOME_STATUS
 from ..sizing import max_amendments
-from ..util import Report, sha256
+from ..util import Report, read, sha256
 from ..workspace import Change
 from .signature import sig_file, verify_signature
 from .signers import signers_file
@@ -115,7 +115,7 @@ def _check_design(c: Change, ok: Said, rep: Report) -> None:
         return
     d = s.model_dump()
     _differs(rep, "the approval of the design", last.name, {
-        **{k: (a[k], d["design"][k]) for k in ("lock", "base", "requirements", "plan", "early")},
+        **{k: (a[k], d["design"][k]) for k in ("lock", "base", "requirements", "plan", "row", "early")},
         "by": (a["by"], s.name), "at": (a["at"], s.at), "appetite": (a["appetite"], s.settings.appetite),
         "amendments": (rounds, s.design.amendments), "track": (c.track, s.settings.track), "kind": (c.kind, s.settings.kind),
         "skip_specs": (c.state["skip_specs"], s.settings.skip_specs)})
@@ -210,6 +210,10 @@ def _check_rest(c: Change, ok: Said, rep: Report) -> None:
         s = said.get(kept["statement"]) if kept else None
         if s and ((kept["by"], kept["at"]) != (s.name, s.at) or kept.get("reason", s.reason) != s.reason):
             rep.err("change.json", f"its {what} doesn't say what {kept['statement']} says: it was edited by hand")
+    answers = [(x, s.sprint.answer) for x, s in ok if s.sprint and s.sprint.answer]
+    f = record_path(c.ws, c.id)
+    if answers and c.state["sprints"].get("1", {}).get("status") == "signed-off" and f.is_file() and answer_digest(read(f)) != answers[-1][1]:
+        rep.err("record", f"its Answer differs from what {answers[-1][0].name} covers: restore it from Git")
     noted = "\n".join(text for _, kind, _, text in entries(c) if kind == "accepted")
     for f, content in c.state["accepted_code"].items():
         if not re.search(rf"[\[,] ?{re.escape(accepted_as(f, content))}[\],]", noted):

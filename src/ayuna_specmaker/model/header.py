@@ -51,7 +51,7 @@ def status_of(change: Change) -> str:
     if st.get("dropped"):
         return DROPPED
     if change.phase == "archived":
-        return "Settled" if st["kind"] == "docs" else "Built"
+        return "Built" if st["kind"] == "code" else "Settled"
     if st["approval"]:
         return APPROVED if st["approval"]["status"] == "approved" else AGREED
     return AMENDED if st.get("amendments") else DRAFT
@@ -68,7 +68,7 @@ def build_head(change: Change) -> str:
     amended = (st.get("amendments") or [{}])[-1].get("reason", "")
     rows = {
         "Status": status,
-        "Kind": "docs" if st["kind"] == "docs" else "code",
+        "Kind": st["kind"],
         "Epic": st.get("epic") or "",
         "Feature": st.get("attempt_of") or change.id,
         "Approved by": by,

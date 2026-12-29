@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from planning import milestone, planned, roadmap, row
 from support import (
     ADD_REQUIREMENT,
     BACKLOG,
@@ -221,7 +222,7 @@ class Drop(Case):
 
     def test_a_feature_is_started_again_under_a_new_id(self) -> None:
         p = self.p
-        p.write("specmaker/roadmap.md", "# R\n\n## Milestone: m1-a\n- Goal: x\n- Changes: idea\n\n## Milestone: m2-b\n- Goal: y\n- Changes: next\n")
+        planned(p, "the-plan", roadmap(milestone("m1-a", row("idea")), milestone("m2-b", row("next", needs="idea"))))
         self.approve("idea")
         self.assertIn("only a dropped feature", p.run("new", "idea", "--again", ok=False).stderr)
         self.assertIn("was never started", p.run("new", "other", "--again", ok=False).stderr)
@@ -229,32 +230,43 @@ class Drop(Case):
         self.assertRegex(p.run("roadmap").stdout, r"idea\s+dropped")
         self.assertIn("an ID is used once", p.run("new", "idea", ok=False).stderr)
         self.commit()
-        p.sh("git checkout -qb both")           # on main itself only one change is built at a time
-        docs_to_retro(p, "next", ADD_REQUIREMENT)
-        p.run("set", "next", "depends_on", "idea")
-        self.assertIn("change 'idea' was dropped, so what this change needs isn't there", p.run("archive", "next", ok=False).stdout)
+        merge = "git checkout -q main && git merge -q both && git checkout -q both"
+        p.sh("git branch -M main && git checkout -qb both")
+        p.run("new", "next", "--track", "lite", "--kind", "docs")
+        record(p, "next", {8: ADD_REQUIREMENT})
+        p.run("phase", "next", "accredit")
+        reviews(p, "next")
+
+        def waits(why: str) -> None:
+            self.assertIn(why, p.run("ask", "next", "design", ok=False).stdout)
+        waits("'idea' was dropped: start it again")
         p.run("new", "idea", "--again", "--track", "lite")
         self.assertIn("| Feature | idea |", self.head("idea-2"))
         self.assertIn("| Epic | m1-a |", self.head("idea-2"))
         self.assertRegex(p.run("roadmap").stdout, r"idea\s+propose, as idea-2")
-        self.assertIn("change 'idea-2' must be archived first", p.run("archive", "next", ok=False).stdout)
+        waits("'idea-2' isn't archived yet")
         p.run("set", "idea-2", "kind", "docs")
         self.approve("idea-2", {8: NO_TOPICS + on_page("identity/session", requirement("AUTH-09"))}, new=False)
         self.drop("idea-2")
         p.run("new", "idea-2", "--again", "--track", "lite")                 # any attempt names the feature
-        p.run("set", "idea-3", "kind", "docs")
         self.approve("idea-3", {8: NO_TOPICS + on_page("identity/session", requirement("AUTH-09"))}, new=False)
         p.run("phase", "idea-3", "retro")
         p.write("specmaker/changes/idea-3/retro.md", "# R\n")
         self.commit()
         self.assertIn("milestone 'm1-a' complete", p.run("archive", "idea-3").stdout)
-        p.run("archive", "next")
+        self.commit()
+        waits("'idea-3' is archived here, and not on main yet")
+        p.sh(merge)
+        sign(p, "design", cid="next")
 
     def test_a_missing_need_is_named(self) -> None:
         p = self.p
-        docs_to_retro(p, "next", ADD_REQUIREMENT)
-        p.run("set", "next", "depends_on", "nowhere")
-        self.assertIn("nowhere", p.run("archive", "next", ok=False).stdout)
+        planned(p, "the-plan", roadmap(milestone("m1", row("next", needs="nowhere"), row("nowhere"))))
+        p.run("new", "next", "--track", "lite", "--kind", "docs")
+        record(p, "next", {8: ADD_REQUIREMENT})
+        p.run("phase", "next", "accredit")
+        reviews(p, "next")
+        self.assertIn("'nowhere' was never started", p.run("ask", "next", "design", ok=False).stdout)
 
 
 class StartingAgain(Case):

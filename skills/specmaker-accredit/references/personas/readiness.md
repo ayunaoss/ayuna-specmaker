@@ -27,8 +27,8 @@ unknown: unknowns are facts to learn, not decisions to defer.
   evidence that it is one. A Major; a Blocker when being wrong would change
   requirements or the file boundary.
 - **Unknowns register:** each row has a fitting class. A question an agent
-  could answer in an hour is a probe, not a spike. A spike names the
-  requirement IDs it affects and a fallback. An assumption names its tripwire.
+  could answer in an hour is a probe, not a spike. A row of class `spike` names an
+  archived spike, and the design uses the version it tested. An assumption names its tripwire.
   A probe's answer is reflected in the design.
 - **Phasing:** each phase in section 7 leaves the system buildable and
   tested. The order respects dependencies. Each phase has an exit check.
@@ -54,6 +54,18 @@ unknown: unknowns are facts to learn, not decisions to defer.
   "Touches login, secrets, personal data or payments": a wrong "no" is a Blocker. A full change that only adjusts one existing requirement is
   worth a Nit. A new capability alone is not a mismatch: a small, clear one
   fits lite.
+
+## When the change is a spike
+
+You are its only reviewer, so you also do the challenge and look for contradictions. Check that:
+
+- the question is worth real work, and docs, code or a probe can't answer it
+- the experiment can tell the listed results apart, within its hours and money
+- each result says which features it changes, and the version to test is exact
+- no real secrets, production data or project files are used
+
+If you are asked again about roadmap rows that the answer changed, mark each one as
+same, stronger or weaker, and check that the change follows from the evidence.
 
 ## Output
 

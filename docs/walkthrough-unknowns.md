@@ -8,8 +8,8 @@ surprises from reopening finished work:
 - every unknown is written down, with what depends on it
 - the ones an agent can answer in an hour are answered **before** the design
   is locked, by reading code or running a probe
-- the ones only a sprint can answer run **first**, so nothing is built on a
-  guess
+- the ones that need real work become a **spike**, a small change of its own that
+  comes first, so nothing is designed on a guess
 - the one nobody saw coming is recorded, costs one amendment, and becomes a
   lesson
 
@@ -24,7 +24,7 @@ signs each decision with an SSH key.
 |---|---|
 | in ideate or propose | an edit to a draft |
 | by a probe before the design is approved | an hour of agent time and an edit |
-| by a spike in sprint 1, before the stories that depend on it | a short sprint; at worst an amendment with nothing built on it yet |
+| by a spike before the design is approved | a small change of a few hours, and an edit |
 | in a later sprint, after code was built on a guess | a change request, an amendment, a new review, a new approval, and every signed sprint built on it runs again |
 
 The last row is where agentic speed is lost. Everything below pushes unknowns
@@ -46,16 +46,21 @@ each answer as a row of section 4 of the record, with a class:
 
 - **resolve**: someone or something already knows. Read the code or ask.
 - **probe**: an experiment can answer it in about an hour, before the lock.
-- **spike**: only a running sprint can answer it. U3 needs real phones, and
-  Priya, who owns the mobile apps.
+- **spike**: it needs real work. U3 needs real phones, and Priya, who owns the
+  mobile apps.
 - **assume**: cheap if wrong. It gets a tripwire instead of work.
 
-The answers can wait for the propose phase, so the check only warns:
+Before the agent shapes any of this, Alex confirms the impact: no existing page or file
+changes. After that the answers can wait for the propose phase, so the check only warns:
 
 ```text
 $ S new share-notes --track full
 created specmaker/changes/share-notes/ (track=full, phase=ideate)
 record: docs/design/decisions/share-notes.md
+...
+
+$ S impact share-notes --confirm "Yes, that is all it touches."
+L-002: the user confirmed section 2; if it changes, it is confirmed again
 
 $ S check share-notes record
 == record: PASS (0 error(s), 4 warning(s))
@@ -63,6 +68,10 @@ $ S check share-notes record
   WARN    record unknown U2: no answer yet: settle it before accreditation (the answer the probe found)
 ...
 ```
+
+Ideate ends with the **challenger**, a fresh reviewer who argues against every goal.
+"Why must the owner withdraw a link, if links could expire?" Dana wants it at once, so
+it stays, with that reason on record.
 
 ## 2. Propose: settle what can be settled now
 
@@ -75,13 +84,13 @@ the reader in. That answer becomes decision D1 ("share links are their own
 tokens") and a ledger entry.
 
 **U2, probe.** The design for revoking links depends on what sign-out does.
-The register names the probe note before the probe has run, so the design check
-holds:
+The design check names what is still open:
 
 ```text
 $ S check share-notes design
-== design: FAIL (1 error(s), 0 warning(s))
+== design: FAIL (2 error(s), 0 warning(s))
   ERROR   record unknown U2: class probe needs a probe note: probes/U2-<slug>.md with a '## Answer' section
+  ERROR   record unknown U3: names no spike under 'Needs' in this feature's row of the roadmap: start it with `new spike-<what> --kind spike`, and add it there and here
 ```
 
 The agent writes a throwaway script under `probes/U2/`, never in `src/`, and
@@ -96,76 +105,136 @@ second token after sign_out: valid for u1
 Signing out ends one session, not all of them, so revoking a link cannot
 ride on sign-out. The agent records method, findings, answer and effect on
 the design in `probes/U2-sign-out-scope.md`, from the probe template, and
-SHARE-02 revokes per link. Twenty minutes, before anything is locked. The
-check now passes:
+SHARE-02 revokes per link. Twenty minutes, before anything is locked.
 
-```text
-$ S check share-notes design
-== design: PASS (0 error(s), 0 warning(s))
-```
-
-The warnings have gone too: every row has its answer. Rows are never removed, so
-the reviewers see what was asked and how it was settled.
-
-**U3, spike, and U4, assume.** These stay open, but not vague. The design is
-written on a stated assumption, with a way out:
+**U4, assume.** It stays open, but not vague. Its row says what shows that it is wrong:
 
 ```markdown
-| U3 | Does the token survive the mobile apps' in-app browser? | SHARE-01 | spike | Assumed: a path segment survives on iOS and Android. Fallback: a query parameter, which the server also reads |
 | U4 | Do teammates share links only inside the workspace? | NG2 | assume | Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches |
 ```
 
-The reviewers see the same table. The readiness reviewer accepts a
-registered unknown with its fallback. What it hunts for is a guess presented
-as a decision.
+Rows are never removed, so the reviewers see what was asked and how it was settled.
 
-## 3. Review and plan: one decision for both
+## 3. The spike: two hours before the design
+
+**U3, spike.** The form of the link depends on the answer, so the design waits for it.
+A spike is a change of its own. Its product is an answer, not code, and it brings its
+row for the roadmap along:
+
+```text
+$ S new spike-link-token --kind spike --title "Spike: does the token survive the in-app browsers?"
+created specmaker/changes/spike-link-token/ (kind=spike, track=lite, phase=propose)
+record: docs/design/decisions/spike-link-token.md
+roadmap.md: added the milestone 'm1-answers' with a row for 'spike-link-token'; correct both with the user
+...
+```
+
+The agent names the milestone with Alex, and `share-notes` gets a row that needs the spike:
+
+```markdown
+## Milestone: m1-sharing
+- Goal: a note is shared without copying it.
+
+| Feature | What it gives | Priority | Needs | Because | Risk | Sprints |
+|---|---|---|---|---|---|---|
+| spike-link-token | Spike: does the token survive the in-app browsers? | Must | none | | High | 1 |
+| share-notes | Read-only links to a note | Must | spike-link-token | The form of the link depends on the answer | Medium | 1 |
+```
+
+The record of the spike says before anyone starts what is tried, its limit, and what each
+result would mean. That way nobody explains the result away afterwards:
+
+```markdown
+### Limit
+
+- Hours: 2
+- Money: 0
+
+### Results
+
+| Result | What it means | Changes in the roadmap |
+|---|---|---|
+| survives | The token stays a path segment | none |
+| changed | The link carries it as a query parameter | share-notes |
+```
+
+One reviewer reads it. The backlog of a spike is always the same single story, so the
+script writes it, and Alex agrees in chat:
+
+```text
+$ S phase spike-link-token scrum
+== gate accredit -> scrum: PASS (0 error(s), 0 warning(s))
+backlog.md has the one fixed story of a spike
+...
+
+$ S phase spike-link-token sprint --agreed "Yes, two hours with Priya's phones."
+== gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
+agreed in chat, not signed (L-002): the signature after the sprint confirms it
+...
+```
+
+Priya opens a test link in both apps. The server log goes into the `experiment/` folder of the
+change, and the result into the Answer section of its record. Then Alex signs once:
+
+```text
+$ S ask spike-link-token sprint 1
+== ask sprint: PASS (0 error(s), 0 warning(s))
+To decide: sprint 1 of spike-link-token, and with it the design
+...
+  experiment: at most 2 hour(s), money: 0; possible results: survives, changed
+...
+  the answer: survives
+    Both apps delivered the full path (experiment/server-log.txt). Android dropped a `#fragment`, so a link must not use one.
+    To repeat it, open any `/s/<token>` link in both apps and read the log of the test server.
+...
+  changed files: 0
+...
+
+$ S sign spike-link-token --approve --by Alex
+...
+sprint 1 of spike-link-token, and with it the design: approved by Alex
+...
+```
+
+`share-notes` can only use that answer once the spike is archived on main. Had the token been
+changed on the way, the same signature would have covered the corrected row of
+`share-notes`.
+
+## 4. Review and plan: one decision for both
 
 The record says that sharing touches login ("a link opens a note without signing
 in"), so the script adds a security reviewer to the project's `quick` preset:
 
 ```text
+$ S check share-notes design
+== design: PASS (0 error(s), 0 warning(s))
+
 $ S check share-notes design --prepare-review
 == design: PASS (0 error(s), 0 warning(s))
-round 1, version c5e9184de74d146e: 0 item(s) to mark
-list: specmaker/changes/share-notes/reviews/design-r1-changes.md
-  reviewer consistency -> reviews/accredit-r1-consistency.md
-  reviewer readiness -> reviews/accredit-r1-readiness.md
-  reviewer security -> reviews/accredit-r1-security.md
+round 2, version 602b495e7f90aa10: 4 item(s) to mark
+list: specmaker/changes/share-notes/reviews/design-r2-changes.md
+  reviewer consistency -> reviews/accredit-r2-consistency.md
+  reviewer readiness -> reviews/accredit-r2-readiness.md
+  reviewer security -> reviews/accredit-r2-security.md
 ...
 ```
 
-The list has nothing to mark, because everything in the design is new. The three
-reviewers find no Blocker, and the change moves on to the plan. Nobody has
-approved anything yet: Alex will decide on the design and the plan together.
+The list names what ideate had already settled and now reads differently, such as the
+answers in the register. The three reviewers find no Blocker, and the change moves on to the
+plan. Nobody has approved anything yet: Alex will decide on the design and the plan together.
 
-The agent's first plan puts everything in one sprint: the spike and the story
-that depends on its answer. `check` reads the register and refuses:
+Every story says what it needs, and so does every task. The agent's first plan forgets
+one, and the check refuses:
 
 ```text
 $ S check share-notes backlog
-== backlog: FAIL (2 error(s), 0 warning(s))
-  ERROR   backlog.md: S2 builds SHARE-01, which unknown U3 affects: add '**Depends**: S1' so it waits for the spike
-  ERROR   backlog.md: S2 (sprint 1) builds SHARE-01, which unknown U3 affects; plan it after the spike's sprint 1
+== backlog: FAIL (1 error(s), 1 warning(s))
+  ERROR   backlog.md:13 S2: has no '- **Depends**: ...' line: name the stories it needs, or write 'none'
+  WARN    backlog.md: S1 and S2 both change src/notes/sharing.py, tests/test_sharing.py: say under **Depends** which one goes first
 ```
 
-If the spike disproved U3 halfway through that sprint, S2's code would be
-built on the wrong link format. The fixed plan learns first:
-
-```markdown
-#### S1 - As the team, we want to know whether the token survives the in-app browser, so that links work on phones
-- **Type**: spike
-- **Resolves**: U3
-- [ ] T1.1 Open a test link in the iOS and Android apps; record what arrives - files: docs/share-links.md - owner: human
-
-| Sprint | Goal | Stories | Points |
-|---|---|---|---|
-| 1 | We know links work on phones | S1 | 2 |
-| 2 | Links open and revoke | S2, S3 | 5 |
-```
-
-S3 (revoke) is not affected by U3, so `check` lets it plan freely. Now the agent
-asks, and what Alex gets to see includes the assumption with its tripwire:
+Revoking needs a link to revoke, so S2 depends on S1. Now the agent asks, and what Alex
+gets to see includes the result of the spike and the assumption with its tripwire:
 
 ```text
 $ S check share-notes backlog
@@ -174,19 +243,26 @@ $ S check share-notes backlog
 $ S ask share-notes design
 == ask design: PASS (0 error(s), 0 warning(s))
 To decide: the design and plan of share-notes
-  new or changed: design, plan, appetite
+  new or changed: design, plan, appetite, roadmap
   design file: record
   design file: probes/U2-sign-out-scope.md
 ...
   Touches login, secrets, personal data or payments: yes. A link opens a note without signing in.
-  reviews: 1 round(s), preset quick, 3 report(s) in the last one
+  reviews: 2 round(s), preset quick, 3 report(s) in the last one
+...
+  challenge: G2, withdraw: Kept: Dana wants it withdrawn at once
+...
+  result of the spike spike-link-token: survives
   assumption U4: Do teammates share links only inside the workspace? - Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches
-  sprint 1: S1 (S, 1 file(s)) As the team, we want to know whether the token survives the in-app browser, so that links work on phones
+  sprint 1: S1 (M, 2 file(s)) As a teammate, I want to open a shared note, so that I can read it without an account
+  sprint 1: S2 (S, 2 file(s)) As an owner, I want to revoke a link, so that a leaked link stops working
+  roadmap: share-notes [m1-sharing] Read-only links to a note; Must, needs spike-link-token, risk Medium, 1 sprint(s)
 ...
   appetite: at most 3 sprint(s)
 ...
 
 $ S sign share-notes --approve --by Alex
+To decide: the design and plan of share-notes
 ...
 the design and plan of share-notes: approved by Alex
 2 design file(s) are locked; a later edit needs `amend`
@@ -208,40 +284,9 @@ share-notes: phase scrum -> sprint
 next: Start sprint 1: `sprint-start share-notes 1` (skill: specmaker-sprint).
 ```
 
-## 4. Sprint 1: the spike
+## 5. The unknown nobody listed
 
-The spike is a task for a person: Priya opens a test link in both apps and
-writes down what arrives (`docs/share-links.md`). Both apps keep the path;
-Android drops a `#fragment`, which the design never relied on. The assumption
-holds, and the answer goes in the ledger:
-
-```text
-$ S sprint-start share-notes 1
-share-notes: sprint 1 active with S1
-sprint file: sprints/sprint-01.md (create it from the sprint template)
-
-$ S ledger share-notes --kind answer "U3 (spike S1): a path segment survives both in-app browsers; the assumption holds and the plan stands."
-L-003 recorded
-
-$ S ask share-notes sprint 1
-== ask sprint: PASS (0 error(s), 0 warning(s))
-To decide: sprint 1 of share-notes
-  stories: S1
-  changed files: 1
-...
-
-$ S sign share-notes --approve --by Alex
-...
-sprint 1 of share-notes: approved by Alex
-...
-```
-
-Had the spike disproved U3, the fallback would have gone in through a blocker
-request before sprint 2 started, with no code built on the wrong format.
-
-## 5. Sprint 2: the unknown nobody listed
-
-As sprint 2 starts, Kim from the web team mentions that the web router
+As sprint 1 starts, Kim from the web team mentions that the web router
 lower-cases URL paths. The design fixed `secrets.token_urlsafe`, whose tokens
 mix upper and lower case: on the web, half the links would break. No one had
 asked how links are routed, so it was never in the register.
@@ -250,9 +295,10 @@ The agent records it as an **escaped** unknown. Because the fix contradicts
 the locked design, it is also a blocker change request, decided by a person:
 
 ```text
-$ S sprint-start share-notes 2
-share-notes: sprint 2 active with S2, S3
-sprint file: sprints/sprint-02.md (create it from the sprint template)
+$ S sprint-start share-notes 1
+share-notes: sprint 1 active with S1, S2
+in this order: S1, S2
+sprint file: sprints/sprint-01.md (create it from the sprint template)
 
 $ S ledger share-notes --kind escaped "The web router lower-cases URL paths (Kim, web team), so the mixed-case tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link."
 L-004 recorded
@@ -284,58 +330,62 @@ each item as same, stronger or weaker. Then Alex decides once more:
 ```text
 $ S check share-notes design --prepare-review
 == design: PASS (0 error(s), 0 warning(s))
-round 2, version 64ba27357f02f388: 2 item(s) to mark
-list: specmaker/changes/share-notes/reviews/design-r2-changes.md
+round 3, version cdc376301ef34968: 2 item(s) to mark
+list: specmaker/changes/share-notes/reviews/design-r3-changes.md
 ...
 
 $ S sign share-notes --approve --by Alex
 ...
-  reviews: 2 round(s), preset quick, 3 report(s) in the last one
+  reviews: 3 round(s), preset quick, 3 report(s) in the last one
 ...
 the design and plan of share-notes: approved by Alex
 ...
 
-$ S sprint-start share-notes 2
-share-notes: sprint 2 active with S2, S3 (run 2)
-sprint file: sprints/sprint-02-run2.md (create it from the sprint template)
+$ S sprint-start share-notes 1
+share-notes: sprint 1 active with S1, S2 (run 2)
+in this order: S1, S2
+sprint file: sprints/sprint-01-run2.md (create it from the sprint template)
 ```
 
-Sprint 1 stays signed, because no requirement it covers changed. Sprint 2 was
-interrupted, so it starts again as run 2, with evidence of its own.
+Sprint 1 was interrupted, so it starts again as run 2, with evidence of its own.
 The late unknown cost one amendment and one review round, and no rework,
-because no code had been built on it. With the stories that depend on it
-planned behind the spike, that is the usual case.
+because no code had been built on it.
 
-Sprint 2 then runs as normal: tests named with scenario IDs, the gates, a
-fresh verifier, a signature. S2 is of size M, so Alex also reads its code.
+The sprint then runs as normal: tests named with scenario IDs, the gates, a
+fresh verifier, a signature. S1 is of size M, so Alex also reads its code.
 `status` keeps the count:
 
 ```text
-$ S gates share-notes 2
+$ S gates share-notes 1
 --> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
     PASS
 ...
-PASS - recorded in reviews/sprint-02-run2-gates.json
+    PASS
+...
+    PASS
+PASS - recorded in reviews/sprint-01-run2-gates.json
 ...
 
-$ S ask share-notes sprint 2
+$ S ask share-notes sprint 1
+== ask sprint: PASS (0 error(s), 0 warning(s))
 ...
-  a person reads the code of S2 (M): git diff e95f346d76a55b93a08765273d2258efd4ec50f3 -- src/notes/sharing.py tests/test_sharing.py
+  a person reads the code of S1 (M): git diff 65496f75e9c56f37e9358570b1f1f74719c5b4ec -- src/notes/sharing.py tests/test_sharing.py
 ...
 
 $ S sign share-notes --approve --by Alex --code-read
 ...
-sprint 2 of share-notes: approved by Alex
+sprint 1 of share-notes: approved by Alex
 ...
 
 $ S status share-notes
 # share-notes - Share notes
   track full, phase SPRINT, decisions: unsigned
 ...
+  milestone: m1-sharing (1/2 archived, current)
   unknowns: 5 registered (2 resolve, 1 probe, 1 spike, 1 assume), 1/1 probes answered; escaped after the design: 1
-  backlog: 3/3 stories, 5/5 tasks, 2 sprint(s) planned
-  sprint 1: signed-off by Alex
-  sprint 2: signed-off by Alex (run 2)
+  backlog: 2/2 stories, 4/4 tasks, 1 sprint(s) planned
+...
+  sprint 1: signed-off by Alex (run 2)
   requests: 1 applied; amendments: 1
 ...
   next: All sprints are signed: `phase share-notes retro`.
@@ -357,18 +407,20 @@ added    areas/notes/sharing.md: Purpose
 added    areas/notes/sharing.md: Requirement: [SHARE-01] Open a shared note
 added    areas/notes/sharing.md: Requirement: [SHARE-02] Revoke a link
 ...
+milestone 'm1-sharing' complete
 ```
 
 ## What it cost, in decisions
 
 | Human decision | Count |
 |---|---|
+| The spike: agreed in chat, then signed with its answer | 1 signature |
 | Design and plan together | 2 (one after CR-001) |
 | Change request | 1 |
-| Sprint | 2 |
+| Sprint | 1 |
 
-Five decisions in total. Without the spike planned first, a disproved U3 would
-also have reopened a signed sprint, with its gates, verifier and signature again.
+Five signatures in total. Without the spike, an answer that disproved U3 during the
+sprint would have reopened the design, with its reviews, gates and signature again.
 
 ## In short
 
@@ -376,7 +428,7 @@ also have reopened a signed sprint, with its gates, verifier and signature again
   honest than one that hides them, and the reviewers treat it that way.
 - **Answer what an agent can answer before the lock.** U1 took a read, U2 a
   twenty-minute probe. Both would have been change requests later.
-- **Learn first, build second.** Spikes go in sprint 1, and `check` keeps the
-  stories that depend on them behind them.
+- **Learn first, design second.** A spike is a change of its own, and the design that
+  needs its answer can't be approved before the answer is on main.
 - **Count what escaped, and ask why.** Each escaped unknown turns into a
   propose-time question for the next change.

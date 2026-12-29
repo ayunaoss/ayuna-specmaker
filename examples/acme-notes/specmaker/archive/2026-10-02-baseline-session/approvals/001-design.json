@@ -6,7 +6,7 @@
   "prev": null,
   "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
   "change": "baseline-session",
-  "change_uid": "8ee803913d7c454ab07eecc3ea7959ac",
+  "change_uid": "42f9f8c7124544a79f529b34ac63a214",
   "epic": null,
   "feature": "baseline-session",
   "settings": {
@@ -17,7 +17,10 @@
     "skip_specs": false,
     "appetite": 1
   },
-  "ledger": null,
+  "ledger": {
+    "size": 254,
+    "sha256": "b8cf4006097a4e1763451a1dabb45447c2a7f16cf453962affdb21f40d9c40cf"
+  },
   "action": "design",
   "verdict": "approved",
   "wrong": null,
@@ -33,7 +36,7 @@
     "reviews/accredit-r1-readiness.md": "c5c5eea5632eb7d6f944b00b70968c2ed9bb9137c513aed55aae235e9898cfde",
     "reviews/design-r1-accreditation.md": "2a2444cdc08fc24414d3073352183cd3b5a44449ca6e43fcf0c9a567aa172623",
     "reviews/design-r1-changes.md": "afe752efd7a9098e39b5d4634c698324d07cf3e0934c5ef138c521a9b783059c",
-    "reviews/design-r1.json": "e4eb086001f67e9aba1a569b47160df5d00acfced7b0a142836e5e6a845431f6"
+    "reviews/design-r1.json": "ef1b98f7343e13524a57eae9c073e849627a9028bdec3adc9cc4d9087bfb2998"
   },
   "design": {
     "amendments": 0,
@@ -57,6 +60,8 @@
       "project.md/unit tests: `PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`",
       "project.md/byte-compile: `python3 -m compileall -q src`"
     ],
+    "impact": "L-001: Right, nothing but the description changes.",
+    "row": null,
     "early": {},
     "changed": [
       "design",
@@ -65,6 +70,7 @@
     "wording_only": false
   },
   "sprint": null,
+  "roadmap": null,
   "request": null,
   "rewind": null,
   "amendment": null,

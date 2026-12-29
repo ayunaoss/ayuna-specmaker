@@ -11,11 +11,11 @@ Format (the script parses it):
 - **Covers**: AREA-01.1, AREA-01.2   scenario IDs (acceptance criteria)
 - **Size**: M                        XS | S | M | L = 1, 2, 3, 5 points (or **Points**: 3 instead); XL is split
 - **Priority**: Must                 Must | Should | Could | Won't
-- **Depends**: S1                    optional
+- **Depends**: S1                    stories whose results it uses, or none
 - **Removes**: AREA-02               REMOVED requirement IDs whose code and tests this story deletes
-- **Type**: story                    story | enabler | spike | chore
-- **Resolves**: U3                    spike stories only: the design unknowns they answer
-- [ ] T<story>.<n> <imperative step> - files: path/a.ts, path/a.test.ts - owner: agent|human
+- **Type**: story                    story | enabler | chore
+- **Repairs**: AREA-01.2              a scenario under Must keep working that is broken now and passes from here on
+- [ ] T<story>.<n> <imperative step> - files: path/a.ts, path/a.test.ts - needs: T1.1 (or none) - owner: agent|human
 
 The epic is the roadmap milestone and the feature is this change. A large backlog may group its stories:
 ## E<n> - <group>    and under it    ### F<n> - <group>
@@ -27,9 +27,10 @@ The epic is the roadmap milestone and the feature is this change. A large backlo
 - **Covers**: <!-- AREA-01.1, AREA-01.2 -->
 - **Size**: M
 - **Priority**: Must
+- **Depends**: none
 - **Type**: story
-- [ ] T1.1 Write failing tests for <!-- AREA-01.1, AREA-01.2 --> - files: <!-- tests/... -->
-- [ ] T1.2 <!-- implement ... --> - files: <!-- src/... -->
+- [ ] T1.1 Write failing tests for <!-- AREA-01.1, AREA-01.2 --> - files: <!-- tests/... --> - needs: none
+- [ ] T1.2 <!-- implement ... --> - files: <!-- src/... --> - needs: T1.1
 
 ## Sprint Plan
 

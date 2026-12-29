@@ -14,8 +14,9 @@ from ..gates import check_gates_evidence
 from ..git.compare import Code
 from ..git.states import Repo
 from ..markdown import outline, sections, unclosed
-from ..model.design_files import unapproved
 from ..model.record import load_record
+from ..needs import unapproved
+from ..spikes import spike_mark
 from ..system.contracts import undeclared_contracts
 from ..system.delta import change_unowned
 from ..util import Report, find_section, has_content, read
@@ -74,6 +75,7 @@ def _check_file(c: Change, n: int, where: str, rep: Report) -> None:
 
 
 def _check_verifier(c: Change, n: int, code: Code, rep: Report) -> None:
+    mark = spike_mark(c) if c.kind == "spike" else fingerprint(code)
     vf = c.verification_file(n)
     where = c.rel(vf)
     if not vf.is_file():
@@ -86,8 +88,8 @@ def _check_verifier(c: Change, n: int, code: Code, rep: Report) -> None:
     elif verdict == "FAIL":
         rep.err(where, "verification verdict is FAIL")
     rep.extend(check_conformance(text, where, verdict))
-    if code_line(text) != fingerprint(code):
-        rep.err(where, f"needs the line '- Code: {fingerprint(code)}' that `gates` printed for this code"
+    if code_line(text) != mark:
+        rep.err(where, f"needs the line '- Code: {mark}' that `gates` printed for this code"
                 + (f"; it is about {code_line(text)}, so the code changed since: run a new verifier round" if code_line(text) else ""))
     blocks = {f"{page}#{b.key}" for page, b in load_record(c).changes}
     for page, key, title in departing(text):

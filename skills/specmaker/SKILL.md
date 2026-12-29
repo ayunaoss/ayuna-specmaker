@@ -42,7 +42,7 @@ phase). Read the others when they apply:
 - `recipes.md`: repair paths, dropping a change, adopting an existing codebase,
   starting again without `specmaker/`
 - `system-map.md`: a repository of many libraries, tools and applications
-- `roadmap.md`: milestones (epics) that group changes
+- `roadmap.md`: an idea with several features, and the order they are built in
 - `sizing.md`: story sizes, sprint limits and the stop rule
 
 ## The command
@@ -54,7 +54,7 @@ reports an error, fix the artifact; never work around the check.
 | Command | Purpose |
 |---|---|
 | `init` | Create the workspace and an empty master design (idempotent) |
-| `new <id> --track full\|lite [--appetite N]` | Start a change and its record; `--again` for a dropped feature |
+| `new <id> --track full\|lite [--kind ...]` | Start a change and its record; `--again` for a dropped feature |
 | `status [<id>]` | Phase, artifacts, lock, requests and the **next step** |
 | `check <id>` | Lint the change's artifacts; `check <id> design --prepare-review` starts a review round |
 | `phase <id> <next>` | Advance if the entry gate passes |
@@ -75,7 +75,7 @@ docs/design/                  the solution, complete on its own (`record-format.
   decisions/<id>.md           the record of each change, written with the user
 specmaker/                    the work and the proof
   project.md                  charter: stack, conventions, quality gates, who decides how
-  roadmap.md                  optional milestones (`roadmap.md`)
+  roadmap.md                  optional: milestones and their features, changed by signature
   changes/<id>/               change.json (script-owned), ledger.md, probes/, contracts/,
                               reviews/, approvals/, requests/, backlog.md, sprints/, retro.md
   archive/YYYY-MM-DD-<id>/
@@ -110,6 +110,13 @@ Only `archive` changes the master.
 | Skip | Typo, obvious small fix, dependency bump, no behaviour change | Just do it. If it changes behaviour the master describes, it is not a skip: use lite |
 | Lite | One capability, one sprint of at most 5 points, clear design. Not for costly decisions, contract changes, removed requirements, spikes, login, secrets, personal data or payments | `--track lite`: starts at propose, 2 reviewers, one signature at the end |
 | Full | Everything else | `--track full`: all six phases, a signature for the design with its plan and one per sprint |
+
+**A request to review, check or explain** gets one findings report. Then stop: no change
+until the user picks what to act on.
+
+**The kind** (`new --kind`) is `code`, unless the result is something else: `docs` describes
+code that exists; `roadmap` splits an idea with several features (`roadmap.md`); `spike`
+answers one question by real work (`unknowns.md`).
 
 Recommend one in a sentence or two, and let the user overrule it. Process that
 doesn't fit the change is the main reason teams drop spec-driven workflows.

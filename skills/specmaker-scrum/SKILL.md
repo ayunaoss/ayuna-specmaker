@@ -63,21 +63,23 @@ Copy `assets/templates/backlog.md` to `changes/<id>/backlog.md`.
   - `**Covers**`: the scenario IDs it makes pass. These are its acceptance
     criteria. Do not restate the scenarios; the IDs point to them.
   - `**Size**` (XS, S, M or L; `sizing.md`), `**Priority**` (MoSCoW) and
-    `**Depends**` (story IDs). A team that keeps `**Points**` may use them.
+    `**Depends**`: the stories whose results it uses, or `none`. A team that keeps
+    `**Points**` may use them.
   - `**Type**`: `story` (the default), `enabler` (infrastructure or a
-    refactor the stories need), `spike` (time-boxed learning, with a question
-    and a time box), or `chore`. Only non-story types may cover no scenario.
-  - `**Resolves**`: on a spike story, the unknown IDs it answers (`U3`).
+    refactor the stories need) or `chore`. Only non-story types may cover no scenario.
+  - `**Repairs**`: the scenario under Must keep working that is broken now and
+    passes from this story on.
   - `**Removes**`: requirement IDs this story deletes (`removed` in
     section 8). Its tasks delete the code and the tests that name the old
     scenarios. Every removed requirement needs such a story.
-- **Tasks** (`- [ ] T<story>.<n> <imperative> - files: <paths>`) are concrete
+- **Tasks** (`- [ ] T<story>.<n> <imperative> - files: <paths> - needs: T1.1`, or `needs: none`) are concrete
   steps: one clear action whose result can be checked. The paths must come from the file boundary
   (`check` refuses any other), and lie in a component, if there is a system
   map. A task asks for nothing the design lacks. Every user of a
   breaking contract gets a task that updates it in this change.
   Start each behaviour story with a task that writes the failing tests for its
-  scenarios, named with their IDs.
+  scenarios, named with their IDs. If something that must keep working has no test,
+  writing it is the first task.
 
 Number IDs in order through the file, and never renumber after the sprint phase
 has started.
@@ -85,13 +87,12 @@ has started.
 ### 3. Estimate and plan
 
 - Size each story by the effort to review and verify it, not to write it. XL
-  is refused: split it. Give a spike the size of its time box, and state the
-  time box.
+  is refused: split it.
 - **Stay within the appetite**, the sprints agreed for this change (`status`).
   If the design needs more, say so and let the user cut scope or raise it.
   Never add a sprint for work nobody approved.
-- **Spikes first** (`$SM/references/unknowns.md`): spike stories in sprint 1;
-  stories building what an unknown affects depend on its spike and come later.
+- **Risky stories early.** The script orders a sprint's stories: needs, then priority,
+  then the plan. A wrong need is corrected, never worked around.
 - Fill in the `## Sprint Plan` table. Map the record's phases to sprints in order. Keep
   dependencies in the same or an earlier sprint. Stay within capacity (`check`
   refuses more); it is a ceiling, not a target. Each sprint has a goal that a person
@@ -117,7 +118,8 @@ Implementation never starts from an incomplete or unapproved plan. The tree must
 whole (`check` rejects stories without tasks, tasks without files, and empty
 groups). Then one decision covers **the design, the plan and the appetite**. Show the
 user the record's path, the review result, each item marked weaker, the stories with
-their sizes, and the sprints.
+their sizes, and the sprints. Everything the feature `Needs` in the roadmap must be archived on
+main by now.
 
 - **Full:** run `ask <id> design`, with
   `--accept weaker:<item> "<their reason>"` for each weaker item they accept. It

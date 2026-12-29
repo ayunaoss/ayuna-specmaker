@@ -31,7 +31,7 @@ from 2026-11-17.
 
 - The fake clock (D2) made the 12-hour test run in milliseconds.
 - Two reviewers independently raised the precedence question, which made the
-  trade-off explicit (L-003) instead of accidental.
+  trade-off explicit (L-005) instead of accidental.
 
 ## What Hurt
 

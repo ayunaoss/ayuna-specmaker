@@ -6,7 +6,7 @@
   "prev": null,
   "repo": "2ac9d4bebc5e2bc7705a7175a1fdfa7817e66847",
   "change": "idle-session-timeout",
-  "change_uid": "592d54a7398347cb8f19c131a68b4244",
+  "change_uid": "f9243c90950f4b7682c64b9d79eb2849",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -18,8 +18,8 @@
     "appetite": 3
   },
   "ledger": {
-    "size": 1106,
-    "sha256": "86758429ef94c6a939e33d5f8090f844c63bb6300a92574e47a05890be46b667"
+    "size": 1438,
+    "sha256": "1a7c392a788b45cbce12a9c68488234e8e125012f227df690991d3d0089d731c"
   },
   "action": "design",
   "verdict": "approved",
@@ -32,21 +32,25 @@
   "agents": [],
   "accepted": [],
   "files": {
-    "reviews/accredit-r1-comprehension.md": "e4caf89463a1a10a7827acb0c4b6ddc0018f51428f47bee5622039920054c7d8",
-    "reviews/accredit-r1-consistency.md": "ab6ee304491846babdde2f3e379c018880ac375e677fdac121a739fb40c8d705",
-    "reviews/accredit-r1-readiness.md": "e645dd3d67a474b0c7f2c8a3f87929642476a09cbe543c46fe51f039f8f45f6a",
-    "reviews/accredit-r1-security.md": "8c500028f987a9b38b34936d4e58f9d1889c8e523c70e05c2bc6bb6dadce7d83",
-    "reviews/design-r1-accreditation.md": "c3baf085cd32243a6ee670956abb01c417d3459d0d4b89af06c738f632703f9f",
-    "reviews/design-r1-changes.md": "2d8d82716729b9d7d8b131bab752c53c7d353591f5011bd20eda6e5866055436",
-    "reviews/design-r1.json": "02845604a47417d28bcf2d291b79e099fb8d56ea454ce00b2891c3419b8ba3ab"
+    "reviews/accredit-r1-challenger.md": "cefdfd1fd9f73239c49bf5ee09a7cd731ad0a9f5dce0a91e62f8de8299946c05",
+    "reviews/accredit-r2-comprehension.md": "0de917722f69b312335094aad589cc02e0ad6bc574caaf35e556b400537937fc",
+    "reviews/accredit-r2-consistency.md": "79403058e421faaf38390fc9d2f1e5c98d12f971c0e08f0c77f4c751d2e4e1c4",
+    "reviews/accredit-r2-readiness.md": "f42b6c395c1d84f652578357a7ac0e0a8ca31daba3aacd34a526bc63d8290602",
+    "reviews/accredit-r2-security.md": "fc2f6fb319e59de49192f0968a6eb76a3b07f13627d97055999991bf41b50a5e",
+    "reviews/design-r1-changes.md": "bd7ec232d4f64e2b28b4f2ffcf670a0859eae424f91395fcef90979eea11b5cd",
+    "reviews/design-r1.json": "690930f688f81401146f22dbd2d7f3899433533d88893e8125c289fe2345974a",
+    "reviews/design-r2-accreditation.md": "3849e30439fbd0768302232c8f08f5f0fd417634cc2cc65e5f17652cc2b36927",
+    "reviews/design-r2-changes.md": "303f367bc3271f74e12bb99d632069294214a521b0b5e8d56a64969faa2c908a",
+    "reviews/design-r2.json": "47a937ec384f536b014e0686a5eed8a00b3ec39f3c973ac1555c229b54b7e6c2"
   },
   "design": {
     "amendments": 0,
     "reviewed": [
-      "c5b7696cf26b578c"
+      "26f53df53124739e",
+      "31023af5b77f265a"
     ],
     "lock": {
-      "record": "fdc2d5272df57ba404db0abcc2eff2bc096bdc7ac78a2c355ab88d3ad32976af"
+      "record": "64c2dc13198088be75dd80297572b66d81ff8af9d664ec20a19c68ff083f8138"
     },
     "base": {
       "areas/identity/session.md#SESS-02": "7e3a068821e0cb4585158f1fe764ed7ab8fb8b852112f9671418552f07f29cac",
@@ -57,7 +61,7 @@
       "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
       "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
     },
-    "plan": "132d8ce92049a1d63bdc2daf15156c8d5130985711d4ff45ede8a67d80091d41",
+    "plan": "eacee90ae67e73639696d7b8a855e2111e2d3134ca63e09f503a3ca0e136ea1d",
     "sprints": {
       "1": [
         "S3",
@@ -76,6 +80,8 @@
       "project.md/unit tests: `PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`",
       "project.md/byte-compile: `python3 -m compileall -q src`"
     ],
+    "impact": "L-003: Yes. Support knows that everyone signs in again after the release.",
+    "row": null,
     "early": {},
     "changed": [
       "design",
@@ -85,6 +91,7 @@
     "wording_only": false
   },
   "sprint": null,
+  "roadmap": null,
   "request": null,
   "rewind": null,
   "amendment": null,
@@ -92,7 +99,7 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "4d2752ebff7c6458bb11bf2b8433ce852bb6dec6",
+    "commit": "d34e60959c30bcb6b68562b36dd0a300588f7c19",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}

@@ -7,8 +7,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from planning import milestone, roadmap, row
 from support import (
     BACKLOG,
+    CHALLENGE,
     CHANGES,
     FULL,
     LITE,
@@ -38,6 +40,7 @@ COSTLY = ("### D1: Keep it in the cookie store\n- Why: x\n- Decided by: Ravi\n- 
 
 def key_decision(names: str) -> str:
     return f"\n## Page: README.md\n\n## Key decisions\n\n### Sessions\nChange: added\n\nKept in the cookie store ({names}).\n"
+ROW = "| AUTH-01 | G1 | Sessions never end | None found in the code | Kept |\n"
 
 
 class RecordCase(unittest.TestCase):
@@ -76,7 +79,7 @@ class FullRecord(RecordCase):
         self.refused({2: ""}, "section 2 (Impact) is empty")
         self.refused({2: "none\n"}, "says 'none' without the reason")
         self.fine({2: "None: nothing existing is touched.\n"})
-        for n, names in FIELDS["full"].items():
+        for n, names in ((n, x) for n, x in FIELDS["full"].items() if n in SECTIONS):
             for name in names:
                 heading = f"### {name.capitalize()}"
                 self.assertIn(heading, FULL[n])
@@ -86,9 +89,9 @@ class FullRecord(RecordCase):
         self.fine({5: FULL[5].replace("An absolute lifetime logs out active users.", "N/A: the store decides it.")})
 
     def test_contradictions_and_named_lines_are_never_blank(self) -> None:
-        self.refused({3: "All goals stay.\n\nContradictions:\n"}, "the line 'Contradictions:'")
-        self.refused({3: "All goals stay.\n"}, "the line 'Contradictions:'")
-        self.fine({3: "All goals stay.\n\nContradictions: L-003 said 20 minutes; Ravi settled 30\n"})
+        self.refused({3: CHALLENGE + ROW + "\nContradictions:\n"}, "the line 'Contradictions:'")
+        self.refused({3: CHALLENGE + ROW}, "the line 'Contradictions:'")
+        self.fine({3: CHALLENGE + ROW + "\nContradictions: L-003 said 20 minutes; Ravi settled 30\n"})
         self.refused({6: FULL[6].replace("New dependencies or services: none", "New dependencies or services:")},
                      "the line 'New dependencies or services:'")
         self.refused({6: FULL[6].replace("data or payments: no", "data or payments: maybe")}, "must say yes or no")
@@ -170,7 +173,7 @@ class FullRecord(RecordCase):
         def rows() -> dict[str, str]:
             return read_head(f.read_text())[1]
         self.assertEqual(rows(), {"Status": "Draft", "Kind": "code", "Feature": "session-expiry"})
-        p.write("specmaker/roadmap.md", "# R\n\n## Milestone: m1-login\n- Goal: x\n- Changes: session-expiry\n")
+        p.write("specmaker/roadmap.md", roadmap(milestone("m1-login", row("session-expiry"))))
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         body = f.read_text().split("## 1.")[1]
@@ -229,7 +232,7 @@ class LiteRecord(RecordCase):
     track = "lite"
 
     def test_short_by_design(self) -> None:
-        good = {**LITE, 8: NO_TOPICS + on_page("a", requirement("A-01"), new=True)}
+        good = {**LITE, 3: CHALLENGE + ROW.replace("AUTH", "A") + "\nContradictions: none\n", 8: NO_TOPICS + on_page("a", requirement("A-01"), new=True)}
         self.fine(good)
         for n in SECTIONS:
             self.refused({**good, n: ""}, "section 6 lists no decision" if n == 6 else f"section {n} ({SECTIONS[n]}) is empty")
@@ -258,7 +261,7 @@ class Templates(unittest.TestCase):
             text = (PACKAGE / f"templates/record-{track}.md").read_text()
             r = parse_record(text)
             self.assertEqual((list(r.sections), r.odd, r.changes), (list(SECTIONS), (), ()), track)
-            for n, words in WORDS.items():
+            for n, words in ((n, w) for n, w in WORDS.items() if n in SECTIONS):
                 self.assertIn(f"At most {words} words", r.text(n), (track, n))
             for n, names in FIELDS[track].items():
                 for name in names:

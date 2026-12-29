@@ -108,6 +108,7 @@ class Requests(Base):
         st = p.state()
         self.assertEqual((st["phase"], st["requests"][cid]["status"], st["sprints"]["1"]["status"]), ("ideate", "applying", "interrupted"))
         self.assertEqual(st["sprints"]["1"]["carried"], ["src/session.py", "tests/test_session.py"])
+        reviews(p)
         p.run("phase", CID, "propose")
         redesign(p, 15)
         self.assertEqual(p.state()["requests"][cid]["status"], "applied")
@@ -196,7 +197,7 @@ class Amendments(Base):
         self.assertIn("THE DESIGN CHANGED", p.run("status", CID).stdout)
         self.assertIn("--wording-only for a pure wording fix", self.refused("ask", CID, "design"))
         reviews(p, wording=True)
-        self.assertFalse(list(p.change().glob("reviews/accredit-r2-critic.md")))            # consistency alone
+        self.assertFalse(list(p.change().glob("reviews/accredit-r3-critic.md")))            # consistency alone
         out = sign(p, "design", "--wording-only").stdout
         self.assertNotIn("REOPENED", out)
         p.run("audit", "--allow-unsigned")
@@ -211,7 +212,7 @@ class Amendments(Base):
         self.assertIn("AUTH-01.2 (gone)", out)
         f.write_text(good.replace("30 minutes after", "40 minutes after"))
         for mark in ("weaker", "stronger"):
-            for x in p.change().glob("reviews/accredit-r[23]-*"):
+            for x in p.change().glob("reviews/accredit-r[34]-*"):
                 x.unlink()
             reviews(p, mark=mark, wording=True)
             self.assertIn(f"as {mark}, so this is no wording fix", self.refused("ask", CID, "design", "--wording-only"))
@@ -270,6 +271,7 @@ class Tracks(unittest.TestCase):
         self.assertIn("phase ideate -> propose", p.run("set", "x", "track", "lite").stdout)
         p.run("set", "x", "track", "full")
         record(p, "x", {6: "", 7: "", 8: ""})
+        reviews(p, "x")
         p.run("phase", "x", "propose")
         p.run("set", "x", "track", "lite")
         self.assertNotIn("->", p.run("set", "x", "track", "full").stdout)      # ideate was finished once
@@ -280,7 +282,7 @@ class Tracks(unittest.TestCase):
         p.run("new", "x", "--track", "lite")
         for key, value, why in (("kind", "x", "kind must be"), ("preset", "x", "preset must be"), ("appetite", "0", "whole number"),
                                 ("appetite", "2 sprints", "whole number"), ("mode", "x", "mode must be"), ("epic", "x", "settable keys"),
-                                ("docs_only", "true", "settable keys"), ("depends_on", "x", "itself")):
+                                ("docs_only", "true", "settable keys"), ("depends_on", "x", "settable keys")):
             self.assertIn(why, p.run("set", "x", key, value, ok=False).stderr, (key, value))
         p.run("set", "x", "preset", "deep")
         self.assertIn("a change may only get a stronger review", p.run("set", "x", "preset", "wrong", ok=False).stderr)

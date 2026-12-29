@@ -9,11 +9,13 @@ from ..util import Report, read, sha256
 from ..workspace import Change
 from .record import WHERE, body_digest, record_path
 
+BUILDS = ("code", "spike")             # the kinds that have a plan and a sprint
+
 
 def design_digests(change: Change) -> dict[str, str]:
     """Name -> fingerprint. The header isn't part of it: the script writes that."""
     f = record_path(change.ws, change.id)
-    out = {WHERE: body_digest(read(f))} if f.is_file() else {}
+    out = {WHERE: body_digest(read(f), change.kind == "spike")} if f.is_file() else {}
     files = sorted(change.p("probes").glob("*.md"))      # the answers the reviewers relied on, not the probe code
     files += sorted(x for x in change.p("contracts").rglob("*") if x.is_file())
     return out | {change.rel(x): sha256(x) for x in files}
@@ -32,7 +34,7 @@ def lock_drift(change: Change) -> list[str]:
 def plan_digest(c: Change) -> str | None:
     """Fingerprint of backlog.md without its ticks: progress is no change of the plan."""
     f = c.p("backlog.md")
-    if c.kind == "docs" or not f.is_file():
+    if c.kind not in BUILDS or not f.is_file():
         return None
     text = re.sub(r"(?m)^(\s*[-*]\s+)\[[xX~]\]", r"\1[ ]", read(f))
     return hashlib.sha256(text.encode()).hexdigest()

@@ -10,7 +10,9 @@ from datetime import datetime
 from ..approvals.statement import content, signed_code, signed_work, start_of
 from ..git.compare import Code, Signed, Start, changed_after, in_order, is_code, last_signed, not_on, others_since, own_files
 from ..git.states import Content, Files, NoComparison, Repo
-from ..util import STATE_FILE, die, digest
+from ..model.attempts import archived_changes
+from ..model.record import decisions, parse_record, record_path, split_record
+from ..util import STATE_FILE, die, digest, read
 from ..workspace import Change, Workspace
 
 
@@ -91,6 +93,32 @@ def kept(repo: Repo, code: Code) -> dict[str, dict | None]:
         blob = None if x.mode == "160000" else repo.run("cat-file", "blob", x.id).encode("utf-8", "surrogateescape")
         return {"mode": x.mode, "id": x.id, "sha256": hashlib.sha256(blob).hexdigest() if blob is not None else None}
     return {f: one(x) if x else None for f, x in sorted(code.items())}
+
+
+def design_edits(c: Change, repo: Repo, start: Start) -> list[str]:
+    """Files in docs/design/ that differ from the start, for a change that may write only its own record. The drafts of
+    other open changes are theirs, and what is as on main came from there."""
+    before, now = repo.files(start.commit), repo.files_on_disk()
+    top = c.ws.design.relative_to(c.ws.project).as_posix() + "/"
+    # on a branch also as main has it now, or had it when it was merged last
+    fine = [before, *([] if repo.on_main() else [repo.files(repo.main()), repo.files(repo.meets_main())])]
+    changed = {f for f in before.keys() | now.keys() if f.startswith(top) and all(now.get(f) != x.get(f) for x in fine)}
+    return sorted(changed - {f"{top}decisions/{x}.md" for x in (*c.ws.change_ids(), c.id)} - {top + f for f in _written_since(c.ws, before)})
+
+
+def _written_since(ws: Workspace, before: Files) -> set[str]:
+    """What the archives that are new since then may have written in docs/design/. `audit` checks how."""
+    folder, out = ws.archive.relative_to(ws.project).as_posix(), set[str]()
+    for cid, name, state in archived_changes(ws):
+        if f"{folder}/{name}/{STATE_FILE}" in before:
+            continue
+        out.add(f"decisions/{cid}.md")
+        if not state.get("dropped") and (f := record_path(ws, cid)).is_file():
+            record = parse_record(split_record(read(f))[1])
+            pages = {page for page, _ in record.changes}
+            out |= pages | ({"README.md"} if pages else set())
+            out |= {f"decisions/{x}.md" for d in decisions(record) for x, _ in d.supersedes}
+    return out
 
 
 def uncommitted(repo: Repo) -> list[str]:

@@ -19,11 +19,12 @@ from ..model.blocks import COMPONENTS
 from ..model.design_files import lock_drift
 from ..model.master import load_master
 from ..model.record import decisions, load_record, record_path
-from ..model.versions import changes_file, keep_version, of_this_count, versions
-from ..phases import design_report, next_step
+from ..model.versions import changes_file, keep_version, of_this_count, stage_of, versions
+from ..phases import design_report, next_step, review_report
 from ..roadmap import living_roadmap, milestone_of, roadmap_progress
 from ..sizing import overdue, sprint_capacity, stopped_work, waiting_work
 from ..specs import delta_req_ids
+from ..spikes import story_hours
 from ..system.check import check_system
 from ..unknowns import check_unknowns, unknowns_summary
 from ..util import PHASES, Report, die, read
@@ -40,10 +41,10 @@ def cmd_status(a: argparse.Namespace) -> int:
     progress = roadmap_progress(ws, living_roadmap(ws)[0])
     for cid in ids:
         c = ws.change(cid)
-        files = {n: c.p(n).is_file() for n in ("backlog.md", "retro.md")}
+        files = {n: c.p(n).is_file() for n in (("backlog.md", "retro.md") if c.kind != "roadmap" else ())}
         files = {"record": record_path(ws, c.id).is_file(), **files}
         info = {
-            "id": c.id, "title": c.state["title"], "track": c.track, "phase": c.phase,
+            "id": c.id, "title": c.state["title"], "kind": c.kind, "track": c.track, "phase": c.phase,
             "artifacts": {**files, "requirements": len(delta_req_ids(c)),
                           "decisions": len(decisions(load_record(c))),
                           "reviews": sorted(p.name for p in c.p("reviews").glob("*.md")) if c.p("reviews").is_dir() else []},
@@ -62,7 +63,7 @@ def cmd_status(a: argparse.Namespace) -> int:
         unk = unknowns_summary(c)
         if unk:
             info["unknowns"] = unk
-        info["appetite"] = c.state["appetite"]
+        info["appetite"] = c.state["appetite"] if c.kind != "roadmap" else None
         act = active_sprint(c)
         info["stopped"] = [{"target": k, "reason": why} for k, why in
                            (stopped_work(c.state["sprints"][act]) if act else [])]
@@ -80,7 +81,7 @@ def cmd_status(a: argparse.Namespace) -> int:
                 info["waiting"] = [{"target": k, "for": what} for k, what in waiting_work(c.state["sprints"][act])
                                    if k in b.stories and not b.stories[k].done]
                 info["stopped"] += [{"target": k, "reason": why} for k, why in overdue(
-                    ws, c.state["sprints"][act], [s.id for s in b.stories.values() if not s.done and s.id in b.plan.get(int(act), [])])]
+                    c.state["sprints"][act], [s.id for s in b.stories.values() if not s.done and s.id in b.plan.get(int(act), [])], story_hours(c))]
             info["backlog"]["capacity"] = sprint_capacity(c, read(c.p("backlog.md")))[0]
         payload.append(info)
     if a.json:
@@ -88,7 +89,7 @@ def cmd_status(a: argparse.Namespace) -> int:
         return 0
     for info in payload:
         print(f"# {info['id']} - {info['title']}")
-        print(f"  track {info['track']}, phase {info['phase'].upper()}, decisions: {info['mode']}")
+        print(f"  {'' if info['kind'] == 'code' else 'kind ' + info['kind'] + ', '}track {info['track']}, phase {info['phase'].upper()}, decisions: {info['mode']}")
         art = info["artifacts"]
         print("  artifacts: " + ", ".join(
             [f"{k}{'' if v else ' (missing)'}" for k, v in art.items() if isinstance(v, bool)]
@@ -157,9 +158,9 @@ def prepare_review(c: Change, wording_only: bool) -> int:
     """Keep the design as it is for this round, and list what changed for the reviewers (design 5.1)."""
     if wording_only and not (c.state["approval"] and lock_drift(c)):
         die("--wording-only is for an approved design whose text was edited")
-    if c.state["approval"] and not wording_only:
+    if c.state["approval"] and not wording_only and stage_of(c) != "answer":
         die("the design is approved: `amend` before it is changed, or --wording-only for a pure wording fix")
-    rep = design_report(c)
+    rep = review_report(c)
     print(rep.render("design"))
     if not rep.ok:
         print("correct this first, so that the reviewers don't spend their time on it")
@@ -173,6 +174,8 @@ def prepare_review(c: Change, wording_only: bool) -> int:
     if len(count) > 3:
         print("two re-review rounds are over: the reviewers report only the marks and defects that the last edit caused; "
               "the user decides on anything else")
+    if stage_of(c) == "ideate":
+        print("the challenger argues against what sections 1 to 5 ask for; a finding is a Major at most, and the user decides")
     if not wording_only and "security" in lenses_of(c):
         print("security takes part, because of the preset, or of what section 6 says")
     return 0

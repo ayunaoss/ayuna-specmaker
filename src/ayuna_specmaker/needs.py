@@ -1,0 +1,102 @@
+"""What must hold before a change is built on others: its row of the roadmap, the features it needs, and the text of
+the master that its design was written against (design 4.1, 4.4)."""
+
+from __future__ import annotations
+
+from .git.states import Repo
+from .model.attempts import attempts, newest
+from .model.design_files import unapproved as unapproved_files
+from .model.master import base_hashes
+from .roadmap import ROADMAP_FILE, check_roadmap, living_roadmap
+from .rows import own_edits, own_row, plan_now
+from .spikes import is_spike
+from .util import STATE_FILE, Report
+from .workspace import Change
+
+
+def check_row(c: Change) -> Report:
+    """The roadmap can be read, and has a row for this feature when it must."""
+    rep = Report()
+    if not (c.ws.root / ROADMAP_FILE).is_file():
+        return rep
+    for e in check_roadmap(c.ws).errors:
+        rep.err(ROADMAP_FILE, e.removeprefix(f"{ROADMAP_FILE} ").removeprefix(f"{ROADMAP_FILE}: "))
+    if not own_row(c) and living_roadmap(c.ws)[0] and (c.kind == "spike" or (c.kind == "code" and c.track == "full")):
+        rep.err(ROADMAP_FILE, f"has no row for '{c.feature}': add it, agree with the user about its priority, needs, risk and sprints, and the "
+                "signature of this change covers it")
+    return rep
+
+
+def unmet_needs(c: Change, repo: Repo) -> list[str]:
+    """Why a feature that this one needs isn't there yet. It must be archived on main, and not dropped."""
+    row, found, out = own_row(c), attempts(c.ws), []
+    for name in row.needs if row else ():
+        a = newest(found, name)
+        if a is None:
+            what = " (`--kind spike`)" if is_spike(c.ws, name, plan_now(c.ws).rows) else ""
+            out.append(f"'{name}' was never started{what}: it is built first, or the row is wrong and `Needs` is corrected")
+        elif a.state == "active":
+            out.append(f"'{a.id}' isn't archived yet, and its real result replaces a guess: finish it first")
+        elif a.state != "archived":
+            out.append(f"'{a.id}' was {'dropped' if a.state == 'dropped' else 'never built'}: start it again (`new {name} --again`), or correct `Needs`")
+        elif a.folder and (c.ws.archive / a.folder / STATE_FILE).relative_to(c.ws.project).as_posix() not in _main(repo):
+            out.append(f"'{a.id}' is archived here, and not on main yet: merge it first")
+    return out
+
+
+def _main(repo: Repo) -> set[str]:
+    return set(repo.files("HEAD" if repo.on_main() else repo.main()))
+
+
+def check_needs(c: Change, repo: Repo) -> Report:
+    rep = Report()
+    for why in unmet_needs(c, repo):
+        rep.err("needs", why)
+    return rep
+
+
+def row_changed(c: Change) -> bool:
+    a, now = c.state["approval"], own_row(c)
+    return bool(a) and a["row"] != (now.model_dump() if now else None)
+
+
+def _signed_rows(c: Change) -> bool:
+    return bool(c.state["approval"]) and (c.kind == "roadmap" or (c.kind == "spike" and c.state["sprints"].get("1", {}).get("status") == "signed-off"))
+
+
+def _may_edit(c: Change) -> bool:
+    """An open change whose signature will cover edits of any row."""
+    return c.kind in ("roadmap", "spike") and not _signed_rows(c)
+
+
+def edited_after(c: Change) -> str:
+    """What to do about rows that a finished `roadmap` change or spike signed, and that differ now; "" when none does."""
+    if not _signed_rows(c) or any(_may_edit(c.ws.change(x)) for x in c.ws.change_ids() if x != c.id) or not (edits := own_edits(c)):
+        return ""
+    return f"changed after '{c.id}' was signed ({', '.join(edits)}): put it back, and sign it with a new change of kind `roadmap`"
+
+
+def unapproved(c: Change) -> Report:
+    """What nobody approved or agreed to: the design, the plan, the appetite or its row of the roadmap."""
+    rep = unapproved_files(c)
+    if c.phase == "archived":           # its row can go on: a new attempt or a `roadmap` change signs it again
+        return rep
+    if why := edited_after(c):
+        rep.err(ROADMAP_FILE, why)
+    # the rows that the answer of a spike changes are signed with it, its own among them
+    if c.kind != "spike" and row_changed(c):
+        rep.err(ROADMAP_FILE, f"the row of '{c.feature}' changed after it was {c.state['approval']['status']}: put it back, or `ask {c.id} design`, "
+                f"then a person runs `sign {c.id}`")
+    return rep
+
+
+def check_drift(c: Change) -> Report:
+    """Blocks of the master that changed since the design was approved."""
+    rep = Report()
+    base, now = (c.state["approval"] or {}).get("base", {}), base_hashes(c)
+    for name, old in base.items():
+        if now.get(name) != old:
+            page, _, block = name.partition("#")
+            rep.err("base drift", f"'{block}' on {page} changed since the design was approved (another change archived?); take it in as a request "
+                    f"(`cr add`, `ask {c.id} request ... --outcome amend`), `amend`, and update section 8 against the current text")
+    return rep

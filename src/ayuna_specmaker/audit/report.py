@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import re
 
-from ..approvals.statement import Link, Statement, approved, chain
+from ..approvals.statement import Link, RoadmapPart, Statement, approved, chain
 from ..checks.verifier import verification_verdict
 from ..model.header import status_of
 from ..model.ledger import FINDING_KINDS, entries
+from ..model.parts import DEPENDENCY_COLUMNS, dependency_checks
 from ..model.record import decisions, load_record
 from ..unknowns import design_unknowns
 from ..util import read
@@ -21,6 +22,7 @@ NOT_COVERED = (
     "times: a statement says when it was signed, and only the commit on main shows when it was there",
     "approvals on the Git host, and whether author and approver are different people",
     "results of reviews, tests and gates: they are self-reported, so run the listed gates again on the merged commit",
+    "security: a gate that passes means its scanner found nothing, and nothing more",
 )
 LIMITS = (
     "squashing several statements into one commit keeps only the final content, plus earlier fingerprints",
@@ -36,13 +38,15 @@ def describe(p: Project, c: Change) -> dict:
     s = c.state
     parts: list[Part] = [
         ("Decisions of people", [_decision(p, c, x, x.said) for x in chain(c) if x.said] + _agreed(c)),
+        ("Roadmap, as signed with this change", [f"{name}: {ln}" for name, x in approved(c) if x.roadmap for ln in _rows(x.roadmap)]),
         *_design(c),
         ("Reviews, tests and gates (self-reported)", _evidence(c)),
         ("Early code", [f"{f} (listed in {name})" for name, x in approved(c) for f in _early(x)]),
         ("Code that nobody signed, accepted by a person", sorted(s["accepted_code"])),
         (f"Accepted ({DRAFTED})", [f"{a.type} {a.name}: {a.reason} ({name})" for name, x in approved(c) for a in x.accepted]),
         (f"Deviations ({DRAFTED})", [f"sprint {x.sprint.n}: {d}" for _, x in approved(c, "sprint") if x.sprint for d in x.sprint.deviations]),
-        (f"Findings settled without a change ({DRAFTED})", _ledger(c, *FINDING_KINDS)),
+        (f"Kept against a challenge ({DRAFTED})", _ledger(c, "kept")),
+        (f"Findings settled without a change ({DRAFTED})", _ledger(c, *(k for k in FINDING_KINDS if k != "kept"))),
         ("Failed attempts and stops", _ledger(c, "attempt", "stop")),
         ("Reruns", [f"sprint {n}: {x['run']} runs" for n, x in sorted(s["sprints"].items(), key=lambda kv: int(kv[0])) if x["run"] > 1]
          + [f"rewound to {r['to']} ({r['statement']})" for r in s["rewinds"]] + [f"amendment {i}: {a['reason']}" for i, a in enumerate(s["amendments"], 1)]),
@@ -71,6 +75,11 @@ def _early(s: Statement) -> list[str]:
     return sorted({*(s.design.early if s.design else ()), *(s.sprint.early if s.sprint else ())})
 
 
+def _rows(part: RoadmapPart) -> list[str]:
+    said = [f"{x}: " + (f"{r.sprints} sprint(s), needs {', '.join(r.needs) or 'nothing'}" if r else "taken out") for x, r in part.rows.items()]
+    return [*said, f"in total {part.total} sprint(s), before: {part.before}"]
+
+
 def _ledger(c: Change, *kinds: str) -> list[str]:
     return [f"{lid} {kind}: {text}" for lid, kind, _, text in entries(c) if kind in kinds]
 
@@ -88,6 +97,8 @@ def _design(c: Change) -> list[Part]:
         ("Contradictions", line(3, "Contradictions")),
         ("Unknowns", [f"{u.id} ({u.cls}): {u.question} - {u.answer}" for u in design_unknowns(c)]),
         ("New dependencies or services", line(6, "New dependencies or services")),
+        ("Security check of the new dependencies (self-reported)", ["; ".join(f"{k}: {v}" for k, v in zip(DEPENDENCY_COLUMNS, row, strict=False))
+                                                                    for row in dependency_checks(r)]),
     ]
 
 

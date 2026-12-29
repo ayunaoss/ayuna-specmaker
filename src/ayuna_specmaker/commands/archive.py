@@ -15,15 +15,15 @@ from ..checks.closing import check_unsigned, note_accepted
 from ..git.compare import differ
 from ..git.states import NoComparison, Repo
 from ..git.without import left_over
-from ..model.attempts import unmet_needs
 from ..model.blocks import README
-from ..model.design_files import unapproved
 from ..model.header import read_head, superseded, write_head
-from ..model.master import base_hashes, load_master
+from ..model.master import load_master
 from ..model.oldrecords import drop_old, load_old, never_built
-from ..model.record import decisions, load_record, record_path, split_record
+from ..model.record import OF_KIND, decisions, load_record, record_path, split_record
+from ..needs import check_drift, check_needs, unapproved
 from ..phases import OPEN
-from ..roadmap import living_roadmap, milestone_of, roadmap_progress
+from ..roadmap import ROADMAP_FILE, living_roadmap, milestone_of, roadmap_progress
+from ..rows import own_row, uncovered
 from ..specs import check_removals
 from ..system.check import check_system
 from ..util import Report, die, read, today
@@ -36,9 +36,11 @@ def cmd_archive(a: argparse.Namespace) -> int:
     if a.dropped is not None:
         return drop(ws, a)
     c = ws.change(a.id)
-    if c.phase != "retro":
+    if c.kind == "roadmap" and (c.state["approval"] or {}).get("status") != "approved":
+        die(f"a person signs the roadmap first: `ask {c.id} design`")
+    if c.phase != "retro" and c.kind != "roadmap":
         die(f"change is in phase '{c.phase}'; archive happens after retro")
-    if not c.p("retro.md").is_file() and not a.dry_run:
+    if c.kind != "roadmap" and not c.p("retro.md").is_file() and not a.dry_run:
         die("retro.md is missing (a --dry-run works without it)")
     dest = ws.archive / f"{today()}-{c.id}"
     rep = archive_problems(c)
@@ -52,7 +54,7 @@ def cmd_archive(a: argparse.Namespace) -> int:
     texts, log = master_update(c)
     print("\n".join(log) or "no design changes")
     ms = milestone_of(roadmap_progress(ws, living_roadmap(ws)[0]), c.feature)
-    completes = ms and all(r["state"] == "archived" for r in ms["changes"] if r["id"] != c.feature)
+    completes = ms and all(r["state"] == "archived" for r in ms["features"] if r["id"] != c.feature)
     if a.dry_run:
         print("dry run: nothing written" + (f"; this would complete milestone '{ms['name']}'" if completes else ""))
         return 0
@@ -66,7 +68,7 @@ def cmd_archive(a: argparse.Namespace) -> int:
 
 
 def archive_problems(c: Change) -> Report:
-    rep = check_changes(c)
+    rep = check_changes(c) if 8 in OF_KIND[c.kind] else Report()
     if not (c.ws.design / README).is_file():
         rep.err(README, "is missing: restore it from Git")
     rep.extend(check_approvals(c))
@@ -80,15 +82,11 @@ def archive_problems(c: Change) -> Report:
     for cid, r in sorted(c.state["requests"].items()):
         if r["status"] in OPEN:
             rep.err("requests", f"{cid} is still '{r['status']}'; decide or apply it before archiving")
-    for _, why in unmet_needs(c):
-        rep.err("depends_on", why)
-    base, now_base = (c.state["approval"] or {}).get("base", {}), base_hashes(c)
-    for name, old in base.items():
-        if now_base.get(name) != old:
-            page, _, block = name.partition("#")
-            rep.err("base drift", f"'{block}' on {page} changed since the design was approved (another change archived?); "
-                    f"take it in as a request (`cr add`, `ask {c.id} request ... --outcome amend`), `amend`, and "
-                    f"update section 8 against the current text")
+    try:
+        rep.extend(check_needs(c, Repo(c.ws)))
+    except NoComparison as e:
+        rep.err("needs", f"Git can't tell what is on main: {e}")
+    rep.extend(check_drift(c))
     for page, odd in load_master(c.ws).odd.items():
         rep.err(page, f"line {odd[0][0]}: {odd[0][1]}; repair the master first")
     return rep
@@ -144,6 +142,10 @@ def drop(ws: Workspace, a: argparse.Namespace) -> int:
     if a.dry_run:
         print(f"dry run: {a.id} would be deleted")
         return 0
+    if own_row(c):
+        print(f"note: '{c.feature}' still has its row in {ROADMAP_FILE}; if no signature covers it, take it out")
+    if c.kind == "roadmap" and (edits := uncovered(ws)):
+        print(f"note: {ROADMAP_FILE} still has edits that nobody signed: {', '.join(edits)}; take them out")
     shutil.rmtree(c.dir)
     record_path(ws, c.id).unlink(missing_ok=True)
     print(f"{c.id}: the draft is deleted ({reason}); its ID is free again")
