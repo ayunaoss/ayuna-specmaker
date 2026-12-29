@@ -5,6 +5,7 @@ Run: uv run pytest   (or: uv run pytest tests/<module>.py)
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -199,6 +200,20 @@ class OwnKey(unittest.TestCase):
         self.assertLess(out.index("workspace ready"), out.index("Set up your signing key"))
         self.assertEqual(len(parse_signers(self.list)), 1)
         self.assertNotIn("signing key now", dialogue(self.p, self.env, "init", answers=[])[1])
+
+    def test_your_first_change_shows_what_init_prints(self) -> None:
+        """docs/first-change.md is the first thing a newcomer compares with the screen."""
+        self.env["SPECMAKER_ALLOWED_SIGNERS"] = str(self.home / ".config/specmaker/allowed_signers")
+        self.p.sh("git config user.name 'Alex Chen' && git config user.email alex@example.com")
+        out = dialogue(self.p, self.env, "init", "--tools", "claude",
+                       answers=[("[y/N]", "y"), ("signing key now?", "y"), ("[Alex Chen]", ""), ("[alex@example.com]", ""), *NEW])[1]
+        shown = [ln.rstrip() for ln in out.replace(str(self.home), "~").replace(str(self.p.tmp.resolve()), "~/my-project").splitlines()]
+        page = (Path(__file__).resolve().parent.parent / "docs/first-change.md").read_text()
+        blocks = [b for b in re.findall(r"```text\n(.*?)```", page, re.DOTALL) if b.startswith(("created", "Your decisions"))]
+        self.assertEqual(len(blocks), 2)
+        for b in blocks:
+            rest = iter(shown)
+            self.assertEqual([ln for ln in map(str.rstrip, b.splitlines()) if ln != "..." and ln not in rest], [])
 
     def test_init_offers_it_to_a_second_person(self) -> None:
         other = Path(f"{self.other_key(WORDS, 'colleague')}.pub")

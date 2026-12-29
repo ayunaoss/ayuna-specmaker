@@ -1,72 +1,33 @@
-# Walkthrough: a lite change
+# Walkthrough: a small change
 
-One Monday at Acme Notes: three requests, and each takes a different track. The lite one is followed from the request to
-the archive.
+One Monday at Acme Notes, a small company with a notes app. Three requests arrive, and each needs a different amount
+of care. You watch one of them, a small change, from the request to the end.
 
 ```mermaid
 flowchart LR
-  R1["README lacks<br/>a hint"] --> S[Skip] --> D1([done])
-  R2["rename an<br/>error code"] --> L[Lite] --> G{{"yes" in chat}} --> SP[sprint] --> SI{{Alex signs}} --> D2([archived])
-  R3["share notes"] --> F[Full] --> D3([goes on in the<br/>full walkthrough])
+  R1["README lacks<br/>a hint"] --> S[<b>Skip</b><br/>just do it] --> D1([done])
+  R2["rename an<br/>error code"] --> L[<b>Lite</b><br/>a little process] --> G{{"yes" in chat}} --> SP[build and check] --> SI{{Alex signs}} --> D2([done])
+  R3["share notes"] --> F[<b>Full</b><br/>all the care] --> D3([goes on in the<br/>full walkthrough])
 ```
 
-Before any work starts, specmaker asks how much process the request deserves.
-There are three answers:
+**How to read this page**
 
-| Track | For | Signals |
+- **Alex** is the tech lead, the person who decides. You would be in Alex's place.
+- The **agent** is Alex's coding agent. It types nearly all the commands you see here. Alex only talks, and signs.
+- Grey blocks that start with `$ specmaker` show a command and its real answer. `...` means that lines were left out.
+  You don't need to understand every line; the text says what matters.
+- A word is new to you? See [Words](words.md). Haven't installed specmaker? Start with [your first change](first-change.md).
+
+**How much process?** Specmaker always asks this first:
+
+| Track | For | What it costs you |
 |---|---|---|
-| **Skip** | Just do it, with no change folder | A typo, an obvious small fix, a dependency bump, no behaviour change |
-| **Lite** | A short change: `new <id> --track lite` | One capability, one sprint of at most 5 points, no new infrastructure, a clear design |
-| **Full** | All six phases: `new <id> --track full` | A new capability or system, data or infrastructure decisions, real uncertainty |
+| **Skip** | A typo, an obvious small fix, an updated library: nothing behaves differently | Nothing |
+| **Lite** | A small, clear change, built in one go | A few answers, a yes in chat, one signature |
+| **Full** | Something new, risky or uncertain | A real conversation, a signature for the design, and one for each sprint |
 
-The agent recommends one in a sentence or two, and you can overrule it.
-Process that doesn't fit the change is the main reason teams give up on a
-spec-driven workflow.
-
-There is one hard rule. **If a request changes behaviour the master design
-describes, it is not a skip**, however small the edit. The master changes only
-through a change, so it stays the source of truth.
-
-This walkthrough follows one Monday at Acme Notes, the project from
-[the session timeout story](use-cases/session-timeout.md), after its idle-timeout change was
-archived. Three requests arrive, and each takes a different track. Every
-command output comes from a real run on a copy of
-[`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes), trimmed where marked `...`,
-and the test suite replays that run. The recording ran with `Human gates: unsigned`, so that it needed
-nobody; in practice Alex signs.
-
-## What each track runs
-
-| | Skip | Lite | Full |
-|---|---|---|---|
-| Change folder | none | yes | yes |
-| First phase | - | propose | ideate |
-| Decision record | - | the same eight sections, short: problem, goals, non-goals, approach in a sentence or two, tests, file boundary | eight sections with all their fields; 1 to 5 are settled first |
-| Unknowns register (resolve, probe, spike, assume) | - | `none` with the reason, or the table; no spikes | the table, or why there are none; probes answered before the approval |
-| Changes to the master, requirements with IDs | - (it may not change described behaviour) | yes; structure and interfaces are answered, other topics when they change | yes; all six topics are answered |
-| Decisions | - | what, why and who decided; `none` with the reason | also consequences and what they supersede |
-| Fresh reviewers of the design | - | consistency and readiness | the project's preset: 2, 5 or 7 |
-| `security` reviewer | - | for a new dependency or service | also when login, secrets, personal data or payments are touched |
-| Backlog | - | a flat list of stories | stories, grouped only when there are many |
-| Appetite (the most sprints it is worth) | - | 1 | 3 by default |
-| Go-ahead for the design and the plan | - | the user says yes in chat, and the script records the words | a signature |
-| Every task names its files | - | yes | yes |
-| Gates, test evidence, trace and a fresh verifier for each sprint | - | yes | yes |
-| Signatures | none | **1**, after the sprint; it covers the design too | **1**, and one for each sprint |
-| Retro | - | short form | full form |
-| Archive updates the master | - | yes | yes |
-
-**Lite has limits, and the script checks them.** It refuses the go-ahead, and names
-`set <id> track full`, when the change:
-
-- needs more than one sprint of 5 points, or a spike
-- has a decision that is costly to reverse
-- changes a contract, or removes a requirement
-- touches login, secrets, personal data or payments
-
-What the design alone shows is refused earlier, by `check <id> design`, before any review.
-
----
+The agent recommends one, and you can overrule it. One rule is fixed: **if a request changes behaviour that the
+design describes, it is not a skip**, however small the edit. Otherwise the design would soon be wrong.
 
 ## Monday, 9:00: three requests
 
@@ -84,6 +45,8 @@ What the design alone shows is refused earlier, by `check <id> design`, before a
 
 ## 1. Skip: the README
 
+First the agent looks whether other work is going on. There is none:
+
 ```text
 $ specmaker status
 no active changes. Start one with `specmaker new <id>`.
@@ -95,7 +58,8 @@ of the master can be wrong afterwards.
 
 ## 2. Looks like a skip, is lite: the reason code
 
-Before calling the rename a skip, the agent reads the requirement:
+It is one line of code, so why not just do it? Before it says so, the agent reads what the design says about sessions.
+The rule has the ID SESS-02, and each of its examples, the *scenarios*, has a number:
 
 ```text
 $ specmaker design SESS-02
@@ -116,6 +80,9 @@ $ specmaker design SESS-02
 >
 > **Alex:** Yes.
 
+The agent starts the change. That creates a folder for its files, and a *record*, the page that will say what changes
+and why:
+
 ```text
 $ specmaker new idle-reason-code --track lite
 created specmaker/changes/idle-reason-code/ (track=lite, phase=propose)
@@ -123,12 +90,12 @@ record: docs/design/decisions/idle-reason-code.md
 ...
 ```
 
-A lite change has no ideate phase. It starts at propose, with a short record. The
-impact comes first: the change touches SESS-02, two files and the mobile app, which
-ships the new value in the same release, and SESS-03.1 must keep working. Alex
-confirms that before the agent designs anything. Then the rest follows: a small table
-that says why each requirement is needed, and section 8, which has SESS-02 marked `Change: modified`, with the new
-reason in SESS-02.3. The design check names what is missing:
+**First, the impact:** what does this touch, and what must keep working? Here it is SESS-02, two files, and the mobile app, which
+ships the new name in the same release. The 12-hour limit, SESS-03.1, must keep working. Alex
+confirms that before the agent designs anything.
+
+**Then, the exact change.** The agent writes the new text of SESS-02 into section 8 of the record. This text will replace
+the old one, word for word. A check looks whether everything is answered, and something is missing:
 
 ```text
 $ specmaker check idle-reason-code design
@@ -136,16 +103,16 @@ $ specmaker check idle-reason-code design
   ERROR   record: section 8 doesn't answer 'interfaces': add a block, or the line '- Interfaces: N/A: <reason>' before the first page
 ```
 
-The page's `SessionStore` block lists the reasons, and its flow "Validating a
-token" names them too. The agent adds both blocks with the new value.
+A useful catch: the old name also stands in two other places of the design, the interface `SessionStore` and the flow
+"Validating a token". The agent adds both with the new name, and the check passes:
 
 ```text
 $ specmaker check idle-reason-code design
 == design: PASS (0 error(s), 0 warning(s))
 ```
 
-Two fresh reviewers read the design. The script names them, and lists what the
-change alters in the master, so that nothing gets weaker unnoticed:
+**Fresh eyes.** Two reviewers now read the design. They are new agents that know nothing of the conversation, so they notice
+what the text leaves out. This command prepares their work, with a list of everything that changes:
 
 ```text
 $ specmaker check idle-reason-code design --prepare-review
@@ -158,12 +125,12 @@ each gets exactly this prompt, with the name of its own file in reviews/instruct
   Read specmaker/changes/idle-reason-code/reviews/instructions/design-r1-consistency.md and do exactly what it says.
 ```
 
-The script writes one instruction file for each reviewer, so the agent that wrote the design can't
-colour what they are asked. Each reviewer marks every item on the list as same, stronger or weaker. One
+The command writes the instructions for each reviewer, not the agent, so the author can't influence its own
+review. Each reviewer marks every item on the list as same, stronger or weaker. One
 "weaker" would hold the change until the item is restored or Alex accepts it by name.
 
-The backlog is a flat list of stories. Its first
-draft covered only SESS-02.3, the scenario that changed:
+**The plan.** The agent lists the building steps, called *stories*, in `backlog.md`. Its first draft covers only the
+example that changed, SESS-02.3:
 
 ```text
 $ specmaker check idle-reason-code backlog
@@ -172,17 +139,18 @@ $ specmaker check idle-reason-code backlog
   ERROR   backlog.md: scenario SESS-02.2 (Sign-out invalidates the token) of [SESS-02] is not covered by any story
 ```
 
-A modified requirement replaces the whole requirement, so every one of its
-scenarios must still be proven, on the lite track too. The story now covers
-SESS-02.1, SESS-02.2 and SESS-02.3; their tests already exist.
+SESS-02 as a whole gets new text, so all three of its examples must still be proven. Otherwise a small edit could
+quietly break one of the others. The story now covers all three; their tests exist already.
+
+Now Alex is asked:
 
 > **Agent:** The design and the plan are ready, and both reviewers passed them: one story, two
 > files, one sprint. Shall I build it?
 >
 > **Alex:** Yes, both look right. Build it.
 
-On lite, that answer is the go-ahead. The script checks everything again, locks the
-design, and puts Alex's words into the ledger:
+For a small change, this yes is enough to start. The command checks everything again and *locks* the design, so that nobody
+changes it unnoticed. It keeps Alex's words in the *ledger*, the diary of the change:
 
 ```text
 $ specmaker phase idle-reason-code sprint --agreed "Yes, both look right. Build it."
@@ -192,11 +160,10 @@ idle-reason-code: phase scrum -> sprint
 next: Start sprint 1: `sprint-start idle-reason-code 1`.
 ```
 
-## 3. A skip while a change is in flight
+## 3. An interruption
 
-Before the sprint starts, someone fixes a misleading comment in
-`src/notes/clock.py` and commits it. That's a skip, but the next
-`sprint-start` refuses:
+Before the building starts, someone fixes a misleading comment in
+`src/notes/clock.py` and commits it. It is harmless, but the change now refuses to go on:
 
 ```text
 $ specmaker sprint-start idle-reason-code 1
@@ -205,8 +172,8 @@ specmaker: this code was changed, and no signature covers it:
   Revert it, or the user accepts it: `sprint-start idle-reason-code 1 --accept early-code:all "<their words>"`
 ```
 
-specmaker can't tell a harmless comment from code written ahead of an approved
-plan, so the user decides. Alex looks at the diff and accepts it, with the
+**Why so strict?** A program can't tell a harmless comment from code that an agent wrote without asking. So a person
+decides. Alex looks at the diff and accepts it, with the
 reason on record:
 
 ```text
@@ -215,16 +182,13 @@ idle-reason-code: sprint 1 active with S1
 ...
 ```
 
-The same check runs at every `sprint-start`: code that changed since the last
-signature, and that no design covers, needs a word from the user. Alex will see the
-file again when signing. A skip fix lands most smoothly while no change is waiting
-for its next sprint, or on a branch of its own. Otherwise, expect this question.
+Alex will see that file again when signing. To avoid the question, make small fixes on a branch of their own, or
+while no other change is waiting to be built.
 
-## 4. The lite change finishes like any other
+## 4. Build it, check it, sign it
 
-`next` printed the story, its tasks, the scenarios, the text of the design it builds and the files
-it may change. The sprint is one line of code and one test assertion. The agent reports it, and the
-script ticks the tasks and logs them:
+**Build.** The agent gets exactly what it needs for this step: the task, the text of the design, and the files it may change. It
+is one line of code and one line in a test. It reports that both tasks are done:
 
 ```text
 $ specmaker next idle-reason-code --brief --done T1.1 T1.2
@@ -233,7 +197,8 @@ S1 is built
 ...
 ```
 
-Then the evidence counts as much as on the full track:
+**Check.** "Done" is a claim, so now comes the proof. One command runs the project's *quality gates*, here the tests, a
+compile check and a security scan:
 
 ```text
 $ specmaker gates idle-reason-code 1
@@ -251,16 +216,18 @@ verifier: one new reviewer -> reviews/sprint-01-verification.md, with exactly th
   Read specmaker/changes/idle-reason-code/reviews/instructions/sprint-01-verification.md and do exactly what it says.
 ```
 
-That one command ran the gates, traced the scenarios, checked the sprint and wrote the
-instructions of the verifier. A fresh verifier follows them and compares the code with the design. Its report names the code it
-looked at, so a later edit needs a new report. Then the agent asks, and Alex signs
-**once**, for the design and the sprint together:
+It also looked up in the test results that all three examples passed. One more fresh agent, the *verifier*,
+now compares the code with the design. If the code is edited after that, it must look again.
+
+**Sign.** The agent leaves the question with `ask`. Alex answers it **once**, for the design and the code together. (This
+recording ran without signatures, so that it needed nobody. In practice Alex types `specmaker sign idle-reason-code` in a
+terminal, reads the same list, chooses *approve* and enters the passphrase.)
 
 ```text
 $ specmaker ask idle-reason-code sprint 1
 == ask sprint: PASS (0 error(s), 0 warning(s))
 To decide: sprint 1 of idle-reason-code, and with it the design
-  agreed in chat on 2026-12-28, and nobody signed it yet
+  agreed in chat on 2026-12-01, and nobody signed it yet
 ...
   changes in areas/identity/session.md: modified SESS-02
 ...
@@ -281,14 +248,16 @@ modified areas/identity/session.md: Validating a token
 archived to specmaker/archive/2026-12-01-idle-reason-code
 ```
 
-The page now says `session_idle_timeout`, so the design and the code
-agree again. A skip would have left the page stating a reason the code no
-longer sends.
+Between the two, the agent saved the decision in Git, noted one lesson in a short *retro*, and showed Alex what would change in the
+design. Alex said yes to that. Then `archive` put the new text into the design. The page and the code now both say `session_idle_timeout`.
+Had this been done as a skip, the design would still name an error that the app never sends.
+
+**What Alex did in total:** confirmed the impact, said yes three times (start, build, archive), accepted one harmless file, and signed
+once.
 
 ## 5. Full: sharing notes
 
-Sharing adds a capability, a data model (who may read which note) and
-permission questions nobody has answered yet. That is the full track:
+Sharing notes is new, and nobody has answered yet who may read what. That deserves the full track:
 
 ```text
 $ specmaker new share-notes --track full
@@ -302,9 +271,8 @@ $ specmaker status share-notes
   next: Settle the impact (section 2) with the user first: `impact share-notes`, then `impact share-notes --confirm "<their words>"`.
 ```
 
-It starts with the ideate conversation: the problem, the impact, and once Alex has
-confirmed that, the rest of sections 1 to 5. The gate holds until each has an answer,
-and a fresh reviewer, the challenger, has argued against what was asked for:
+It starts with a conversation: what is the problem, whom does it touch, what could go wrong? The check lists what is
+still open. Twelve errors look like a lot, but they are only the empty parts of a new form:
 
 ```text
 $ specmaker check share-notes record
@@ -316,8 +284,8 @@ $ specmaker check share-notes record
 ...
 ```
 
-On either track, a story too large for one person to review safely is refused.
-The agent's first draft puts all of sharing into one story:
+Steps that are too large for a person to review are refused, on every track. Here the agent's first draft puts all of
+sharing into one story:
 
 ```text
 $ specmaker check share-notes backlog
@@ -326,16 +294,14 @@ $ specmaker check share-notes backlog
 ...
 ```
 
-Before the first sprint, Alex signs the design and the plan together.
-[The full walkthrough](walkthrough-full.md) follows this change to the
-archive: a probe answered before the approval, a spike as a small change of its own, and one
-unknown nobody listed. [The session timeout story](use-cases/session-timeout.md) tells an earlier
+How it goes on: [the full walkthrough](walkthrough-full.md). [The session timeout story](use-cases/session-timeout.md) tells an earlier
 full-track change from start to end.
 
 ## 6. Started on the wrong track
 
-A track can change until the design is approved. Here, a change started as
-lite turns out to need the full track:
+No harm done: until you approve the design or say yes to building it, the track can change. After that, the agent has to reopen
+the design first (`amend`). Here, something that looked small turns out to be
+larger:
 
 ```text
 $ specmaker new note-templates --track lite
@@ -354,26 +320,21 @@ $ specmaker status note-templates
   next: Settle the impact (section 2) with the user first: `impact note-templates`, then `impact note-templates --confirm "<their words>"`.
 ```
 
-The phase follows the track. The full track opens with the ideate
-conversation, so the change goes back to ideate. What its record says already
-stays, and is reviewed again. A change that finished ideate before stays in
-propose. Going the other way, a full
-change still in ideate moves to propose, because the lite track has no ideate
-phase. Once the design is approved or agreed, the track is fixed; `amend` reopens
-the design first.
+The change goes back to the conversation that the full track starts with. What was written already stays, and is reviewed again. You don't have to
+notice this yourself: if a change is too large or too risky for lite, the check refuses it and says so. That is the case when it
 
-## Choosing, in short
+- needs more than one sprint of 5 points, or a spike
+- has a decision that is costly to reverse
+- changes a contract, or removes a requirement
+- touches login, secrets, personal data or payments
 
-- **Check the master before calling anything a skip.** `specmaker design <ID>`
-  shows the requirement in one command. If the request contradicts it, it's
-  lite at least.
-- **Lite is lighter in design, not in evidence.** It drops the ideate phase and one
-  signature. It keeps IDs, fresh reviewers, gates, test evidence, a verifier and a
-  person who signs the result.
-- **A modified requirement brings all its scenarios.** The backlog proves the
-  whole requirement again, not only the scenario that changed.
-- **Full is for uncertainty.** New capabilities, data, permissions and
-  infrastructure get the conversation, the full record and the wider review.
-- **Skip fixes and running changes meet at `sprint-start`.** Code that changed
-  since the last signature needs the user's word (`--accept early-code:all`), or a
-  revert.
+Exactly what each track runs, side by side: [tracks](reference/tracks.md#what-each-track-runs).
+
+## What to remember
+
+- **Small doesn't mean unimportant.** If the design describes it, it is at least lite. `specmaker design <ID>` shows what
+  the design says.
+- **Lite saves talk, not proof.** Reviewers, tests, the verifier and your signature stay.
+- **When in doubt, let the agent recommend,** and ask it why.
+
+Next: [a larger change with open questions](walkthrough-full.md), or [use cases](use-cases/index.md) to find one like yours.

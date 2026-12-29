@@ -335,7 +335,10 @@ class Signing(unittest.TestCase):
         self.assertEqual(code, 0, out)
         code, out = dialogue(self.p, env, "sign", CID, answers=[("[c]ancel?", "a"), ("Enter passphrase", "correct horse")])
         self.assertEqual(code, 0, out)
-        self.assertIn("You sign as Sam Lee", out)
+        page = (Path(__file__).resolve().parent.parent / "docs/first-change.md").read_text()
+        asked = "You sign as Alex Chen (alex@example.com).\n[a]pprove, [r]eject or [c]ancel?"
+        self.assertIn(asked, page)
+        self.assertIn(asked.replace("Alex Chen (alex", "Sam Lee (sam"), out)
         self.assertNotIn("correct horse", out)
         commit(self.p)
         run(self.p, "phase", CID, "sprint")                     # the signature holds

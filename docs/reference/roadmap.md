@@ -5,7 +5,7 @@ says what is built and in which order. A milestone is the epic, and each row a f
 one change. It works with or without a system map.
 
 ```text
-@specmaker we want to import files from customers: large ones too, with a report
+/specmaker we want to import files from customers: large ones too, with a report
 ```
 
 The agent sees that this is more than one feature and, with your yes, starts a change of

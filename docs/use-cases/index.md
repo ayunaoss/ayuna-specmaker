@@ -1,6 +1,8 @@
 # Use cases
 
-Find the one that looks like yours. Each shows what you say, what happens and what you decide.
+Find the one that looks like yours. Each shows what you say to your agent, what happens and what you decide. You can
+copy the sentence and put your own case into it. In OpenCode, start it with `@specmaker`, in Codex with `$specmaker`. Unclear words are
+in [Words](../words.md).
 The two longer stories follow a project from start to end.
 
 ```mermaid
@@ -13,6 +15,8 @@ flowchart LR
   Q --> F[Several people<br/>and agents] --> F1[Team]
   Q --> G[An auditor<br/>at the door] --> G1[Audit]
 ```
+
+"Track or kind" says how much process it gets, and "You sign" how many signatures you give:
 
 | Case | Track or kind | You sign |
 |---|---|---|
@@ -31,7 +35,7 @@ flowchart LR
 **You have** a working project and no written design.
 
 ```text
-@specmaker we want to start using specmaker. First capture how sessions work today.
+/specmaker we want to start using specmaker. First capture how sessions work today.
 ```
 
 ```mermaid
@@ -39,7 +43,7 @@ flowchart TD
   I["You: specmaker init"] --> N["Agent: a docs change<br/>for one area"] --> R[Reads the code,<br/>writes what it does today] --> V[2 reviewers compare<br/>text and code] --> S{{"You sign:<br/>yes, it works like this"}} --> P[(First page of the<br/>master design)]
 ```
 
-Start with the area you are about to change, not with everything. The rest stays under
+You don't have to describe everything first. Start with the area you are about to change, not with everything. The rest stays under
 "Not covered yet" until it is its turn. More: [existing code](../reference/existing-code.md).
 
 ## Fix something urgent
@@ -47,7 +51,7 @@ Start with the area you are about to change, not with everything. The rest stays
 **You have** a bug in production.
 
 ```text
-@specmaker customers are signed out after 3 minutes instead of 30
+/specmaker customers are signed out after 3 minutes instead of 30
 ```
 
 ```mermaid
@@ -60,7 +64,7 @@ flowchart TD
 ```
 
 The agent reads the requirement first (`specmaker design SESS-02`). A fix that brings the code
-back to its design needs no process. If other work waits for its next sprint at that moment, you are asked
+back to its design needs no process, so nothing slows you down. If other work waits for its next sprint at that moment, you are asked
 once whether this fix may stay.
 
 ## Split a big idea
@@ -68,7 +72,7 @@ once whether this fix may stay.
 **You have** an idea that takes several changes.
 
 ```text
-@specmaker we want to import files from customers: large ones too, with a report
+/specmaker we want to import files from customers: large ones too, with a report
 ```
 
 ```mermaid
@@ -85,7 +89,7 @@ before what it needs is on main. More: [the roadmap](../reference/roadmap.md).
 **You have** a design that hangs on something nobody knows.
 
 ```text
-@specmaker does the parser really stream files over 1 GB? Find out before we design the import.
+/specmaker does the parser really stream files over 1 GB? Find out before we design the import.
 ```
 
 ```mermaid
@@ -97,7 +101,7 @@ flowchart TD
   A3 --> W[Says beforehand what<br/>each result would mean] --> S{{You sign the answer}}
 ```
 
-A spike changes no product code. The walkthrough [full](../walkthrough-full.md) shows a probe and a
+A *spike* is a small investigation. It changes no product code. The walkthrough [full](../walkthrough-full.md) shows a probe and a
 spike with their real output.
 
 ## Someone changes their mind
@@ -105,7 +109,7 @@ spike with their real output.
 **You have** a sprint in progress, and support wants something else.
 
 ```text
-@specmaker support says night shifts get signed out. The 12 hours should be per team.
+/specmaker support says night shifts get signed out. The 12 hours should be per team.
 ```
 
 ```mermaid

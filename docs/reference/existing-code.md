@@ -4,7 +4,7 @@ Don't try to describe the whole system at once. Start with the area you are abou
 change.
 
 ```text
-@specmaker we want to start using specmaker. First capture how sessions work today.
+/specmaker we want to start using specmaker. First capture how sessions work today.
 ```
 
 ```mermaid
@@ -85,7 +85,7 @@ Run this when code may have changed outside specmaker: hotfixes, other teams, or
 months later.
 
 ```text
-@specmaker check identity/session for drift
+/specmaker check identity/session for drift
 ```
 
 1. A cheap signal: `specmaker trace --capability identity/session` lists

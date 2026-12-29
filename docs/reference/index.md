@@ -1,6 +1,7 @@
 # Reference
 
-One page for each topic. New here? Read [the guide](../guide.md) first.
+One page for each topic, for looking things up. New here? Start with [your first change](../first-change.md), then
+[the guide](../guide.md). [Words](../words.md) explains the terms.
 
 | Page | Answers |
 |---|---|

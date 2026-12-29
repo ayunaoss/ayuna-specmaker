@@ -1,7 +1,8 @@
 # The guide
 
-Everything you need for daily work, in about 15 minutes. Each part links to the
-[reference](reference/index.md) for the details.
+Everything you need for daily work, in about 15 minutes. **Never used specmaker?** Do
+[your first change](first-change.md) first; it explains each step. A word is unclear? See [Words](words.md). Each part here
+links to the [reference](reference/index.md) for the details.
 
 ## The idea in one picture
 
@@ -21,7 +22,7 @@ flowchart TB
 ```
 
 - **Talk first.** The agent asks one question at a time until the design is settled.
-- **Fresh eyes.** Reviewers who never saw your conversation look for what is missing.
+- **Fresh eyes.** Reviewers, which are other agents that never saw your conversation, look for what is missing.
 - **You decide.** Your signature opens the build and closes each sprint; for a small change, one at the end is
   enough. An agent can't produce it.
 - **One master design.** `docs/design/` always says how the system works now, and each change
@@ -39,19 +40,18 @@ flowchart LR
 ```bash
 uv tool install ayuna-specmaker
 specmaker init --tools claude,opencode,codex,antigravity
-specmaker approvers add --principal you@example.com --name "Your Name" --key ~/.ssh/id_ed25519.pub
+specmaker approvers add        # only if you answered no when init offered it
 specmaker doctor
 ```
 
 | Step | What it does |
 |---|---|
 | `init` | Creates the workspace and writes the skill, a block in `AGENTS.md`, and rules that say what the agent may run. It shows changes to settings and asks |
-| `approvers add` | Registers your SSH key, so that your decisions can be verified. Name your own public key; `ssh-keygen -t ed25519` makes one, and `-t ed25519-sk` one on a hardware key, which is best |
+| `approvers add` | Sets up your signing key, so that your decisions can be verified. It asks for your name and e-mail address, then uses a good key you have or makes one, with a passphrase or on a hardware key, which is best. `init` offers the same at its end |
 | `doctor` | Says what is still missing |
 
 The package is `ayuna-specmaker`. **`uvx specmaker` would run someone else's project.** Then let the agent
-finish the setup: `@specmaker set this project up` (`/specmaker` in Claude Code and
-Antigravity, `$specmaker` in Codex). The most important part is the
+finish the setup: `/specmaker set this project up` (`@specmaker` in OpenCode, `$specmaker` in Codex). The most important part is the
 **quality gates**, the commands that must pass before you sign anything. One of them writes its
 test results to a file:
 
@@ -67,26 +67,29 @@ Details: [setup](reference/setup.md), [the project file](reference/project.md).
 
 ## Talk to your agent
 
+Write in your own words, and start with the skill's name:
+
 | Tool | You type |
 |---|---|
-| OpenCode | `@specmaker ...` |
 | Claude Code, Antigravity | `/specmaker ...` |
+| OpenCode | `@specmaker ...` |
 | Codex | `$specmaker ...` |
 
 ```text
-@specmaker I want to add idle session timeouts. Tokens never expire today.
-@specmaker where are we?
-@specmaker start sprint 2 of idle-session-timeout
-@specmaker support wants the timeout per team
+/specmaker I want to add idle session timeouts. Tokens never expire today.
+/specmaker where are we?
+/specmaker start sprint 2 of idle-session-timeout
+/specmaker support wants the timeout per team
 ```
 
-The agent runs `specmaker next` first, in every session. It prints the state of the change, what blocks it,
+You don't need to know any command for this. The agent runs `specmaker next` first, in every session. It prints the state of the change, what blocks it,
 the next step and the guide for it. So you can close the terminal at any time: the next session goes
 on where this one stopped. You can run it too, and `specmaker status` shows the same state for people.
 
 ## How much process?
 
-The agent recommends a track, and you can overrule it.
+A typo needs no design, and a new payment system does. So there are three **tracks**: skip, lite and full. The agent
+recommends one, and you can overrule it.
 
 ```mermaid
 flowchart TD
@@ -115,6 +118,9 @@ Some work isn't a code change. The **kind** says so:
 
 ## From idea to archive
 
+A change goes through up to six phases. The names are only labels; the agent leads you through them, and the last
+column is all that you do.
+
 ```mermaid
 flowchart TB
   subgraph d [Design]
@@ -141,7 +147,8 @@ Details: [the six phases](reference/phases.md).
 
 ## Decide
 
-When a decision is due, the agent asks and you answer **in your own terminal**:
+When a decision is due, the agent asks and you answer **in your own terminal**, a normal window outside the agent. That
+way it can't answer for you:
 
 ```mermaid
 sequenceDiagram
@@ -164,7 +171,7 @@ specmaker sign add-sso
 
 - **It shows everything that matters:** what changes in the design, open findings, gaps in the tests, files
   outside the plan. What you accept anyway is named, with your reason.
-- **Reject** when something is wrong. You say whether it is the design, the plan or the code.
+- **Reject** when something is wrong. That is normal, and nothing is lost. You say whether it is the design, the plan or the code.
 - **From then on it is locked.** A later edit of the design or of signed code is reported.
 
 What a signature covers, and why it can't be faked: [decisions and signatures](reference/signing.md).
@@ -208,6 +215,8 @@ flowchart LR
 Details: [CI and audit](reference/ci-and-audit.md).
 
 ## Every command
+
+For looking up. In daily work you type `sign`, and sometimes `status`.
 
 **You** run these:
 

@@ -1,22 +1,20 @@
-# Walkthrough: a full change with open questions
+# Walkthrough: a larger change with open questions
 
-The [lite walkthrough](walkthrough-lite.md) ended with Dana's request,
-"customers want to share notes with teammates", started on the full track.
-This walkthrough follows it to the archive. It shows how specmaker keeps late
-surprises from reopening finished work:
+Customers of Acme Notes want to share notes with teammates. That is new, it touches security, and several things about it
+are unknown. You watch how the team finds the answers **before** building, and what happens when one surprise comes late
+anyway.
 
-- every unknown is written down, with what depends on it
-- the ones an agent can answer in an hour are answered **before** the design
-  is locked, by reading code or running a probe
-- the ones that need real work become a **spike**, a small change of its own that
-  comes first, so nothing is designed on a guess
-- the one nobody saw coming is recorded, costs one amendment, and becomes a
-  lesson
+**Read first:** [the lite walkthrough](walkthrough-lite.md). It is shorter and explains the basic steps, which are not repeated here.
 
-Every command output below comes from a real run on a copy of
-[`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes), and the test suite replays
-that run. The run was `unsigned`, so that it needed nobody; in practice Alex
-signs each decision with an SSH key.
+**How to read this page**
+
+- **Alex** decides. **Dana** speaks for the customers, **Priya** owns the mobile apps, **Kim** is from the web team. The
+  **agent** types nearly all the commands.
+- Every block that starts with `$ specmaker` is a real command with its real answer; `...` means lines were left out. Skim
+  them, and read the text between them.
+- The recording ran without signatures (`--approve --by Alex`), so that it needed nobody. In practice Alex runs `specmaker sign
+  share-notes` in a terminal and enters a passphrase.
+- For words, see [Words](words.md).
 
 ```mermaid
 flowchart TD
@@ -30,22 +28,23 @@ flowchart TD
   S2 --> SP2[sprint 1, run 2] --> S3{{Alex signs}} --> AR([archived])
 ```
 
-## Why this matters
+## Why look for unknowns early?
 
-| An unknown settled… | Costs |
+Because the same answer gets more expensive the later it comes:
+
+| When you find out | What it costs |
 |---|---|
-| in ideate or propose | an edit to a draft |
-| by a probe before the design is approved | an hour of agent time and an edit |
-| by a spike before the design is approved | a small change of a few hours, and an edit |
-| in a later sprint, after code was built on a guess | a change request, an amendment, a new review, a new approval, and every signed sprint built on it runs again |
+| While talking about the idea | You edit a draft |
+| By a quick experiment before the approval | An hour of the agent's time |
+| By a small investigation of its own, before the approval | A few hours |
+| After code was built on a wrong guess | The design is changed, reviewed and approved again, and the finished sprints that depend on it run again |
 
-The last row is where agentic speed is lost. Everything below pushes unknowns
-up this table.
+So specmaker asks early: **what are we guessing?**
 
-## 1. Ideate: the register starts in section 4
+## 1. Ideate: write the guesses down
 
-While shaping the idea, the agent asks "what are we guessing?" and records
-each answer as a row of section 4 of the record, with a class:
+While they talk about the idea, the agent and Alex collect four open questions, U1 to U4. The agent writes them into a
+table in the record, and gives each a *class*, which says how to get the answer:
 
 ```markdown
 | ID | Unknown | Affects | Class | Answer, assumption or tripwire |
@@ -56,14 +55,15 @@ each answer as a row of section 4 of the record, with a class:
 | U4 | Do teammates share links only inside the workspace? | NG2 | assume | |
 ```
 
-- **resolve**: someone or something already knows. Read the code or ask.
-- **probe**: an experiment can answer it in about an hour, before the lock.
-- **spike**: it needs real work. U3 needs real phones, and Priya, who owns the
-  mobile apps.
-- **assume**: cheap if wrong. It gets a tripwire instead of work.
+| Class | Meaning | Here |
+|---|---|---|
+| **resolve** | Somebody or some file knows it already: ask or read | U1 |
+| **probe** | A quick experiment of about an hour can answer it | U2 |
+| **spike** | It needs real work, so it becomes a small change of its own | U3 needs real phones, and Priya |
+| **assume** | We guess, because being wrong would be cheap. We note a *tripwire*: the sign that shows we were wrong | U4 |
 
 Before the agent shapes any of this, Alex confirms the impact: no existing page or file
-changes. After that the answers can wait for the propose phase, so the check only warns:
+changes. The answers themselves can wait for the next phase, so the check only warns:
 
 ```text
 $ specmaker new share-notes --track full
@@ -81,21 +81,20 @@ $ specmaker check share-notes record
 ...
 ```
 
-Ideate ends with the **challenger**, a fresh reviewer who argues against every goal.
+The phase ends with the **challenger**, a fresh agent whose job is to argue against every goal.
 "Why must the owner withdraw a link, if links could expire?" Dana wants it at once, so
 it stays, with that reason on record.
 
-## 2. Propose: settle what can be settled now
+## 2. Propose: answer what can be answered now
 
-The propose phase completes the register **first**, before the sections that
-depend on it.
+The answers come **first**, because the design depends on them.
 
-**U1, resolve.** The agent reads `src/notes/session.py`: `validate` returns a
+**U1: just read the code.** The agent reads `src/notes/session.py`: `validate` returns a
 user id and refreshes the idle timer. A share link that reused it would sign
 the reader in. That answer becomes decision D1 ("share links are their own
 tokens") and a ledger entry.
 
-**U2, probe.** The design for revoking links depends on what sign-out does.
+**U2: a quick experiment.** The design for revoking links depends on what sign-out does.
 The design check names what is still open:
 
 ```text
@@ -119,7 +118,7 @@ ride on sign-out. The agent records method, findings, answer and effect on
 the design in `probes/U2-sign-out-scope.md`, from the probe template, and
 SHARE-02 revokes per link. Twenty minutes, before anything is locked.
 
-**U4, assume.** It stays open, but not vague. Its row says what shows that it is wrong:
+**U4: a guess, with a tripwire.** It stays open, but not vague. Its row says what shows that it is wrong:
 
 ```markdown
 | U4 | Do teammates share links only inside the workspace? | NG2 | assume | Assumed yes. Tripwire: support sees a request to share with an outside address; Dana watches |
@@ -127,11 +126,11 @@ SHARE-02 revokes per link. Twenty minutes, before anything is locked.
 
 Rows are never removed, so the reviewers see what was asked and how it was settled.
 
-## 3. The spike: two hours before the design
+## 3. The spike: two hours that save days
 
-**U3, spike.** The form of the link depends on the answer, so the design waits for it.
-A spike is a change of its own. Its product is an answer, not code, and it brings its
-row for the roadmap along:
+**U3: real work.** Do share links survive when somebody opens them inside a mobile app? If not, the links must look
+different, so the design waits for the answer. A spike is a small change whose product is that answer, not code. It also
+adds a row to the *roadmap*, the list of planned features:
 
 ```text
 $ specmaker new spike-link-token --kind spike --title "Spike: does the token survive the in-app browsers?"
@@ -154,7 +153,7 @@ The agent names the milestone with Alex, and `share-notes` gets a row that needs
 ```
 
 The record of the spike says before anyone starts what is tried, its limit, and what each
-result would mean. That way nobody explains the result away afterwards:
+result would mean. That way nobody can talk the result into something else afterwards:
 
 ```markdown
 ### Limit
@@ -212,7 +211,7 @@ sprint 1 of spike-link-token, and with it the design: approved by Alex
 changed on the way, the same signature would have covered the corrected row of
 `share-notes`.
 
-## 4. Review and plan: one decision for both
+## 4. Review and plan: Alex approves once
 
 The record says that sharing touches login ("a link opens a note without signing
 in"), so the script adds a security reviewer to the project's `quick` preset:
@@ -233,9 +232,9 @@ list: specmaker/changes/share-notes/reviews/design-r2-changes.md
 
 The list names what ideate had already settled and now reads differently, such as the
 answers in the register. The three reviewers find no Blocker, and the change moves on to the
-plan. Nobody has approved anything yet: Alex will decide on the design and the plan together.
+plan. Nobody has approved anything yet: Alex will decide on the design and the plan together, because only the plan shows what the design costs.
 
-Every story says what it needs, and so does every task. The agent's first plan forgets
+The plan consists of *stories*, small steps with a visible result. Each says which other steps it needs. The agent's first plan forgets
 one, and the check refuses:
 
 ```text
@@ -285,7 +284,7 @@ next: `phase share-notes sprint`
 In a signed project, the agent stops after `ask`. Alex runs `specmaker sign
 share-notes` in a terminal, sees the same list, and approves with the SSH key.
 
-The two locked files are the record and the probe note, so an answer the reviewers
+**Locked** means: an edit from now on is noticed, and stops the work. The two locked files are the record and the probe note, so an answer the reviewers
 relied on cannot change quietly later. The decision is committed on its own, and
 the sprint can start:
 
@@ -296,15 +295,16 @@ share-notes: phase scrum -> sprint
 next: Start sprint 1: `sprint-start share-notes 1`.
 ```
 
-## 5. The unknown nobody listed
+## 5. The surprise
 
 As sprint 1 starts, Kim from the web team mentions that the web router
 lower-cases URL paths. The design fixed `secrets.token_urlsafe`, whose tokens
 mix upper and lower case: on the web, half the links would break. No one had
 asked how links are routed, so it was never in the register.
 
-The agent records it as an **escaped** unknown. Because the fix contradicts
-the locked design, it is also a blocker change request, decided by a person:
+This is the moment when an agent on its own would quietly change the code, and the design would be wrong from then on. Here
+the agent stops and writes two things down: an **escaped** unknown, one that nobody had listed, and a **change request**. It is a
+*blocker*, because going on would build something wrong. Alex decides about it:
 
 ```text
 $ specmaker sprint-start share-notes 1
@@ -403,11 +403,10 @@ $ specmaker status share-notes
   next: All sprints are signed: `phase share-notes retro`.
 ```
 
-## 6. Retro: the escaped unknown becomes a rule
+## 6. Retro: learn from the surprise
 
-The retro's metrics include the register and the escaped count. For each
-escaped unknown it asks one question: what question at propose would have
-found it? Here, "how is every new URL routed, on web and on mobile?" That
+At the end, the team looks back for a few minutes. For each surprise the agent asks: which question would have found it
+earlier? Here, "how is every new URL routed, on web and on mobile?" That
 question goes into `project.md` under Rules by Phase, so the next change with
 a URL asks it during propose. Then the master is updated and the change is
 archived:
@@ -434,13 +433,11 @@ milestone 'm1-sharing' complete
 Five signatures in total. Without the spike, an answer that disproved U3 during the
 sprint would have reopened the design, with its reviews, gates and signature again.
 
-## In short
+## What to remember
 
-- **Write the guesses down.** A design that lists four unknowns is more
-  honest than one that hides them, and the reviewers treat it that way.
-- **Answer what an agent can answer before the lock.** U1 took a read, U2 a
-  twenty-minute probe. Both would have been change requests later.
-- **Learn first, design second.** A spike is a change of its own, and the design that
-  needs its answer can't be approved before the answer is on main.
-- **Count what escaped, and ask why.** Each escaped unknown turns into a
-  propose-time question for the next change.
+- **Say what you don't know.** A design that lists its guesses is stronger than one that hides them.
+- **Cheap answers first.** Reading took minutes, the experiment twenty minutes. Later, each would have cost a day.
+- **Learn first, design second.** If the design hangs on an answer, get the answer first.
+- **Surprises still happen, and that is fine.** They are written down, decided once, and turned into a question for next time.
+
+Next: [use cases](use-cases/index.md) to find one like yours, or [the guide](guide.md) for daily work.

@@ -36,7 +36,7 @@ flowchart TD
 ## Lite
 
 ```text
-@specmaker Add a "copy link" button to notes. Small change, one component.
+/specmaker Add a "copy link" button to notes. Small change, one component.
 ```
 
 The agent recommends **lite** and runs `specmaker new copy-note-link --track lite`.
@@ -75,7 +75,7 @@ one per track, with real output.
 ## Skip
 
 ```text
-@specmaker typo in the sign-in error message
+/specmaker typo in the sign-in error message
 ```
 
 The agent should tell you this does not need a change folder and just fix it.

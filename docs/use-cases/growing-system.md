@@ -1,5 +1,9 @@
 # A growing system
 
+> **New here?** **This page is for later: it shows how to plan several features, and a repository with several parts. For one small project you need none of it.** The agent runs the commands; people talk, decide and sign. You don't need to understand
+> every line of the outputs. Words such as *gate* or *ledger* are explained in [Words](../words.md), and
+> [your first change](../first-change.md) shows how to start by yourself.
+
 [Session timeout](session-timeout.md) took one change, idle session timeout,
 from idea to archive. This one picks up where it ends: Acme Notes is one small
 Python service, and product now wants search and an admin tool. Over seven

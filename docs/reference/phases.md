@@ -20,7 +20,7 @@ flowchart TB
 ## Start and triage
 
 ```text
-@specmaker Tokens in Acme Notes never expire. Security found five-week-old tokens on a
+/specmaker Tokens in Acme Notes never expire. Security found five-week-old tokens on a
 shared laptop that still work. I want sessions to time out.
 ```
 
@@ -90,7 +90,7 @@ specmaker phase idle-session-timeout propose
 ## Propose
 
 ```text
-@specmaker the sections are settled: go on with the design
+/specmaker the sections are settled: go on with the design
 ```
 
 The agent works in this order:
@@ -148,7 +148,7 @@ Result: [the record](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examp
 ## Accredit
 
 ```text
-@specmaker have it reviewed
+/specmaker have it reviewed
 ```
 
 1. The agent runs `specmaker check idle-session-timeout design --prepare-review`. The script
@@ -194,7 +194,7 @@ Results: [`reviews/`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/exam
 ## Scrum
 
 ```text
-@specmaker plan it: sprints are 2 days, capacity about 5 points
+/specmaker plan it: sprints are 2 days, capacity about 5 points
 ```
 
 The agent turns the record's phases into stories. The epic is the roadmap milestone
@@ -309,7 +309,7 @@ What your signature covers: [decisions and signatures](signing.md).
 ## Sprint
 
 ```text
-@specmaker start sprint 1
+/specmaker start sprint 1
 ```
 
 ```bash
@@ -425,7 +425,7 @@ Results: [`sprints/`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/exam
 ## Retro
 
 ```text
-@specmaker close it with a retro
+/specmaker close it with a retro
 ```
 
 The agent:
@@ -473,7 +473,7 @@ Everything lives in files, so a fresh session can pick up where the last one
 stopped:
 
 ```text
-@specmaker where are we?
+/specmaker where are we?
 ```
 
 ```bash

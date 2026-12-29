@@ -1,5 +1,9 @@
 # Session timeout: from idea to archive
 
+> **New here?** **This is the story of one change over six days, with every file it left behind.** The agent runs the commands; people talk, decide and sign. You don't need to understand
+> every line of the outputs. Words such as *gate* or *ledger* are explained in [Words](../words.md), and
+> [your first change](../first-change.md) shows how to start by yourself.
+
 This follows one real change through all six phases. Every file mentioned
 exists in [`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes). Open them side by
 side as you read. The conversation excerpts are shortened but faithful to how
@@ -95,6 +99,8 @@ without new evidence. The agent runs `phase idle-session-timeout propose`.
 
 ## Day 2: propose
 
+Now the exact text is written. That is the slowest part to read, and the one that prevents most mistakes.
+
 > **Alex:** @specmaker let's propose
 >
 > **Agent:** Section plan: modify `SESS-02 Session validity` (it currently says "until sign-out")
@@ -123,6 +129,8 @@ the tests are named.
 `check design` passes, and the agent runs `phase idle-session-timeout accredit`.
 
 ## Day 3: fresh eyes
+
+Four agents that know nothing of the conversation read the design. If something is only in Alex's head, they stumble over it.
 
 The agent runs `check idle-session-timeout design --prepare-review`. The script
 keeps this version of the design, names the reviewers, and writes
@@ -165,6 +173,8 @@ again. There is no verdict yet: Alex will decide on the design and the plan toge
 
 ## Day 3, later: scrum, and the first signature
 
+Only now is the work cut into steps, so that Alex sees the design and its cost together.
+
 > **Alex:** @specmaker plan it: two-day sprints, about 5 points each.
 
 The agent builds the
@@ -200,6 +210,8 @@ header stops the work until someone runs `amend` on purpose.
 (The example itself is `unsigned`, so that it needs nobody's key.)
 
 ## Days 4 and 5: two sprints
+
+The building starts. Each *sprint* is a small batch of work that ends with a proof and a signature.
 
 > **Alex:** @specmaker start sprint 1
 
@@ -248,6 +260,8 @@ Major stops the question until it is fixed or accepted by name. Alex accepts it:
 holds the reason. That slip becomes a retro lesson.
 
 ## Day 6: retro and archive
+
+Look back for a few minutes, then put the approved text into the design.
 
 > **Alex:** @specmaker close it with a retro
 

@@ -7,6 +7,7 @@ repo_name = "ayunaoss/ayuna-specmaker"
 docs_dir = "docs"
 nav = [
   { "Start" = "index.md" },
+  { "Your first change" = "first-change.md" },
   { "Guide" = "guide.md" },
   { "Walkthroughs" = [{ "A lite change" = "walkthrough-lite.md" }, { "A full change" = "walkthrough-full.md" }] },
   { "Use cases" = [
@@ -14,6 +15,7 @@ nav = [
     { "Session timeout" = "use-cases/session-timeout.md" },
     { "A growing system" = "use-cases/growing-system.md" },
   ] },
+  { "Words" = "words.md" },
   { "Reference" = [
     { "Overview" = "reference/index.md" },
     { "Setup, update and removal" = "reference/setup.md" },

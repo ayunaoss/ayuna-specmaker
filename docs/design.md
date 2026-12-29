@@ -1434,10 +1434,15 @@ holds no script any more; all skills call `specmaker`.
 
 ### 12.3 Documents
 
-`guide.md` (at most 3,000 words); a `reference/` folder with one file per topic,
+`first-change.md`, which takes a newcomer from an empty computer to a signed change; `words.md`, every term in plain
+language; `guide.md` (at most 3,000 words); a `reference/` folder with one file per topic,
 including setup, update and removal for each tool; two walkthroughs, lite and
 full, replayed by tests; example use cases; `design.md`, which is this document, with the table of which
 problem led to which decision (section 22); `from-0.5.md` (Part B).
+
+**User documents are for people who are new to this.** They explain a word before they use it, say who types a command and
+what the reader will see, and leave the details to the reference. `troubleshooting.md` starts with what the reader solves
+themself, because most messages are for the agent.
 
 The guide covers every command. It, the walkthroughs and the use cases are rich in
 diagrams, so that newcomers get going quickly. All of them are plain Markdown with

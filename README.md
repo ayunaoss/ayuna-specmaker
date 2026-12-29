@@ -2,33 +2,121 @@
 
 # Ayuna specmaker
 
-**Spec-driven development for coding agents: one command and one small skill.** Specmaker
-takes an idea through six phases:
+**Your agent writes the code. You decide what gets built, and can prove it.**
 
-- a design settled in conversation: why, impact, unknowns and approach
-- a reviewed and approved record with the exact changes to the master design and
-  testable requirements
-- an agile backlog
-- verified sprints
-- one master design that grows with your system, and a decision record per change
+Coding agents are fast, but they guess, forget and say "done" too early. Specmaker is one command and one small skill
+that stop this. Before any code is written, you and your agent settle what to build. Afterwards, tests and an
+independent check show that it was built. This way of working is called *spec-driven development*.
 
-It is built first for [OpenCode](https://opencode.ai) and sets up Claude Code, Codex and
-Antigravity too. There is nothing to learn by heart: you talk to your agent, and
-`specmaker next` tells it the step to take and prints the guide for it.
+**Supported harnesses:** Claude Code, OpenCode, Codex and Antigravity. The command, the
+skill and the workflow are the same in each.
+
+```mermaid
+flowchart LR
+  A([You say what<br/>you want]) --> B[The agent asks,<br/>and writes it down] --> C[Independent<br/>reviewers check it] --> D{{You approve}} --> E[The agent builds<br/>and tests it] --> F{{You sign}} --> G[(The description of<br/>your system is updated)]
+```
+
+There is nothing to learn by heart: you talk to your agent, and `specmaker next` tells it the step to take. A typo gets
+no process, a small change a little, and a large one all of it.
+
+**New here?** [Your first change](docs/first-change.md) starts from zero and explains every step.
+[Words](docs/words.md) explains the terms in plain language.
+
+## Install
+
+You need Linux, macOS or WSL2, with [uv](https://docs.astral.sh/uv/), Git and OpenSSH
+8.1+ (used to sign human approvals). uv also fetches Python 3.12 if you don't have it.
+
+**The command, once per computer:**
+
+```bash
+uv tool install ayuna-specmaker
+```
+
+The package is `ayuna-specmaker`: `specmaker` on PyPI, and so `uvx specmaker`, is someone else's project.
+
+**Your project**, with the tools your team uses:
+
+```bash
+specmaker init --tools claude,opencode,codex,antigravity
+```
+
+A person runs this, not the agent. It creates the workspace and writes one skill, a block in `AGENTS.md`
+and the rules that say which commands the agent may run. It shows every change to a settings file and asks
+first. At the end it offers to set up **your signing key**: it asks for your name, e-mail address and a passphrase,
+or uses your hardware key. Teammates run `specmaker approvers add` for theirs. `specmaker doctor` checks the result. Details for each tool: [setup](docs/reference/setup.md).
+
+## Quick start
+
+1. **Set up your project.** After `specmaker init`, tell your agent the following. In OpenCode the first word is
+    `@specmaker`, in Codex `$specmaker`:
+
+    ```text
+    /specmaker set this project up
+    ```
+
+    It asks a few questions. The most important one is about your **quality gates**: the commands, such as your tests, that must
+    pass before you sign anything.
+
+2. **Say what you want**, in your own words:
+
+    ```text
+    /specmaker Session tokens never expire. I want them to time out after inactivity.
+    ```
+
+    The agent asks one question at a time and writes every result to a file.
+
+3. **Decide.** When it is your turn, the agent asks you to run one command in your own terminal:
+
+    ```bash
+    specmaker sign <change>
+    ```
+
+    It shows what you are deciding, and signs your answer with your key. So an agent can't approve its own work, and your CI can
+    check that. You decide on the design with its plan, on each finished sprint, on change requests, and on taking code back.
+    For a small change, a yes in chat starts the work, and you sign once at the end
+    ([decisions and signatures](docs/reference/signing.md)).
+
+4. **Come back any time.** A new session goes on where the last one stopped:
+
+    ```text
+    /specmaker where are we?
+    ```
+
+## Documentation
+
+| Read | For |
+|---|---|
+| [Your first change](docs/first-change.md) | **Start here.** From zero, step by step |
+| [Words](docs/words.md) | Every term in plain language |
+| [The guide](docs/guide.md) | Everything for daily work, in 15 minutes |
+| [Walkthrough: lite](docs/walkthrough-lite.md) | A small change from request to archive, with real output |
+| [Walkthrough: full](docs/walkthrough-full.md) | A feature with open questions: a probe, a spike, an unknown that nobody listed |
+| [Use cases](docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and two longer stories |
+| [Reference](docs/reference/index.md) | One page for each topic, every command and option, and troubleshooting |
+| [Design](docs/design.md) | The full design of 1.0: decisions, rules and trials, the principles, and the problem behind each decision |
+| [From 0.5 to 1.0](docs/from-0.5.md) | For projects on an older version |
+| [examples/acme-notes](examples/acme-notes) | The example project, with every file of a full change |
+
+The same pages as a website: `uvx zensical@0.1.8 serve` in this folder.
+
+## How it works
+
+A change goes through up to six phases. The names are only labels: the agent leads you through them.
 
 ```mermaid
 flowchart LR
   I[ideate<br/>why · impact · approach] --> P[propose<br/>decisions · build plan · changes to the design] --> A[accredit<br/>fresh-eyes review] --> S[scrum<br/>stories · tasks · sprint plan<br/>+ you approve] --> SP[sprint ×N<br/>build · verify<br/>+ you sign] --> R[retro<br/>learn · update the master · archive]
 ```
 
-| Phase | You get |
-|---|---|
-| ideate | Sections 1 to 5 of the change's decision record: why, impact, challenge, unknowns and risks, approach. Shaped by a challenging, one-question-at-a-time conversation, and argued against by a fresh reviewer. For an idea with several features: the roadmap |
-| propose | An unknowns register, settled by reading, asking or time-boxed probes before the design is approved; sections 6 to 8 of the record: decisions, build plan, and the exact new text for the master design, with requirement and scenario IDs |
-| accredit | Reports from context-free reviewers, who mark every change to the design as same, stronger or weaker; triage to convergence |
-| scrum | `backlog.md`: stories (covering scenario IDs) → tasks (with exact files), sizes, a sprint plan within the agreed limits, CSV export. You approve the design and the plan in one decision, and the design is then **locked** (hashed) |
-| sprint | Test-first code inside the agreed file boundary; script-run quality gates; proof from the test results that each scenario passes; a fresh verifier; a named person's signature |
-| retro | Metrics and lessons fed back into `project.md`; the master design updated with the approved text; the change archived. Also runs drift checks |
+| Phase | What happens | You get |
+|---|---|---|
+| **ideate** | The agent asks one question at a time: why, what does it touch, what could go wrong? A fresh reviewer, the *challenger*, argues against every goal | The first half of the change's *record*: why, impact, unknowns, risks and approach. For a large idea, a roadmap |
+| **propose** | Open questions are answered by reading, asking or a quick experiment | The second half: decisions, build plan, and the exact new text of the design, with IDs for each requirement |
+| **accredit** | Reviewers who don't know your conversation read it, and mark every change as same, stronger or weaker | Their reports, and a decision on each finding |
+| **scrum** | The work is cut into small stories, with the exact files of each | A plan. You approve it together with the design, which is then *locked*: a later edit is noticed |
+| **sprint** | Tests first, then code, only in the agreed files. Your quality gates run, and a fresh *verifier* compares code and design | Proof that each scenario works, and your signature |
+| **retro** | A look back at what helped and what hurt | New rules in `project.md`, and an up-to-date design |
 
 The skill holds the safety rules and decides how much process a
 change deserves: **skip, lite or full** (see
@@ -104,29 +192,6 @@ flowchart TB
 [docs/design.md](docs/design.md) explains the principles and the reason behind
 each decision.
 
-## Install
-
-You need Linux, macOS or WSL2, with [uv](https://docs.astral.sh/uv/), Git and OpenSSH
-8.1+ (used to sign human approvals). uv also fetches Python 3.12 if you don't have it.
-
-**The command, once per computer:**
-
-```bash
-uv tool install ayuna-specmaker
-```
-
-The package is `ayuna-specmaker`: `specmaker` on PyPI, and so `uvx specmaker`, is someone else's project.
-
-**Your project**, with the tools your team uses:
-
-```bash
-specmaker init --tools claude,opencode,codex,antigravity
-```
-
-A person runs this, not the agent. It creates the workspace and writes one skill, a block in `AGENTS.md`
-and the rules that say which commands the agent may run. It shows every change to a settings file and asks
-first. `specmaker doctor` checks the result. Details for each tool: [setup](docs/reference/setup.md).
-
 ## Update
 
 ```bash
@@ -150,53 +215,6 @@ uv tool uninstall ayuna-specmaker      # the command
 
 `docs/design/` and `specmaker/` stay: they are your project's record. What else stays is in
 [setup](docs/reference/setup.md#uninstall).
-
-## Quick start
-
-After `specmaker init`, in OpenCode (`/specmaker` in Claude Code and Antigravity, `$specmaker` in Codex):
-
-```text
-@specmaker set this project up
-```
-
-The agent fills in `specmaker/project.md` with you. Most
-importantly, it fills in **Quality Gates**: the commands that must pass before
-any sprint is signed, one of them with test results. Then:
-
-```text
-@specmaker Session tokens never expire. I want them to time out after inactivity.
-```
-
-From there the agent guides you phase by phase. It asks one question at a
-time and writes every artifact to a file. At the points where a human must
-decide, the agent asks you to run one command in your own terminal,
-`specmaker sign <change>`: for the design with its plan before any code is written (on lite, a yes in chat does that), for
-each sprint, for a change request, and for taking back code. It shows what you are
-deciding, and **signs** your answer with your SSH key; a
-hardware key needs a touch. Later steps, and CI, verify those signatures, so
-an agent cannot approve its own work (see
-[decisions and signatures](docs/reference/signing.md)). Register
-your key once first: `approvers add` ([the project file](docs/reference/project.md)).
-To pick up later, in any new session:
-
-```text
-@specmaker where are we?
-```
-
-## Documentation
-
-| Read | For |
-|---|---|
-| [The guide](docs/guide.md) | Everything for daily work, in 15 minutes |
-| [Walkthrough: lite](docs/walkthrough-lite.md) | A small change from request to archive, with real output |
-| [Walkthrough: full](docs/walkthrough-full.md) | A feature with open questions: a probe, a spike, an unknown that nobody listed |
-| [Use cases](docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and two longer stories |
-| [Reference](docs/reference/index.md) | One page for each topic, every command and option, and troubleshooting |
-| [Design](docs/design.md) | The full design of 1.0: decisions, rules and trials, the principles, and the problem behind each decision |
-| [From 0.5 to 1.0](docs/from-0.5.md) | For projects on an older version |
-| [examples/acme-notes](examples/acme-notes) | The example project, with every file of a full change |
-
-The same pages as a website: `uvx zensical@0.1.8 serve` in this folder.
 
 ## Limits
 
