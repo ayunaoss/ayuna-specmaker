@@ -138,6 +138,9 @@ An update doesn't touch your design, changes or approvals. **Coming from 0.5.0 o
 first finish your open changes with that version:** this one can't read them.
 [From 0.5 to 1.0](docs/from-0.5.md) has the steps.
 
+**Tested tools:** specmaker 1.0 is tested with Claude Code and OpenCode. Codex and Antigravity are set up
+as their documentation describes, but not tested yet.
+
 ## Uninstall
 
 ```bash
