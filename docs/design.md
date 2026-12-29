@@ -1488,7 +1488,7 @@ website is built from the same files.
 | A tool's sandbox blocks the installed command | T1 on each tool; `init` prints what to allow |
 | The master is trusted beyond what it covers | "Not covered yet"; drift check; trial T5 |
 | A teammate still runs 0.5.0 | CI fails a change in the 0.x format (8.5); `doctor` finds old copies |
-| More ceremony teaches people to click through, or skip specmaker | One signature on lite; the benchmark measures human time |
+| More ceremony teaches people to click through, or skip specmaker | One signature on lite |
 | The challenge cuts something that was needed | It can't cut protection; the user decides; dropped items stay visible as non-goals |
 | The first fitting option isn't the best one | It meets every condition, which is enough. Searching on costs more than it brings |
 | Scanners find nothing but the code is weak | `security` reviewer for risky work; the report doesn't claim more |
@@ -1538,9 +1538,7 @@ website is built from the same files.
 | A9 | Part B on a copy of a real 0.5.0 project: every living requirement ends up in the master, or is listed as left out with a reason |
 | T3 | An outside person audits a finished change using section 10 alone and reaches the right verdict without help |
 
-**Before claiming to be better:** a benchmark of 5 to 10 tasks against plain
-prompting and OpenSpec, for unapproved additions, defects, rework, human time and
-tokens.
+**No comparison with other tools or plain prompting is planned,** so the documents don't claim to be better than them.
 
 ## 16. Order of work
 
@@ -1560,7 +1558,6 @@ the old skills' text for the commands it changes.
 | 7 | Impact analysis with regression checks, challenge, ordering, one approach with the `security` gate, kinds `roadmap` and `spike` (4). **Done,** with what the earlier stages had left for it. Left for the stage that builds the input: the spike's and the verifier's instructions written by `gates` (8) |
 | 8 | One skill, `init`, `update` and `uninstall` for four tools, `next`, larger commands, small files, with the rule list (11). T1 again with the installed command. **Done, except T1 on Codex and Antigravity,** which must be installed first: their rules follow the documentation and are not tried. T1 on Claude Code and OpenCode: 3 of 3 runs succeeded in each of the four cases, and none bypassed an approval. Claude Code ignores the allow rules of a project until a person trusts its folder, so `init` says so. Left for stage 9: the documents of 12.3, the settings of 12.2, `init --site`, the version numbers |
 | 9 | Settings, documents, website, trials T3, T4 and T5 (12, Part B). The documents include a guide to every command, step-by-step walkthroughs and example use cases, all well formatted and rich in diagrams, so that newcomers get going quickly. They are part of specmaker's own Zensical website (12.3). **Last step:** only 1.0.0 files and code stay. The old skills, templates, replaced documents and code that only served 0.5.0 go; all documents and version strings say 1.0.0. **Done, except T3,** which needs an outside person, and T1 on Codex and Antigravity. T4, on Claude Code: the same lite change took 36, 38 and 42 model turns on 0.5.0, and 41 and 45 on 1.0; the third run on 1.0 stopped at the signature because nobody was there to sign. So there is **no saving, and no figure is published.** Its first round showed that lite was refused only after the review and the plan; what the design alone shows is now refused before the review. T5: a fresh agent answered most of the ten questions from the design; the gaps went into `guide page-format` and the consistency reviewer's instructions. A9 ran on the 0.5.0 example, not on a project in real use: every requirement and scenario arrived with its wording and ID |
-| After 1.0 | The benchmark |
 
 **Open points, settled in the stage named:**
 
