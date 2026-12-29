@@ -7,8 +7,8 @@ import argparse
 from ..model.backlog import parse_backlog
 from ..model.workspace import Change, Workspace, active_sprint, append_ledger
 from ..sizing import (
+    MAX_ATTEMPTS,
     end_wait,
-    max_attempts,
     note_failure,
     note_time,
     pause_finished,
@@ -39,8 +39,7 @@ def finished_stories(c: Change) -> list[str]:
 
 def cmd_attempt(a: argparse.Namespace) -> int:
     """The stop rule: after 3 failed attempts, or 6 hours of work, on one story the agent asks instead of trying again."""
-    ws = Workspace.locate(a.root)
-    c = ws.change(a.id)
+    c = Workspace.locate(a.root).change(a.id)
     n = active_sprint(c)
     if not n:
         die("no sprint is active; attempts are counted while a sprint is being built")
@@ -76,7 +75,7 @@ def cmd_attempt(a: argparse.Namespace) -> int:
         if a.failed is not None:
             if not note:
                 die("--failed needs what was tried and what still fails")
-            note_failure(ws, w, note, story_hours(c) if story else None)
+            note_failure(w, note, story_hours(c) if story else None)
         elif story:
             note_time(w, story_hours(c))
         if a.wait is None:
@@ -94,5 +93,5 @@ def cmd_attempt(a: argparse.Namespace) -> int:
         print(f"{a.target}: the clock is stopped, waiting for: {note}. Run `attempt {c.id} {a.target}` "
               f"when work goes on")
         return 0
-    print(f"{a.target}: {len(w.get('failed', []))} of {max_attempts(ws)} failed attempts, started {w['started']}")
+    print(f"{a.target}: {len(w.get('failed', []))} of {MAX_ATTEMPTS} failed attempts, started {w['started']}")
     return 0

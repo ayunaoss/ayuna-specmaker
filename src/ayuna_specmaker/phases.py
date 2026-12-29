@@ -6,6 +6,7 @@ from .approvals.statement import not_committed
 from .approvals.verify import check_approvals
 from .checks.accreditation import check_challenger
 from .checks.backlog import check_backlog
+from .checks.lite import check_lite_early
 from .checks.record import check_record
 from .checks.reviews import check_reviews
 from .documents import check_boundary_paths
@@ -31,6 +32,8 @@ def design_report(change: Change) -> Report:
     if change.kind in ("code", "docs"):
         rep.extend(check_boundary_paths(change))
         rep.extend(check_system(change))
+    if change.phase in ("propose", "accredit"):       # later `check_lite` says it, with what the plan shows
+        rep.extend(check_lite_early(change))
     return rep
 
 
@@ -42,7 +45,10 @@ def review_report(change: Change) -> Report:
         rep.extend(check_row(change))
         return rep
     if stage == "design" or change.kind == "roadmap":
-        return design_report(change)
+        rep = design_report(change)
+        if change.phase == "scrum" and not change.state["approval"]:
+            rep.extend(check_lite_early(change))
+        return rep
     rep = check_record(change)
     if change.kind != "code":
         rep.err("review", f"a {change.kind} change is reviewed as a whole, after `phase {change.id} propose`")

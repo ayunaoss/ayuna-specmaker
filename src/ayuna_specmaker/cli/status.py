@@ -15,7 +15,7 @@ from ..model.backlog import parse_backlog
 from ..model.design_files import lock_drift
 from ..model.record import decisions, load_record, record_path
 from ..model.roadmap import living_roadmap, milestone_of, roadmap_progress
-from ..model.workspace import Change, Workspace, active_sprint, freeze_on
+from ..model.workspace import Change, Workspace, active_sprint
 from ..sizing import overdue, sprint_capacity, stopped_work, waiting_work
 from ..specs import delta_req_ids
 from ..spikes import story_hours
@@ -41,7 +41,7 @@ def cmd_status(a: argparse.Namespace) -> int:
     for c, info in zip(changes, payload, strict=True):
         print("\n".join([f"# {info['id']} - {info['title']}", *_about(info), *work_lines(info), *warnings(info)]))
         act = active_sprint(c)
-        if act and freeze_on(ws):
+        if act:
             print(f"  freeze: sprint {act} active; new requests are parked until the boundary")
         print(f"  next: {info['next']}\n")
     if not a.id and (arch := sorted(p.name for p in ws.archive.iterdir() if p.is_dir()) if ws.archive.is_dir() else []):

@@ -99,7 +99,7 @@ class Lite(unittest.TestCase):
         self.assertIn("more than one sprint", self.refused("phase", CID, "sprint", "--agreed", "yes"))
         p.write(f"{C}/backlog.md", BACKLOG)
         six = LITE[6]
-        for sections, why in (({6: six.replace("payments: no", "payments: yes")}, "Touches login"),
+        for sections, why in (({6: six.replace("payments: no", "payments: yes")}, "it touches login"),
                               ({4: "| ID | Question | Affects | Class | Answer |\n|---|---|---|---|---|\n| U1 | Fast enough? | AUTH-01 | spike | spike-speed answers it |\n"},
                                "U1 needs a spike")):
             with self.subTest(why):
@@ -110,10 +110,27 @@ class Lite(unittest.TestCase):
                     plan(p, roadmap(milestone("m1", row("spike-speed", gives="Spike: is it fast enough?"), row(CID, "spike-speed"))))
                     self.assertIn("waits for spike-speed, which isn't archived yet", self.refused("phase", CID, "accredit"))
                     continue
-                p.run("phase", CID, "accredit")
-                reviews(p)
-                p.run("phase", CID, "scrum")
-                self.assertIn(why, self.refused("phase", CID, "sprint", "--agreed", "yes"))
+                self.assertIn(why, self.refused("phase", CID, "accredit"))
+
+    def test_the_need_for_full_is_said_before_the_review(self) -> None:
+        """Said only with the go-ahead, it cost two reviews and a plan, and all of it again on full (trial T4)."""
+        p, yes = self.p, {6: LITE[6].replace("payments: no", "payments: yes")}
+        p.edit(lambda st: st.update(phase="propose"))
+        record(p, sections={**SECTIONS, **yes})
+        for args in (("check", CID, "design"), ("check", CID, "design", "--prepare-review"), ("phase", CID, "accredit")):
+            r = p.run(*args, ok=False)
+            self.assertIn(f"it touches login, secrets, personal data or payments: tell the user, then `set {CID} track full`", r.stdout + r.stderr)
+        costly = {6: "### D1: x\n- Why: y\n- Decided by: Ravi\n- Costly to reverse: yes\n\n" + LITE[6]}
+        record(p, sections={**SECTIONS, **costly})
+        self.assertIn("lite isn't enough, because D1 is costly to reverse", p.run("check", CID, "design", ok=False).stdout)
+        record(p, sections=SECTIONS)
+        p.run("phase", CID, "accredit")
+        reviews(p)
+        p.run("phase", CID, "scrum")
+        record(p, sections={**SECTIONS, **yes})                      # changed later: no new review round, and no go-ahead
+        out = self.refused("check", CID, "design", "--prepare-review")
+        self.assertEqual(out.count("lite isn't enough"), 1, out)
+        self.assertIn("section 6 doesn't say", self.refused("phase", CID, "sprint", "--agreed", "yes"))
 
     def test_a_full_change_is_not_agreed_in_chat(self) -> None:
         self.p.edit(lambda st: st.update(track="full"))

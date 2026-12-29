@@ -1,7 +1,9 @@
 # title
 
 <!-- The title and the table above section 1 belong to the script. `none` with a reason is an answer; an empty
-     section is not. Nest lists by four spaces. Impact first, section 8 last. Keep it short. -->
+     section is not. Nest lists by four spaces. Keep it short.
+     First only Problem and section 2: goals, summary and the rest stay empty until the user has confirmed the
+     impact. Section 8 last. -->
 
 ## 1. Why
 

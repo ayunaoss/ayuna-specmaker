@@ -19,7 +19,7 @@ from ..git.states import Files, NoComparison, Repo
 from ..instructions import prompt, write_instructions
 from ..model.parts import is_scenario
 from ..model.workspace import Change, Workspace, append_ledger
-from ..sizing import max_attempts, pause_finished, stop_message
+from ..sizing import MAX_ATTEMPTS, pause_finished, stop_message
 from ..specs import delta_scenarios
 from ..spikes import spike_mark
 from ..steps import plan
@@ -161,7 +161,7 @@ def note_gate_streaks(c: Change, sprint: dict, results: list[dict]) -> str | Non
         key = gate_key(r)
         streaks[key] = 0 if r["exit"] == 0 and not r["problems"] else streaks.get(key, 0) + 1
     worst = max(streaks, key=lambda k: streaks[k], default=None)
-    if worst and streaks[worst] >= max_attempts(c.ws):
+    if worst and streaks[worst] >= MAX_ATTEMPTS:
         work["stopped"] = f"gate '{worst}' failed {streaks[worst]} times in a row"
     note_stop(c, "gates", was, work.get("stopped"))
     return work.get("stopped")

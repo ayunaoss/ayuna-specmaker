@@ -75,7 +75,6 @@ decision, not silently diverge.
 <!-- How much fresh-context review each change gets. Presets: quick (2 reviewers), standard (5), deep (7).
      Lite changes get quick. -->
 - Default preset: standard
-- Max re-review rounds: 2
 - Reviewer model: <!-- optional; a different model from the drafting model catches different issues -->
 - Reviewer agent: <!-- optional; name of a harness subagent to use for reviewers (default: the general-purpose subagent) -->
 
@@ -93,20 +92,12 @@ decision, not silently diverge.
 - Mode: guided
 - Human gates: signed
 
-## Delivery Limits
+## Delivery
 
-<!-- See `specmaker guide sizing`. A missing or unreadable line means the default shown here. -->
+<!-- Sprint capacity: how much the team can review and sign in one sprint (`specmaker guide sizing`). A missing or
+     unreadable line means 8 points.
+     Main branch: only needed if specmaker can't find it, or if CI finds another one. Add `- Main branch: <name>`. -->
 - Sprint capacity: 8 points
-- Max failed attempts: 3
-- Max hours per story: 6
-
-## Change Control
-
-<!-- How change requests to a change in flight are handled (see `specmaker guide requests`).
-     Sprint freeze on: during a sprint only blocker requests can be accepted; others wait for the sprint boundary.
-     Max amendments per change: beyond this, a person signs each one (`ask <id> amend --over-budget`). -->
-- Sprint freeze: on
-- Max amendments per change: 3
 
 ## Approvers
 

@@ -23,6 +23,7 @@ from ..setup.hosts import workflow_lines
 from ..setup.line import LINE, OLDER, TOOLS, number, older_workspace, record, recorded_line, recorded_tools, wrong_line
 from ..setup.move import open_work
 from ..setup.rules import sandbox_lines
+from ..setup.site import plan_site
 from ..util import DEFAULT_ROOT, TEMPLATES, VERSION, die, read, write_text
 
 ATTRIBUTES = "# Signatures cover the exact bytes, so Git must not change line endings here.\n* -text\n"
@@ -50,6 +51,11 @@ def cmd_init(a: argparse.Namespace) -> int:
         check_on_main(ws)
     _workspace(ws, again)
     _set_up(ws, tools)
+    if a.site:
+        site = plan_site(ws)
+        _carry_out(ws, site.edits, asked=False)
+        for x in site.notes:
+            print(x)
     before = read(pm)
     if (after := record(before, tools)) != before:
         was = endings(raw(pm))

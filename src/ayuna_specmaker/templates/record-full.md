@@ -1,8 +1,8 @@
 # title
 
 <!-- The title and the table above section 1 belong to the script. `none` with a reason is an answer; an empty
-     section is not. Nest lists by four spaces. Settle sections 1 to 5 with the user first (ideate); 6 to 8 stay
-     empty until then. -->
+     section is not. Nest lists by four spaces. First only Problem and section 2: the rest stays empty until the
+     user has confirmed the impact. Then settle sections 1 to 5 with the user (ideate); 6 to 8 stay empty until then. -->
 
 ## 1. Why
 

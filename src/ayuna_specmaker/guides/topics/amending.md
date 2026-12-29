@@ -42,7 +42,7 @@ scenarios can stay. The new approval reopens every signed sprint whose stories
 cover a changed requirement. That sprint runs again, with fresh gates, a new
 verifier and a new signature; the script refuses old evidence.
 
-**Amendment limit.** `project.md` → `Max amendments per change` (default 3). Past it, each
+**Amendment limit.** A change has three amendments. Past them, each
 one needs a person's signature: `ask <id> amend --over-budget --reason "<why>"`. Hitting the
 limit usually means the approach was wrong. Say so, and suggest dropping the change
 (`guide repairs`) and starting it again with `new <id> --again`.

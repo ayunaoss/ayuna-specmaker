@@ -95,7 +95,7 @@ def _outcome(c: Change, v: Version, count: list[Version], waiting: list[str]) ->
     for row in still:
         print(f"  not settled: {row}")
     for x in weak:
-        print(f"  marked weaker: {x}; restore it, or the user accepts it by name at the approval")
+        print(f"  marked weaker: {x}; restore it, or the user accepts it by name at the approval: --accept \"weaker:{x}\" \"<reason>\"")
     if waiting:
         print(f"still to come: {', '.join(waiting)}")
     elif still:

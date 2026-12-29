@@ -43,7 +43,7 @@ Reviews tend to keep producing findings forever. These rules make them stop:
    `--accept weaker:<item> "<reason>"` at the approval. The mark stays on the list until then,
    however often the text is edited.
 7. **Stop** when a round has no Blocker or Major with evidence, or when the
-   round cap in `project.md` (default 2 re-review rounds) is reached. After the cap, an
+   round cap of 2 re-review rounds is reached. After the cap, an
    edit is still reviewed, but the list of changes tells the reviewers to report only the
    marks and the defects that this edit caused. Anything else goes to the user, who has it fixed or
    carries it into the plan. `sign` shows every Major that is still open.

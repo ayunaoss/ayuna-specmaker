@@ -13,7 +13,6 @@ from .state import check_state, complete
 
 # the pages of docs/design/ that specmaker writes; any other file there is the project's own
 MASTER_PAGE_RE = re.compile(r"docs/design/(?:(?:README|components)\.md|areas/.+\.md|decisions/[^/]+\.md)")
-MASTER_PATHS = ("docs/design/README.md", "docs/design/components.md", "docs/design/areas/**/*.md", "docs/design/decisions/*.md")
 
 KEPT = {"approvals", ".agents", ".claude", ".codex"}            # `--out` never writes there
 REPORT_RE = re.compile(rb"# (?:specmaker audit:|Traceability:|Tests of the master design|Impact: )|\{\s*\"verdict\"")
@@ -178,14 +177,18 @@ def without_comments(text: str) -> str:
     return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
 
 
+def setting_line(label: str) -> str:
+    """The pattern of a '- <label>: value' line, also with bold or code marks."""
+    return r"(?im)^[ \t]*[-*][ \t]*[*`]*" + re.escape(label) + r"[ \t*`]*:(.*)$"
+
+
 def project_setting(ws: Workspace, label: str) -> str | None:
     """Value of a '- <label>: value' line in project.md (comments ignored), or None."""
     pm = ws.root / "project.md"
     if not pm.is_file():
         return None
-    m = re.search(r"^\s*[-*]\s*" + re.escape(label) + r"\s*:\s*\**([^\n*]+?)\**\s*$",
-                  project_rules(ws), re.MULTILINE | re.IGNORECASE)
-    return m.group(1).strip() if m and m.group(1).strip() else None
+    m = re.search(setting_line(label), project_rules(ws))
+    return (m.group(1).strip(" \t\r*`") or None) if m else None
 
 
 def append_ledger(c: Change, kind: str, text: str, ref: str | None = None) -> str:
@@ -205,7 +208,3 @@ def decided(c: Change) -> bool:
 
 def active_sprint(c: Change) -> str | None:
     return next((n for n, s in c.state.get("sprints", {}).items() if s.get("status") == "active"), None)
-
-
-def freeze_on(ws: Workspace) -> bool:
-    return (project_setting(ws, "Sprint freeze") or "on").lower() not in ("off", "no", "false")

@@ -41,7 +41,7 @@ work (class 0, below).
 
 ## 2. Sprint freeze and batched triage
 
-While a sprint is active (`project.md` → `Sprint freeze: on`, the default):
+While a sprint is active:
 
 - Non-blocker requests can only be **rejected** or **deferred**. The script
   refuses to accept them into the backlog or design until the sprint boundary.

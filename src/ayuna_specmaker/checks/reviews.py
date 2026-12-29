@@ -26,7 +26,7 @@ VERSION_LINE_RE = re.compile(r"^\s*[-*]\s*Version\s*:\s*`?(\w+)", re.MULTILINE |
 
 
 def project_preset(c: Change) -> str:
-    said = (project_setting(c.ws, "Default preset") or "").lower()
+    said = re.match(r"\w*", project_setting(c.ws, "Default preset") or "")[0].lower()
     return said if said in PRESETS else "standard"
 
 

@@ -7,13 +7,13 @@ import re
 
 from ..approvals.statement import LINE
 from ..model.master import has_master
-from ..model.workspace import Workspace, project_setting
+from ..model.workspace import Workspace, project_setting, setting_line
 from ..util import STATE_FILE, VERSION, die, read
 
 TOOLS = ("claude", "opencode", "codex", "antigravity")
 NAMES = {"claude": "Claude Code", "opencode": "OpenCode", "codex": "Codex", "antigravity": "Antigravity"}
 OLDER = ("this workspace is in the format of specmaker 0.x, and there is no upgrade tool. Finish on 0.5.x, then start fresh: "
-         "docs/design-1.0.md of specmaker, Part B, has the steps. Nothing was changed")
+         "https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/from-0.5.md has the steps. Nothing was changed")
 ANY_LINE = ("doctor", "guide", "approvers", "init", "update", "uninstall")       # they look at the line themselves, or don't need it
 READERS = ("status", "audit")                                                    # they read the projects of an older line too
 
@@ -91,7 +91,7 @@ def record(text: str, tools: list[str]) -> str:
         def first(pattern: str, text: str = text, spans: list = spans) -> re.Match | None:
             return next((m for m in re.finditer(pattern, text) if not any(a <= m.start() < b for a, b in spans)), None)
 
-        hit = first(rf"(?im)^[ \t]*[-*][ \t]*{label}[ \t]*:.*$")
+        hit = first(setting_line(label))
         if hit:
             text = text[:hit.start()] + entry + text[hit.end():]
         elif m := first(r"(?m)^## Specmaker[ \t]*(?:\n|\Z)(?:[ \t]*\n)*(?:[-*] .*(?:\n|\Z))*"):

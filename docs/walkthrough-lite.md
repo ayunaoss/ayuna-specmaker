@@ -1,4 +1,14 @@
-# Walkthrough: skip, lite or full
+# Walkthrough: a lite change
+
+One Monday at Acme Notes: three requests, and each takes a different track. The lite one is followed from the request to
+the archive.
+
+```mermaid
+flowchart LR
+  R1["README lacks<br/>a hint"] --> S[Skip] --> D1([done])
+  R2["rename an<br/>error code"] --> L[Lite] --> G{{"yes" in chat}} --> SP[sprint] --> SI{{Alex signs}} --> D2([archived])
+  R3["share notes"] --> F[Full] --> D3([goes on in the<br/>full walkthrough])
+```
 
 Before any work starts, specmaker asks how much process the request deserves.
 There are three answers:
@@ -18,12 +28,11 @@ describes, it is not a skip**, however small the edit. The master changes only
 through a change, so it stays the source of truth.
 
 This walkthrough follows one Monday at Acme Notes, the project from
-[the first walkthrough](walkthrough.md), after its idle-timeout change was
+[the session timeout story](use-cases/session-timeout.md), after its idle-timeout change was
 archived. Three requests arrive, and each takes a different track. Every
 command output comes from a real run on a copy of
-[`examples/acme-notes`](../examples/acme-notes), trimmed where marked `...`,
-and the test suite replays that run. `S` stands for the
-`specmaker` command. The recording ran with `Human gates: unsigned`, so that it needed
+[`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes), trimmed where marked `...`,
+and the test suite replays that run. The recording ran with `Human gates: unsigned`, so that it needed
 nobody; in practice Alex signs.
 
 ## What each track runs
@@ -55,6 +64,8 @@ nobody; in practice Alex signs.
 - changes a contract, or removes a requirement
 - touches login, secrets, personal data or payments
 
+What the design alone shows is refused earlier, by `check <id> design`, before any review.
+
 ---
 
 ## Monday, 9:00: three requests
@@ -74,7 +85,7 @@ nobody; in practice Alex signs.
 ## 1. Skip: the README
 
 ```text
-$ S status
+$ specmaker status
 no active changes. Start one with `specmaker new <id>`.
 ```
 
@@ -87,7 +98,7 @@ of the master can be wrong afterwards.
 Before calling the rename a skip, the agent reads the requirement:
 
 ```text
-$ S design SESS-02
+$ specmaker design SESS-02
 # areas/identity/session.md
 
 ### Requirement: [SESS-02] Session validity
@@ -106,7 +117,7 @@ $ S design SESS-02
 > **Alex:** Yes.
 
 ```text
-$ S new idle-reason-code --track lite
+$ specmaker new idle-reason-code --track lite
 created specmaker/changes/idle-reason-code/ (track=lite, phase=propose)
 record: docs/design/decisions/idle-reason-code.md
 ...
@@ -120,7 +131,7 @@ that says why each requirement is needed, and section 8, which has SESS-02 marke
 reason in SESS-02.3. The design check names what is missing:
 
 ```text
-$ S check idle-reason-code design
+$ specmaker check idle-reason-code design
 == design: FAIL (1 error(s), 0 warning(s))
   ERROR   record: section 8 doesn't answer 'interfaces': add a block, or the line '- Interfaces: N/A: <reason>' before the first page
 ```
@@ -129,7 +140,7 @@ The page's `SessionStore` block lists the reasons, and its flow "Validating a
 token" names them too. The agent adds both blocks with the new value.
 
 ```text
-$ S check idle-reason-code design
+$ specmaker check idle-reason-code design
 == design: PASS (0 error(s), 0 warning(s))
 ```
 
@@ -137,7 +148,7 @@ Two fresh reviewers read the design. The script names them, and lists what the
 change alters in the master, so that nothing gets weaker unnoticed:
 
 ```text
-$ S check idle-reason-code design --prepare-review
+$ specmaker check idle-reason-code design --prepare-review
 == design: PASS (0 error(s), 0 warning(s))
 round 1, version 2496742554a2afc6: 3 item(s) to mark
 list: specmaker/changes/idle-reason-code/reviews/design-r1-changes.md
@@ -155,7 +166,7 @@ The backlog is a flat list of stories. Its first
 draft covered only SESS-02.3, the scenario that changed:
 
 ```text
-$ S check idle-reason-code backlog
+$ specmaker check idle-reason-code backlog
 == backlog: FAIL (2 error(s), 0 warning(s))
   ERROR   backlog.md: scenario SESS-02.1 (Active session continues) of [SESS-02] is not covered by any story
   ERROR   backlog.md: scenario SESS-02.2 (Sign-out invalidates the token) of [SESS-02] is not covered by any story
@@ -174,7 +185,7 @@ On lite, that answer is the go-ahead. The script checks everything again, locks 
 design, and puts Alex's words into the ledger:
 
 ```text
-$ S phase idle-reason-code sprint --agreed "Yes, both look right. Build it."
+$ specmaker phase idle-reason-code sprint --agreed "Yes, both look right. Build it."
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
 agreed in chat, not signed (L-002): the signature after the sprint confirms it
 idle-reason-code: phase scrum -> sprint
@@ -188,7 +199,7 @@ Before the sprint starts, someone fixes a misleading comment in
 `sprint-start` refuses:
 
 ```text
-$ S sprint-start idle-reason-code 1
+$ specmaker sprint-start idle-reason-code 1
 specmaker: this code was changed, and no signature covers it:
     src/notes/clock.py
   Revert it, or the user accepts it: `sprint-start idle-reason-code 1 --accept early-code:all "<their words>"`
@@ -199,7 +210,7 @@ plan, so the user decides. Alex looks at the diff and accepts it, with the
 reason on record:
 
 ```text
-$ S sprint-start idle-reason-code 1 --accept early-code:all "a comment in clock.py, no change of behaviour"
+$ specmaker sprint-start idle-reason-code 1 --accept early-code:all "a comment in clock.py, no change of behaviour"
 idle-reason-code: sprint 1 active with S1
 ...
 ```
@@ -216,7 +227,7 @@ it may change. The sprint is one line of code and one test assertion. The agent 
 script ticks the tasks and logs them:
 
 ```text
-$ S next idle-reason-code --brief --done T1.1 T1.2
+$ specmaker next idle-reason-code --brief --done T1.1 T1.2
 T1.1, T1.2 done, noted in sprints/sprint-01.md
 S1 is built
 ...
@@ -225,7 +236,7 @@ S1 is built
 Then the evidence counts as much as on the full track:
 
 ```text
-$ S gates idle-reason-code 1
+$ specmaker gates idle-reason-code 1
 --> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
     PASS
 --> byte-compile: python3 -m compileall -q src
@@ -246,7 +257,7 @@ looked at, so a later edit needs a new report. Then the agent asks, and Alex sig
 **once**, for the design and the sprint together:
 
 ```text
-$ S ask idle-reason-code sprint 1
+$ specmaker ask idle-reason-code sprint 1
 == ask sprint: PASS (0 error(s), 0 warning(s))
 To decide: sprint 1 of idle-reason-code, and with it the design
   agreed in chat on 2026-12-28, and nobody signed it yet
@@ -257,13 +268,13 @@ To decide: sprint 1 of idle-reason-code, and with it the design
   code that was there before this sprint: src/notes/clock.py
 ...
 
-$ S sign idle-reason-code --approve --by Alex
+$ specmaker sign idle-reason-code --approve --by Alex
 ...
 sprint 1 of idle-reason-code, and with it the design: approved by Alex
 1 design file(s) are locked; a later edit needs `amend`
 ...
 
-$ S archive idle-reason-code
+$ specmaker archive idle-reason-code
 modified areas/identity/session.md: Requirement: [SESS-02] Session validity
 modified areas/identity/session.md: SessionStore
 modified areas/identity/session.md: Validating a token
@@ -280,12 +291,12 @@ Sharing adds a capability, a data model (who may read which note) and
 permission questions nobody has answered yet. That is the full track:
 
 ```text
-$ S new share-notes --track full
+$ specmaker new share-notes --track full
 created specmaker/changes/share-notes/ (track=full, phase=ideate)
 record: docs/design/decisions/share-notes.md
 ...
 
-$ S status share-notes
+$ specmaker status share-notes
 # share-notes - Share notes
 ...
   next: Settle the impact (section 2) with the user first: `impact share-notes`, then `impact share-notes --confirm "<their words>"`.
@@ -296,7 +307,7 @@ confirmed that, the rest of sections 1 to 5. The gate holds until each has an an
 and a fresh reviewer, the challenger, has argued against what was asked for:
 
 ```text
-$ S check share-notes record
+$ specmaker check share-notes record
 == record: FAIL (12 error(s), 0 warning(s))
   ERROR   record: the user hasn't confirmed the impact (section 2): settle section 2 with them, then `impact share-notes --confirm "<the user's words>"`
   ERROR   record: '### Problem' in section 1 (Why) is empty; if it doesn't apply, write 'none' with the reason
@@ -309,16 +320,16 @@ On either track, a story too large for one person to review safely is refused.
 The agent's first draft puts all of sharing into one story:
 
 ```text
-$ S check share-notes backlog
+$ specmaker check share-notes backlog
 == backlog: FAIL (2 error(s), 0 warning(s))
   ERROR   backlog.md:5 S1: XL (8 points) is too large to review safely: split the story
 ...
 ```
 
 Before the first sprint, Alex signs the design and the plan together.
-[The unknowns walkthrough](walkthrough-unknowns.md) follows this change to the
+[The full walkthrough](walkthrough-full.md) follows this change to the
 archive: a probe answered before the approval, a spike as a small change of its own, and one
-unknown nobody listed. [The first walkthrough](walkthrough.md) tells an earlier
+unknown nobody listed. [The session timeout story](use-cases/session-timeout.md) tells an earlier
 full-track change from start to end.
 
 ## 6. Started on the wrong track
@@ -327,16 +338,16 @@ A track can change until the design is approved. Here, a change started as
 lite turns out to need the full track:
 
 ```text
-$ S new note-templates --track lite
+$ specmaker new note-templates --track lite
 created specmaker/changes/note-templates/ (track=lite, phase=propose)
 ...
 
-$ S set note-templates track full
+$ specmaker set note-templates track full
 appetite: now 3 sprint(s), the full track's default; `set note-templates appetite <sprints>` changes it
 note-templates: phase propose -> ideate, because the full track opens with sections 1 to 5
 note-templates: track = full
 
-$ S status note-templates
+$ specmaker status note-templates
 # note-templates - Note templates
   track full, phase IDEATE, decisions: unsigned
 ...
@@ -353,7 +364,7 @@ the design first.
 
 ## Choosing, in short
 
-- **Check the master before calling anything a skip.** `S design <ID>`
+- **Check the master before calling anything a skip.** `specmaker design <ID>`
   shows the requirement in one command. If the request contradicts it, it's
   lite at least.
 - **Lite is lighter in design, not in evidence.** It drops the ideate phase and one

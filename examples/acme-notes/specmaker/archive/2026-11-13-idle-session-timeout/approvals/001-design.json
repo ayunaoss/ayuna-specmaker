@@ -1,12 +1,12 @@
 {
   "format": 1,
   "line": "1.0",
-  "release": "0.5.0",
+  "release": "1.0.0",
   "seq": 1,
   "prev": null,
-  "repo": "cc3b14a17ec91f9c63a5c851cc0b3fb96a22a948",
+  "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
   "change": "idle-session-timeout",
-  "change_uid": "37504e87ec4a42eb942ef63c4d08ead1",
+  "change_uid": "c164d0940ac241e6815e4caa8c344303",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -43,7 +43,7 @@
     "reviews/design-r2-changes.md": "303f367bc3271f74e12bb99d632069294214a521b0b5e8d56a64969faa2c908a",
     "reviews/design-r2.json": "47a937ec384f536b014e0686a5eed8a00b3ec39f3c973ac1555c229b54b7e6c2",
     "reviews/instructions/design-r1-challenger.md": "05c8eba0508a4c05065bc6493f7d401c3d43f9d7983f0fcaf404865d4ee3d6ee",
-    "reviews/instructions/design-r2-consistency.md": "54c849834485978d9cb7d9731b6c0b1bb6599240702e7ead343c3170ccaca790",
+    "reviews/instructions/design-r2-consistency.md": "0772a074fc424d76bdb56ce283070e93f413ac5367f485f04f9dd47ffb1c83ca",
     "reviews/instructions/design-r2-readiness.md": "25ef01ba8901646ad11d83d9327660d8c16cc85be87bc2cd5b214c4c2c8620c0",
     "reviews/instructions/design-r2-security.md": "7a9fe0e8949c62fb4977830e5c445f128fa6734cf86d758798b34c82c89791e0"
   },
@@ -103,7 +103,7 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
+    "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}

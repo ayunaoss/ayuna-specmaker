@@ -20,7 +20,6 @@ from support import (
     on_page,
     record,
     requirement,
-    reviews,
     start,
     write_area,
 )
@@ -218,9 +217,8 @@ class LogicReview(unittest.TestCase):
         self.living()
         p.run("new", "trim", "--track", "lite")
         record(p, "trim", {7: LITE[7].replace("`tests/test_session.py`", "`src/signout.py`"), 8: self.ADD + "\n" + self.REMOVED})
-        p.run("phase", "trim", "accredit")
-        reviews(p, "trim")
-        p.run("phase", "trim", "scrum")
+        self.assertIn("lite isn't enough, because it removes AUTH-03", p.run("phase", "trim", "accredit", ok=False).stdout)
+        p.edit(lambda st: st.update(phase="scrum"), "trim")          # the backlog is what counts here
         story = ("#### S1 - Idle sessions end\n- **Covers**: AUTH-04.1\n- **Design**: Build\n- **Design**: Build\n- **Points**: 2\n"
                  "- [ ] T1.1 Expire idle sessions - files: src/session.py\n\n")
         plan = "## Sprint Plan\n\n| Sprint | Goal | Stories | Points |\n|---|---|---|---|\n| 1 | Trim | S1, S2 | 3 |\n"

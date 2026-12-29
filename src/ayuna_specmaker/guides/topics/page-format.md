@@ -61,12 +61,12 @@ Change: added
 
 | Topic | Covers |
 |---|---|
-| Structure | Parts, responsibilities, dependencies, what moves |
-| Data | Fields and types, constraints, relationships, indexes, retention, migration of existing data |
-| Interfaces | Request, response, errors, versioning |
+| Structure | Parts, responsibilities, dependencies, what moves, what runs as its own process |
+| Data | Fields and types, constraints, relationships, indexes, retention, migration of existing data; where it is kept, and what survives a restart |
+| Interfaces | Request, response, errors, versioning; who may call it, and how that is checked; order and limits of lists |
 | Flows and errors | Key flows (a sequence diagram); per failure: detection, response, what the user sees, retry, timeout, idempotency |
-| Cross-cutting | Security (sign-in, permissions, trust boundaries, secrets), privacy, performance budgets, logs, metrics and alerts, accessibility, internationalisation |
-| Technology and deployment | Stack, environments, topology, configuration keys, feature flags, infrastructure, CI/CD; versions, instance counts, ports, limits, storage, health checks, access rules; what is left out on purpose |
+| Cross-cutting | Security (sign-in, permissions, trust boundaries, secrets), privacy, numbers for speed, load and availability, logs, metrics and alerts, accessibility, internationalisation |
+| Technology and deployment | Stack, environments, topology, configuration keys, feature flags, how the tests are run, infrastructure, CI/CD; versions, instance counts, ports, limits, storage, health checks, access rules; what is left out on purpose |
 
 - **The line after the heading** says what happens to the block:
 
@@ -76,6 +76,8 @@ Change: added
 | `modified` | The heading or ID exists. Write the **whole** new text, with every scenario that stays |
 | `removed` | Instead of the text, a line `Reason: ...` and a line `Migration: ...` (`none` is an answer) |
 
+- **Correct what becomes untrue,** also on pages this change is not about. A second application makes
+  "One process" in `README.md` wrong, so that block is replaced too.
 - **No relative links in a block:** it is read in two places. Name the page, ID
   or decision instead. Web links are fine.
 - Never write `Last changed by` or `Known difference:`; those lines belong to
@@ -85,5 +87,6 @@ Change: added
 - A new capability needs its `Purpose` (at least 50 characters). To retire a
   capability, remove all blocks of its page.
 - A new project's master says "Everything else" under Not covered yet. Add
-  blocks there for what the pages leave out on purpose, and remove "Everything
-  else" when nothing is left.
+  blocks there for what the pages leave out on purpose and for what nobody has
+  decided yet, such as a load goal or a backup. Remove "Everything else" when
+  every part has its page; the known gaps stay.

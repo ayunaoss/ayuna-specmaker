@@ -34,6 +34,7 @@ from support import (
 )
 
 from ayuna_specmaker.checks import backlog as backlog_checks
+from ayuna_specmaker.checks.lite import check_lite_early
 from ayuna_specmaker.checks.sprint import check_boundary
 from ayuna_specmaker.cli import archive
 from ayuna_specmaker.evidence import gates
@@ -524,6 +525,11 @@ class SystemMap(unittest.TestCase):
         p.sh("git add -A && git commit -qm contracts")
         self.begin()
         return workspace.Workspace(p.tmp / "specmaker").change("x")
+
+    def test_a_changed_contract_needs_the_full_track(self) -> None:
+        c = self.contract_repo("- lib-a/api: compatible\n")
+        c.state.update(track="lite", phase="propose", approval=None)
+        self.assertIn("because it changes the contract lib-a/api", " ".join(check_lite_early(c).errors))
 
     def test_contract_map_rules(self) -> None:
         self.contract_repo()

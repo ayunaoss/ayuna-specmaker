@@ -8,8 +8,8 @@
   "mode": "unsigned",
   "phase": "archived",
   "created": "2026-10-02T11:00:00+05:30",
-  "change_uid": "9b942317d5024d39b5566a4a64a540ce",
-  "specmaker": "0.5.0",
+  "change_uid": "8e8120da5bb34b46aec194ea288cc657",
+  "specmaker": "1.0.0",
   "epic": null,
   "attempt_of": null,
   "skip_specs": false,
@@ -17,16 +17,16 @@
   "ideate_first": false,
   "ideate_done": false,
   "start": {
-    "commit": "cda06812872da3505da4d3c3373623f8d5dcab66",
+    "commit": "52eb681e32b58a408fc76abe74f76774e63c7409",
     "on_main": false
   },
   "point": {
-    "commit": "cda06812872da3505da4d3c3373623f8d5dcab66",
+    "commit": "52eb681e32b58a408fc76abe74f76774e63c7409",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}
   },
-  "first_commit": "cda06812872da3505da4d3c3373623f8d5dcab66",
+  "first_commit": "52eb681e32b58a408fc76abe74f76774e63c7409",
   "approval": {
     "status": "approved",
     "by": "Alex Chen",

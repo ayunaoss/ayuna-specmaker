@@ -11,9 +11,9 @@ from ..checks.impact import confirm
 from ..evidence.code import open_repo, sprint_code
 from ..git.states import NoComparison
 from ..model.header import refresh_head
-from ..model.workspace import Change, Workspace, active_sprint, freeze_on
+from ..model.workspace import Change, Workspace, active_sprint
 from ..requests import impact_report
-from ..sizing import max_amendments
+from ..sizing import MAX_AMENDMENTS
 from ..util import TEMPLATES, die, now, read, today, write_text
 
 
@@ -42,10 +42,10 @@ def cmd_amend(a: argparse.Namespace) -> int:
     if not crs and not permits:
         die("the design is approved, so an amendment names the accepted request(s) it applies: --cr CR-001[,CR-002]. "
             f"A wording fix needs no amendment: `ask {c.id} design --wording-only`")
-    if act and freeze_on(ws) and (wait := [cid for cid in crs if not reqs[cid]["blocker"]]):
+    if act and (wait := [cid for cid in crs if not reqs[cid]["blocker"]]):
         die(f"sprint {act} is active: only a blocker changes the design now, so {', '.join(wait)} waits until the sprint is signed")
     done, used = len(c.state["amendments"]), {p for am in c.state["amendments"] for p in am["permits"]}
-    if done >= max_amendments(ws):
+    if done >= MAX_AMENDMENTS:
         extra = [name for name, s in approved(c, "amend") if s.amendment == done and name not in used]
         if not extra:
             die(f"{done} amendments are the limit. So many mean that the design no longer fits: consider dropping this change and "
@@ -107,7 +107,7 @@ def cmd_cr(a: argparse.Namespace) -> int:
         c.log("cr-add", f"{cid} {'BLOCKER ' if a.blocker else ''}{a.title}")
         c.save()
         print(f"{cid} recorded as PARKED{' (blocker)' if a.blocker else ''}: {c.rel(f)}")
-        if act and freeze_on(ws) and not a.blocker:
+        if act and not a.blocker:
             print(f"sprint {act} is active and frozen: this request waits for the sprint boundary. Keep building.")
         elif a.blocker:
             print(f"blocker: triage it now (impact analysis, then `ask {c.id} request {cid} --outcome ...`).")

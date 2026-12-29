@@ -15,7 +15,7 @@ from .model.record import answer_at, load_record, parse_record, record_path
 from .model.state import Row
 from .model.workspace import Change, Workspace
 from .rows import changed_rows, dependents, drafts, plan_now, rows_to_sign, signed_plan
-from .sizing import max_hours
+from .sizing import MAX_HOURS
 from .unknowns import design_unknowns
 from .util import STATE_FILE, Report, digest, has_content, read, sha256
 
@@ -82,7 +82,7 @@ def is_spike(ws: Workspace, feature: str, rows: dict[str, Row]) -> bool:
 def story_hours(c: Change) -> float:
     """How long one story may take: the project's limit, or the lower one that a spike sets itself."""
     own = experiment(load_record(c)).hours if c.kind == "spike" else None
-    return min(own or math.inf, max_hours(c.ws))
+    return min(own or math.inf, MAX_HOURS)
 
 
 def results_needed(c: Change) -> list[Result]:

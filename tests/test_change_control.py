@@ -219,21 +219,18 @@ class Amendments(Base):
 
     def test_the_limit_needs_a_signed_permit(self) -> None:
         p = self.p
-        pm = p.tmp / "specmaker/project.md"
-        self.assertIn("- Max amendments per change: 3", pm.read_text())
-        pm.write_text(pm.read_text().replace("- Max amendments per change: 3", "- Max amendments per change: 1 (then start over)"))
-        commit(p)
         self.assertIn("no permit is needed", self.refused("ask", CID, "amend", "--over-budget", "--reason", "x"))
-        p.run("amend", CID, "--reason", "1", "--cr", request(p))
-        redesign(p, 20)
+        for minutes in (20, 25, 35):
+            p.run("amend", CID, "--reason", "1", "--cr", request(p))
+            redesign(p, minutes)
         cid = request(p)
-        self.assertIn("1 amendments are the limit", self.refused("amend", CID, "--reason", "2", "--cr", cid))
+        self.assertIn("3 amendments are the limit", self.refused("amend", CID, "--reason", "2", "--cr", cid))
         sign(p, "amend", "--over-budget", "--reason", "regulator")
-        p.run("amend", CID, "--reason", "2", "--cr", cid)
+        p.run("amend", CID, "--reason", "4", "--cr", cid)
         p.run("audit", "--allow-unsigned")
         self.assertEqual(len(p.state()["amendments"][-1]["permits"]), 1)
         p.edit(lambda st: st["amendments"][-1].update(permits=[]))
-        self.assertIn("amendment 2 is over the limit of 1", self.refused("audit", "--allow-unsigned"))
+        self.assertIn("amendment 4 is over the limit of 3", self.refused("audit", "--allow-unsigned"))
 
 
 class Rejections(Base):

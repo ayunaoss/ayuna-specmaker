@@ -8,8 +8,8 @@
   "mode": "unsigned",
   "phase": "archived",
   "created": "2026-11-03T09:12:00+05:30",
-  "change_uid": "37504e87ec4a42eb942ef63c4d08ead1",
-  "specmaker": "0.5.0",
+  "change_uid": "c164d0940ac241e6815e4caa8c344303",
+  "specmaker": "1.0.0",
   "epic": null,
   "attempt_of": null,
   "skip_specs": false,
@@ -17,11 +17,11 @@
   "ideate_first": false,
   "ideate_done": true,
   "start": {
-    "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
+    "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
     "on_main": false
   },
   "point": {
-    "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
+    "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {
@@ -42,7 +42,7 @@
       }
     }
   },
-  "first_commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
+  "first_commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
   "approval": {
     "status": "approved",
     "by": "Alex Chen",
@@ -79,9 +79,9 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "f87302264e374d5d3f0ed6f0f5feb477b60cdac7",
+      "base_sha": "fcdd59c4ca0438838e205e89fe9655cab9a89d4c",
       "began": {
-        "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
+        "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {}
@@ -135,9 +135,9 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "2f72378dc2b19fb7481d2cbe8d122ae00e99db64",
+      "base_sha": "02af17d7f78914d0ecd615a6d0e7ef3988cea752",
       "began": {
-        "commit": "9df88e2cbf115ea2a91a05f3ebb2a74e34d23423",
+        "commit": "faa04887d3fff2adbfc7a4085eb650024ed24a03",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {

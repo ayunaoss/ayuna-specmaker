@@ -1,6 +1,6 @@
 # Example: Acme Notes
 
-A tiny Python project used by the specmaker [walkthrough](../../docs/walkthrough.md).
+A tiny Python project used by the specmaker [session timeout story](../../docs/use-cases/session-timeout.md).
 It has been through two changes. `baseline-session` described how sessions
 behaved, on the lite track. `idle-session-timeout` changed them, on the full
 track. Both are archived, so you see everything a finished change leaves behind.

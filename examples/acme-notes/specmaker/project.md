@@ -54,18 +54,12 @@ memory. A restart signs everyone out, and that is accepted.
 ## Review Policy
 
 - Default preset: quick
-- Max re-review rounds: 2
 - Reviewer model: a different model family from the drafting model, when available
 
 ## Autonomy
 
 - Mode: guided
 - Human gates: unsigned
-
-## Change Control
-
-- Sprint freeze: on
-- Max amendments per change: 3
 
 ## Approvers
 

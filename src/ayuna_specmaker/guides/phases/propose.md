@@ -14,7 +14,7 @@ Read the record, `ledger.md`, `project.md`, and the master pages this change tou
 code areas named in section 2.
 
 On the **lite track** sections 1 to 5 are still empty. Fill Problem and section 2 first and have the user
-confirm them (`guide impact`). Then a short version of the ideate conversation: goal, non-goals, the
+confirm them (`guide impact`); goals and summary stay empty until then. Then a short version of the ideate conversation: goal, non-goals, the
 chosen approach and the appetite (`set <id> appetite <sprints>`, default 1), in a few questions. A change
 of kind `spike` follows `guide spikes` instead of steps 2 to 5.
 

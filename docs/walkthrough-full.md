@@ -1,6 +1,6 @@
-# Walkthrough: unknowns, probes and spikes
+# Walkthrough: a full change with open questions
 
-The [tracks walkthrough](walkthrough-tracks.md) ended with Dana's request,
+The [lite walkthrough](walkthrough-lite.md) ended with Dana's request,
 "customers want to share notes with teammates", started on the full track.
 This walkthrough follows it to the archive. It shows how specmaker keeps late
 surprises from reopening finished work:
@@ -14,9 +14,21 @@ surprises from reopening finished work:
   lesson
 
 Every command output below comes from a real run on a copy of
-[`examples/acme-notes`](../examples/acme-notes), and the test suite replays
-that run. `S` stands for the `specmaker` command. The run was `unsigned`, so that it needed nobody; in practice Alex
+[`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes), and the test suite replays
+that run. The run was `unsigned`, so that it needed nobody; in practice Alex
 signs each decision with an SSH key.
+
+```mermaid
+flowchart TD
+  ID[ideate: 4 unknowns listed] --> PR[propose]
+  PR --> U1[U1: read<br/>the code]
+  PR --> U2[U2: probe,<br/>20 minutes]
+  PR --> U3[U3: spike,<br/>2 hours, signed]
+  PR --> U4[U4: assume,<br/>with a tripwire]
+  U1 & U2 & U3 & U4 --> RV[review and plan] --> S1{{Alex signs}} --> SP[sprint 1]
+  SP -- "an unknown nobody listed" --> CR{{CR-001: Alex decides to amend}} --> S2{{Alex signs the new design}}
+  S2 --> SP2[sprint 1, run 2] --> S3{{Alex signs}} --> AR([archived])
+```
 
 ## Why this matters
 
@@ -54,15 +66,15 @@ Before the agent shapes any of this, Alex confirms the impact: no existing page 
 changes. After that the answers can wait for the propose phase, so the check only warns:
 
 ```text
-$ S new share-notes --track full
+$ specmaker new share-notes --track full
 created specmaker/changes/share-notes/ (track=full, phase=ideate)
 record: docs/design/decisions/share-notes.md
 ...
 
-$ S impact share-notes --confirm "Yes, that is all it touches."
+$ specmaker impact share-notes --confirm "Yes, that is all it touches."
 L-002: the user confirmed section 2; if it changes, it is confirmed again
 
-$ S check share-notes record
+$ specmaker check share-notes record
 == record: PASS (0 error(s), 4 warning(s))
   WARN    record unknown U1: no answer yet: settle it before accreditation (the answer)
   WARN    record unknown U2: no answer yet: settle it before accreditation (the answer the probe found)
@@ -87,7 +99,7 @@ tokens") and a ledger entry.
 The design check names what is still open:
 
 ```text
-$ S check share-notes design
+$ specmaker check share-notes design
 == design: FAIL (2 error(s), 0 warning(s))
   ERROR   record unknown U2: class probe needs a probe note: probes/U2-<slug>.md with a '## Answer' section
   ERROR   record unknown U3: names no spike under 'Needs' in this feature's row of the roadmap: start it with `new spike-<what> --kind spike`, and add it there and here
@@ -122,7 +134,7 @@ A spike is a change of its own. Its product is an answer, not code, and it bring
 row for the roadmap along:
 
 ```text
-$ S new spike-link-token --kind spike --title "Spike: does the token survive the in-app browsers?"
+$ specmaker new spike-link-token --kind spike --title "Spike: does the token survive the in-app browsers?"
 created specmaker/changes/spike-link-token/ (kind=spike, track=lite, phase=propose)
 record: docs/design/decisions/spike-link-token.md
 roadmap.md: added the milestone 'm1-answers' with a row for 'spike-link-token'; correct both with the user
@@ -162,12 +174,12 @@ One reviewer reads it. The backlog of a spike is always the same single story, s
 script writes it, and Alex agrees in chat:
 
 ```text
-$ S phase spike-link-token scrum
+$ specmaker phase spike-link-token scrum
 == gate accredit -> scrum: PASS (0 error(s), 0 warning(s))
 backlog.md has the one fixed story of a spike
 ...
 
-$ S phase spike-link-token sprint --agreed "Yes, two hours with Priya's phones."
+$ specmaker phase spike-link-token sprint --agreed "Yes, two hours with Priya's phones."
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
 agreed in chat, not signed (L-002): the signature after the sprint confirms it
 ...
@@ -177,7 +189,7 @@ Priya opens a test link in both apps. The server log goes into the `experiment/`
 change, and the result into the Answer section of its record. Then Alex signs once:
 
 ```text
-$ S ask spike-link-token sprint 1
+$ specmaker ask spike-link-token sprint 1
 == ask sprint: PASS (0 error(s), 0 warning(s))
 To decide: sprint 1 of spike-link-token, and with it the design
 ...
@@ -190,7 +202,7 @@ To decide: sprint 1 of spike-link-token, and with it the design
   changed files: 0
 ...
 
-$ S sign spike-link-token --approve --by Alex
+$ specmaker sign spike-link-token --approve --by Alex
 ...
 sprint 1 of spike-link-token, and with it the design: approved by Alex
 ...
@@ -206,10 +218,10 @@ The record says that sharing touches login ("a link opens a note without signing
 in"), so the script adds a security reviewer to the project's `quick` preset:
 
 ```text
-$ S check share-notes design
+$ specmaker check share-notes design
 == design: PASS (0 error(s), 0 warning(s))
 
-$ S check share-notes design --prepare-review
+$ specmaker check share-notes design --prepare-review
 == design: PASS (0 error(s), 0 warning(s))
 round 2, version 602b495e7f90aa10: 4 item(s) to mark
 list: specmaker/changes/share-notes/reviews/design-r2-changes.md
@@ -227,7 +239,7 @@ Every story says what it needs, and so does every task. The agent's first plan f
 one, and the check refuses:
 
 ```text
-$ S check share-notes backlog
+$ specmaker check share-notes backlog
 == backlog: FAIL (1 error(s), 1 warning(s))
   ERROR   backlog.md:14 S2: has no '- **Depends**: ...' line: name the stories it needs, or write 'none'
   WARN    backlog.md: S1 and S2 both change src/notes/sharing.py, tests/test_sharing.py: say under **Depends** which one goes first
@@ -237,10 +249,10 @@ Revoking needs a link to revoke, so S2 depends on S1. Now the agent asks, and wh
 gets to see includes the result of the spike and the assumption with its tripwire:
 
 ```text
-$ S check share-notes backlog
+$ specmaker check share-notes backlog
 == backlog: PASS (0 error(s), 0 warning(s))
 
-$ S ask share-notes design
+$ specmaker ask share-notes design
 == ask design: PASS (0 error(s), 0 warning(s))
 To decide: the design and plan of share-notes
   new or changed: design, plan, appetite, roadmap
@@ -261,7 +273,7 @@ To decide: the design and plan of share-notes
   appetite: at most 3 sprint(s)
 ...
 
-$ S sign share-notes --approve --by Alex
+$ specmaker sign share-notes --approve --by Alex
 To decide: the design and plan of share-notes
 ...
 the design and plan of share-notes: approved by Alex
@@ -278,7 +290,7 @@ relied on cannot change quietly later. The decision is committed on its own, and
 the sprint can start:
 
 ```text
-$ S phase share-notes sprint
+$ specmaker phase share-notes sprint
 == gate scrum -> sprint: PASS (0 error(s), 0 warning(s))
 share-notes: phase scrum -> sprint
 next: Start sprint 1: `sprint-start share-notes 1`.
@@ -295,30 +307,30 @@ The agent records it as an **escaped** unknown. Because the fix contradicts
 the locked design, it is also a blocker change request, decided by a person:
 
 ```text
-$ S sprint-start share-notes 1
+$ specmaker sprint-start share-notes 1
 share-notes: sprint 1 active with S1, S2
 in this order: S1, S2
 sprint file: sprints/sprint-01.md, with the goal and the stories
 
-$ S ledger share-notes --kind escaped "The web router lower-cases URL paths (Kim, web team), so the mixed-case tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link."
+$ specmaker ledger share-notes --kind escaped "The web router lower-cases URL paths (Kim, web team), so the mixed-case tokens of token_urlsafe break on the web. Not in the register; affects SHARE-01 and the block Share link."
 L-004 recorded
 
-$ S cr add share-notes --title "Share tokens must survive a lower-casing router" --by Kim --reason "The web router lower-cases paths; the design fixes token_urlsafe." --blocker
+$ specmaker cr add share-notes --title "Share tokens must survive a lower-casing router" --by Kim --reason "The web router lower-cases paths; the design fixes token_urlsafe." --blocker
 CR-001 recorded as PARKED (blocker): requests/CR-001.md
 blocker: triage it now (impact analysis, then `ask share-notes request CR-001 --outcome ...`).
 
-$ S ask share-notes request CR-001 --outcome amend --reason "Wrong token alphabet in the design; no code yet."
+$ specmaker ask share-notes request CR-001 --outcome amend --reason "Wrong token alphabet in the design; no code yet."
 == ask request: PASS (0 error(s), 0 warning(s))
 To decide: CR-001 of share-notes: AMEND
   CR-001: Share tokens must survive a lower-casing router (asked by Kim)
 ...
 
-$ S sign share-notes --approve --by Alex
+$ specmaker sign share-notes --approve --by Alex
 ...
 CR-001 of share-notes: AMEND: approved by Alex
 ...
 
-$ S amend share-notes --cr CR-001 --to propose --reason "token alphabet (escaped unknown, CR-001)"
+$ specmaker amend share-notes --cr CR-001 --to propose --reason "token alphabet (escaped unknown, CR-001)"
 share-notes: the design is open again (sprint -> propose) for CR-001. It needs new reviews and a new approval; signed sprints that it affects run again after that.
 ```
 
@@ -328,20 +340,20 @@ The reviewers get a list of exactly what changed since the approved design, and 
 each item as same, stronger or weaker. Then Alex decides once more:
 
 ```text
-$ S check share-notes design --prepare-review
+$ specmaker check share-notes design --prepare-review
 == design: PASS (0 error(s), 0 warning(s))
 round 3, version cdc376301ef34968: 2 item(s) to mark
 list: specmaker/changes/share-notes/reviews/design-r3-changes.md
 ...
 
-$ S sign share-notes --approve --by Alex
+$ specmaker sign share-notes --approve --by Alex
 ...
   reviews: 3 round(s), preset quick, 3 report(s) in the last one
 ...
 the design and plan of share-notes: approved by Alex
 ...
 
-$ S sprint-start share-notes 1
+$ specmaker sprint-start share-notes 1
 share-notes: sprint 1 active with S1, S2 (run 2)
 in this order: S1, S2
 sprint file: sprints/sprint-01-run2.md, with the goal and the stories
@@ -356,7 +368,7 @@ fresh verifier, a signature. S1 is of size M, so Alex also reads its code.
 `status` keeps the count:
 
 ```text
-$ S gates share-notes 1
+$ specmaker gates share-notes 1
 --> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
     PASS
 ...
@@ -366,18 +378,18 @@ $ S gates share-notes 1
 PASS - recorded in reviews/sprint-01-run2-gates.json
 ...
 
-$ S ask share-notes sprint 1
+$ specmaker ask share-notes sprint 1
 == ask sprint: PASS (0 error(s), 0 warning(s))
 ...
   a person reads the code of S1 (M): git diff 65496f75e9c56f37e9358570b1f1f74719c5b4ec -- src/notes/sharing.py tests/test_sharing.py
 ...
 
-$ S sign share-notes --approve --by Alex --code-read
+$ specmaker sign share-notes --approve --by Alex --code-read
 ...
 sprint 1 of share-notes: approved by Alex
 ...
 
-$ S status share-notes
+$ specmaker status share-notes
 # share-notes - Share notes
   track full, phase SPRINT, decisions: unsigned
 ...
@@ -401,7 +413,7 @@ a URL asks it during propose. Then the master is updated and the change is
 archived:
 
 ```text
-$ S archive share-notes
+$ specmaker archive share-notes
 added    README.md: Share links are not sessions
 added    areas/notes/sharing.md: Purpose
 added    areas/notes/sharing.md: Requirement: [SHARE-01] Open a shared note

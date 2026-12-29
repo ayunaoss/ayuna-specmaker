@@ -32,7 +32,7 @@ def S(*args, show=True, ok=True):
         raise RuntimeError(f"expected a failure: S {' '.join(args)}\n{r.stdout}")
     if show:
         shown = " ".join(f'"{x}"' if " " in x else x for x in args)
-        R.log.append(f"$ S {shown}\n{(r.stdout + r.stderr).rstrip()}\n")
+        R.log.append(f"$ specmaker {shown}\n{(r.stdout + r.stderr).rstrip()}\n")
     return r.stdout + r.stderr
 
 
@@ -376,7 +376,7 @@ ROADMAP_RECORD = {
 
 
 def replay_system(work: Path) -> str:
-    """docs/walkthrough-system.md: Acme Notes grows into a system, planned with a roadmap."""
+    """docs/use-cases/growing-system.md: Acme Notes grows into a system, planned with a roadmap."""
     start(work, "- NOTE: notes/storage\n- SRCH: notes/search\n")
 
     # ---------------------------------------------------------------- 1. roadmap and map
@@ -687,7 +687,24 @@ def replay_system(work: Path) -> str:
 
         `SearchService.Search` in `proto/acme/search/v1/search.proto`: the owner and the text go in, a list of
         notes comes out.
-        """)
+
+        ## Page: README.md
+
+        ## Structure
+
+        ### One process
+        Change: removed
+
+        Reason: search runs as a second process.
+        Migration: none
+
+        ### Two processes
+        Change: added
+
+        Two processes behind the company's reverse proxy: the notes API (`src/notes/`, sessions) and the search
+        service (`apps/search/`). An HTTP layer in front of the session store turns its errors into responses.
+        """, impact="One new part; the notes API stays as it is. `docs/design/README.md` spoke of one process.\n\n### Must keep working\n\n"
+                "- SESS-01.1: sign-in returns a token")
     S("check", "search-service", "design")
     reviewed("search-service")
     plan("search-service", """
@@ -898,7 +915,7 @@ def replay_system(work: Path) -> str:
 
 
 def replay_tracks(work: Path) -> str:
-    """docs/walkthrough-tracks.md: one Monday's requests, triaged as skip, lite and full."""
+    """docs/walkthrough-lite.md: one Monday's requests, triaged as skip, lite and full."""
     start(work)
 
     # ---------------------------------------------------------------- 1. skip: a README fix
@@ -1396,7 +1413,7 @@ for name, token in (("first", first), ("second", second)):
 
 
 def replay_unknowns(work: Path) -> str:
-    """docs/walkthrough-unknowns.md: the full-track 'share notes' change, with unknowns settled before the lock."""
+    """docs/walkthrough-full.md: the full-track 'share notes' change, with unknowns settled before the lock."""
     start(work, "- SHARE: notes/sharing\n")
     cid, c = "share-notes", "specmaker/changes/share-notes/"
 

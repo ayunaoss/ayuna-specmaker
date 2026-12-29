@@ -73,6 +73,7 @@ def _json(s: argparse.ArgumentParser) -> None:
 def _setup(sub: Commands) -> None:
     s = _command(sub, "init", cmd_init, "a PERSON creates the workspace and sets up the tools: skill, AGENTS.md block, command rules (idempotent)")
     s.add_argument("--tools", metavar="LIST", help=f"what the team uses: {','.join(TOOLS)} (default: those that project.md records)")
+    s.add_argument("--site", action="store_true", help="also write zensical.toml, which shows the design as a website; no project needs it")
     _command(sub, "update", cmd_update, "a PERSON brings the skill, the blocks and the command rules to the installed version; shows each change and asks")
     _command(sub, "uninstall", cmd_uninstall, "a PERSON takes the skill, the blocks and the command rules out of the project; the record stays")
     s = _command(sub, "doctor", cmd_doctor, "check the installation, workspace setup and reviewer isolation")
@@ -215,7 +216,7 @@ def _sprint(sub: Commands) -> None:
                                           "and record evidence", "id")
     s.add_argument("n", type=int, metavar="N")
     s.add_argument("--timeout", type=int, default=1800)
-    s = _command(sub, "attempt", cmd_attempt, "count failed attempts and hours on a story; says STOP at the limit (project.md)", "id")
+    s = _command(sub, "attempt", cmd_attempt, "count failed attempts and hours on a story; says STOP after 3 failed attempts or 6 hours", "id")
     s.add_argument("target", help="story of the active sprint (S3), or gates, or verifier")
     x = s.add_mutually_exclusive_group()
     x.add_argument("--failed", metavar="WHAT", help="record a failed attempt: what was tried and what still fails")

@@ -1,0 +1,63 @@
+# Specmaker's own website, from the same files that GitHub shows: `uvx zensical@0.1.8 serve`
+[project]
+site_name = "Ayuna specmaker"
+site_description = "Spec-driven development for coding agents"
+repo_url = "https://github.com/ayunaoss/ayuna-specmaker"
+repo_name = "ayunaoss/ayuna-specmaker"
+docs_dir = "docs"
+nav = [
+  { "Start" = "index.md" },
+  { "Guide" = "guide.md" },
+  { "Walkthroughs" = [{ "A lite change" = "walkthrough-lite.md" }, { "A full change" = "walkthrough-full.md" }] },
+  { "Use cases" = [
+    { "Overview" = "use-cases/index.md" },
+    { "Session timeout" = "use-cases/session-timeout.md" },
+    { "A growing system" = "use-cases/growing-system.md" },
+  ] },
+  { "Reference" = [
+    { "Overview" = "reference/index.md" },
+    { "Setup, update and removal" = "reference/setup.md" },
+    { "The project file" = "reference/project.md" },
+    { "Tracks" = "reference/tracks.md" },
+    { "The six phases" = "reference/phases.md" },
+    { "Decisions and signatures" = "reference/signing.md" },
+    { "Reviews" = "reference/reviews.md" },
+    { "Tests as evidence" = "reference/tests.md" },
+    { "Change requests" = "reference/requests.md" },
+    { "Existing code" = "reference/existing-code.md" },
+    { "Roadmap and spikes" = "reference/roadmap.md" },
+    { "System map" = "reference/system-map.md" },
+    { "CI and audit" = "reference/ci-and-audit.md" },
+    { "Export to a tracker" = "reference/export.md" },
+    { "Commands" = "reference/commands.md" },
+    { "Troubleshooting" = "reference/troubleshooting.md" },
+  ] },
+  { "Background" = [{ "Design" = "design.md" }, { "From 0.5 to 1.0" = "from-0.5.md" }, { "Specification of 1.0" = "design-1.0.md" }] },
+]
+
+[project.theme]
+font = false                                # nothing is loaded from Google
+features = ["content.code.copy", "navigation.indexes", "navigation.instant", "navigation.sections", "navigation.tabs", "navigation.top", "search.highlight"]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Dark"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Light"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.superfences.custom_fences = [{ name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" }]

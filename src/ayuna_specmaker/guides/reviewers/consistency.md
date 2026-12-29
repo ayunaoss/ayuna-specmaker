@@ -33,7 +33,7 @@ behaviour is a requirement, and section 8 fits the pages of the master.
   does not modify. A `modified` block that silently drops a scenario or a
   statement the page has now. A field, service or dependency in sections 5 to 7
   without its block in section 8. A block that isn't true once the change is
-  built, or that says how things were before.
+  built, also one that this change doesn't mention (read all of `README.md`), or that says how things were before.
 - **Not covered yet:** blocks there that this change makes wrong, or parts of
   the system the design relies on that neither a page nor such a block mentions.
 - **Boundary fit:** files listed in the file boundary that no phase uses, or

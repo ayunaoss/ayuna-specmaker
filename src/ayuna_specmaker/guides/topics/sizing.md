@@ -2,8 +2,8 @@
 
 Agents write code quickly; people review it slowly. So specmaker sizes work by
 the **human effort to review and verify it**, whatever the agent's speed, and
-sets four limits. The numbers are starting points: adjust them from retros. The
-script enforces them.
+sets four limits. The appetite and the sprint capacity are starting points: adjust
+them from retros. The other two are fixed. The script enforces them all.
 
 ## Where the levels live
 
@@ -52,14 +52,14 @@ review does not count as this reading.
 
 ## The four limits
 
-| Limit | Default | Set in | When it is reached |
+| Limit | Value | Set in | When it is reached |
 |---|---|---|---|
 | Appetite: sprints per change | 3 on the full track, 1 on lite | `new --appetite N`, `set <id> appetite N` | The plan is refused. Cut it, or the user raises the appetite. After the approval, a new one is signed: `ask <id> design` |
 | Capacity: points per sprint | 8 (for example one L and one M) | `project.md` → `Sprint capacity`; `backlog.md` may state less. On lite: 5 | The plan is refused: move or split stories |
-| Failed attempts at one problem | 3 | `project.md` → `Max failed attempts` | The agent stops and asks |
-| Hours of work on one story | 6, or a spike's own limit if that is lower | `project.md` → `Max hours per story` | The agent stops and asks |
+| Failed attempts at one problem | 3 | Fixed | The agent stops and asks |
+| Hours of work on one story | 6, or a spike's own limit if that is lower | Fixed | The agent stops and asks |
 
-A missing or unreadable setting means the default, never "no limit".
+A missing or unreadable setting means the value above, never "no limit".
 
 ## The stop rule
 

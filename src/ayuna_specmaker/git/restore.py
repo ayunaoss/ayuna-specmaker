@@ -9,7 +9,7 @@ from collections.abc import Collection
 from pathlib import Path
 
 from .compare import Code
-from .states import Content, Files, NoComparison, Repo, behind, is_file_at
+from .states import NoComparison, Repo, behind, is_file_at
 
 LITERAL = {"GIT_LITERAL_PATHSPECS": "1"}
 
@@ -103,7 +103,3 @@ def commit_files(repo: Repo, files: list[str], message: str) -> None:
             if some:
                 repo.run("add", how, "--", *some, env=LITERAL)
         repo.run("commit", "--quiet", "--only", "-m", message, "--", *there, env=LITERAL)
-
-
-def content_at(files: Files, names: list[str]) -> dict[str, Content | None]:
-    return {f: files.get(f) for f in names}

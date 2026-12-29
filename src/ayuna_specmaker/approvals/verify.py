@@ -10,7 +10,7 @@ from ..model.ledger import accepted_as, agreed_entries, agreement, entries, ledg
 from ..model.record import WHERE, answer_digest, record_path
 from ..model.workspace import Change
 from ..requests import OUTCOME_STATUS
-from ..sizing import max_amendments
+from ..sizing import MAX_AMENDMENTS
 from ..util import Report, read, sha256
 from .signature import sig_file, verify_signature
 from .signers import signers_file
@@ -194,8 +194,8 @@ def _check_amendments(c: Change, said: Said, rep: Report) -> None:
         rejected = any(s.verdict == "rejected" and s.wrong == "design" for s in rights)
         if not am["requests"] and not rejected:
             rep.err("approvals", f"amendment {i + 1} names no decided request and no rejection of the design")
-        if i >= max_amendments(c.ws) and not any(s.amendment == i and s.verdict == "approved" for s in rights):
-            rep.err("approvals", f"amendment {i + 1} is over the limit of {max_amendments(c.ws)}, and no statement allows it")
+        if i >= MAX_AMENDMENTS and not any(s.amendment == i and s.verdict == "approved" for s in rights):
+            rep.err("approvals", f"amendment {i + 1} is over the limit of {MAX_AMENDMENTS}, and no statement allows it")
 
 
 def _check_rest(c: Change, ok: Said, rep: Report) -> None:

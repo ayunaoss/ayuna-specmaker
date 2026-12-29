@@ -1,6 +1,6 @@
-# Walkthrough: Acme Notes grows into a system
+# A growing system
 
-[The first walkthrough](walkthrough.md) took one change, idle session timeout,
+[Session timeout](session-timeout.md) took one change, idle session timeout,
 from idea to archive. This one picks up where it ends: Acme Notes is one small
 Python service, and product now wants search and an admin tool. Over seven
 changes the repository grows into a small system of a shared library, a contract
@@ -12,20 +12,24 @@ structure:
   they depend on each other.
 
 Every command output below comes from a real run on a copy of
-[`examples/acme-notes`](../examples/acme-notes), trimmed where marked `...`.
-`S` stands for the `specmaker` command. The recording ran with
+[`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes), trimmed where marked `...`. The recording ran with
 `Human gates: unsigned`, so that it needed nobody, and stubs stood in for `buf` and `trivy`. In
-practice Alex signs, as the first walkthrough explains.
+practice Alex signs, as [Session timeout](session-timeout.md) explains.
 
 All but one of the changes below take the **lite track**, so they skip ideate. Some
 of them add a capability or a component, a signal for the full track. Here each
 one is small, its design is clear before work starts, and it leaves no open
 data or infrastructure question, so lite fits (see
-[skip, lite or full](walkthrough-tracks.md)). The one that breaks a contract, in
+[skip, lite or full](../walkthrough-lite.md)). The one that breaks a contract, in
 Step 9, has to take the full track. The phases are the same as in the
-first walkthrough, so this story covers only what is new.
+session timeout story, so this one covers only what is new.
 
 ---
+
+```mermaid
+flowchart LR
+  A[One service] --> B[m1: storage<br/>becomes a library] --> C[m2: search contract,<br/>service and tool] --> D[m3: admin CLI,<br/>planned]
+```
 
 ## Step 1: plan the milestones
 
@@ -37,7 +41,7 @@ first walkthrough, so this story covers only what is new.
 > product is `specmaker/roadmap.md`: three milestones, and one row for each feature. Here's a draft.
 
 ```text
-$ S new plan-system --kind roadmap --title "From one service to a small system"
+$ specmaker new plan-system --kind roadmap --title "From one service to a small system"
 created specmaker/changes/plan-system/ (kind=roadmap, track=full, phase=ideate)
 record: docs/design/decisions/plan-system.md
 ```
@@ -75,7 +79,7 @@ The rows of a milestone may stand in any order. `roadmap` works out the order in
 they are built: first what others need, then by priority, then the higher risk:
 
 ```text
-$ S roadmap
+$ specmaker roadmap
 m1-shared-core  CURRENT  0/1 archived  - note storage is a library that the API and later parts share.
   extract-notes-core                       planned  Must, 1 sprint(s)
 m2-search  open  0/3 archived  - users find their notes by text.
@@ -91,7 +95,7 @@ serve, what happens without it, and what exists already? What the challenger can
 argue away stays, and Alex signs the result:
 
 ```text
-$ S ask plan-system design
+$ specmaker ask plan-system design
 == ask design: PASS (0 error(s), 0 warning(s))
 To decide: the roadmap of plan-system
   challenge: search-contracts: Kept
@@ -144,12 +148,12 @@ Change: added
 After a quick review, Alex signs once, and `archive` writes the page:
 
 ```text
-$ S archive describe-parts
+$ specmaker archive describe-parts
 added    components.md: Shared paths
 added    components.md: Component: notes-api
 archived to specmaker/archive/2026-11-30-describe-parts
 
-$ S design --lint
+$ specmaker design --lint
 == system map: PASS (0 error(s), 0 warning(s))
 ```
 
@@ -159,7 +163,7 @@ of a change.
 ## Step 3: milestone 1, a shared library
 
 ```text
-$ S new extract-notes-core --track lite
+$ specmaker new extract-notes-core --track lite
 created specmaker/changes/extract-notes-core/ (track=lite, phase=propose)
 record: docs/design/decisions/extract-notes-core.md
 appetite: at most 1 sprint(s) (from its row of the roadmap); agree it with the user before the design is approved (`set extract-notes-core appetite <sprints>`)
@@ -170,7 +174,7 @@ confirms it. Section 2 of the record names `src/notes/`, and what must keep work
 SESS-01.1, signing in. The gates prove that one again at the end.
 
 ```text
-$ S impact extract-notes-core --confirm "Yes, that is all it touches."
+$ specmaker impact extract-notes-core --confirm "Yes, that is all it touches."
 L-001: the user confirmed section 2; if it changes, it is confirmed again
 ```
 
@@ -209,7 +213,7 @@ from the map and changes one line. `design --map --change` shows the map as it
 will be once this change is archived:
 
 ```text
-$ S design --map --change extract-notes-core
+$ specmaker design --map --change extract-notes-core
 notes-api  (application, src/notes)
   capabilities: identity/session
   depends on: notes-core
@@ -224,7 +228,7 @@ so nobody can be broken by it yet, and it needs no declaration.
 `status` now names the milestone:
 
 ```text
-$ S status extract-notes-core
+$ specmaker status extract-notes-core
 # extract-notes-core - Extract notes core
 ...
   milestone: m1-shared-core (0/1 archived, current)
@@ -235,11 +239,11 @@ $ S status extract-notes-core
 Dana is keen and starts the search service while milestone 1 is still open:
 
 ```text
-$ S new search-service --track lite
+$ specmaker new search-service --track lite
 created specmaker/changes/search-service/ (track=lite, phase=propose)
 ...
 
-$ S roadmap
+$ specmaker roadmap
 m1-shared-core  CURRENT  0/1 archived  - note storage is a library that the API and later parts share.
   extract-notes-core                       propose  Must, 1 sprint(s)
 m2-search  open  0/3 archived  - users find their notes by text.
@@ -258,7 +262,7 @@ After the reviews and Alex's go-ahead for the design and the plan, sprint 1 writ
 the library, its test and the one import in the API. `gates` works out what the changed files touch:
 
 ```text
-$ S gates extract-notes-core 1
+$ specmaker gates extract-notes-core 1
 note: components in scope: notes-api, notes-core
 note: project.md gates run too: no gates of their own: notes-api
 --> unit tests: PYTHONPATH=src python3 -m pytest -q --junitxml=build/tests.xml tests
@@ -283,7 +287,7 @@ PASS - recorded in reviews/sprint-01-gates.json
 `impact` lists the components touched and the contracts changed:
 
 ```text
-$ S impact extract-notes-core
+$ specmaker impact extract-notes-core
 ...
 ## Components
 
@@ -300,7 +304,7 @@ After Alex's signature and the retro, `archive` updates the master and reports t
 milestone:
 
 ```text
-$ S archive extract-notes-core
+$ specmaker archive extract-notes-core
 removed  README.md: Notes
 added    components.md: Component: notes-core
 modified components.md: Component: notes-api
@@ -346,7 +350,7 @@ depends on both libraries and exposes an HTTP contract. Once it is archived,
 the map shows who uses what:
 
 ```text
-$ S design --map
+$ specmaker design --map
 notes-api  (application, src/notes)
   capabilities: identity/session
   depends on: notes-core
@@ -365,6 +369,10 @@ shared: README.md, AGENTS.md, .gitignore, docs, tests
 `search-service` uses the proto because it **depends on** the contract library.
 Nobody had to write a `Uses` line for it.
 
+The master also said that Acme Notes is "one process". With a second application that
+is no longer true, so the same design replaces that block of `docs/design/README.md`, and
+the master stays right where nobody would have looked.
+
 ## Step 9: a breaking change, caught before any code
 
 While planning the reindex tool, the team finds that large accounts get
@@ -379,17 +387,17 @@ signature will cover:
 Changing a contract always takes the full track, so this change starts in ideate:
 
 ```text
-$ S new search-paging --track full --appetite 1
+$ specmaker new search-paging --track full --appetite 1
 created specmaker/changes/search-paging/ (track=full, phase=ideate)
 ...
 ```
 
-On lite, the go-ahead would have been refused with "lite isn't enough". The first
+On lite, `check` would have refused the design with "lite isn't enough". The first
 backlog edits the proto, but the record declares no change of the contract.
 The backlog check stops it:
 
 ```text
-$ S check search-paging backlog
+$ specmaker check search-paging backlog
 == backlog: FAIL (1 error(s), 0 warning(s))
   ERROR   backlog.md: S1 changes contract 'search-proto/search', which the record does not declare: `amend` the design with '- search-proto/search: compatible' or 'breaking (D<n>)' under Contracts in section 7
 ```
@@ -398,7 +406,7 @@ The agent declares it breaking under Contracts in section 7, but forgets the
 decision:
 
 ```text
-$ S check search-paging design
+$ specmaker check search-paging design
 == design: FAIL (1 error(s), 0 warning(s))
   ERROR   record: breaking contract 'search-proto/search' needs its decision: 'breaking (D<n>)'
 ```
@@ -409,7 +417,7 @@ design passes. Then the backlog check names
 the part that would break:
 
 ```text
-$ S check search-paging backlog
+$ specmaker check search-paging backlog
 == backlog: FAIL (1 error(s), 0 warning(s))
   ERROR   backlog.md: 'search-service' uses 'search-proto/search', which this change breaks, but no task changes 'search-service': add a story that updates it in this change
 ```
@@ -418,7 +426,7 @@ A second task updates `apps/search/search.py`, and the plan is complete. The
 proto and its only caller change together, in one change, behind one decision:
 
 ```text
-$ S impact search-paging
+$ specmaker impact search-paging
 ...
 - Touched: search-proto, search-service
 ...
@@ -430,7 +438,7 @@ On the full track Alex decides twice. The first decision covers the design, the
 plan and the appetite together:
 
 ```text
-$ S ask search-paging design
+$ specmaker ask search-paging design
 == ask design: PASS (0 error(s), 0 warning(s))
 To decide: the design and plan of search-paging
 ...
@@ -449,7 +457,7 @@ To decide: the design and plan of search-paging
 The second one comes after the sprint, with the code and the evidence:
 
 ```text
-$ S gates search-paging 1
+$ specmaker gates search-paging 1
 note: components in scope: search-proto, search-service
 note: project.md gates marked (always) run too: security
 note: section 2 names what must keep working, so every gate with results runs: unit tests, notes-core/test
@@ -495,12 +503,12 @@ Change: added
   `openapi.yaml` would need a task that updates the tool.
 
 ```text
-$ S archive reindex-tool
+$ specmaker archive reindex-tool
 added    components.md: Component: reindex
 archived to specmaker/archive/2026-11-30-reindex-tool
 milestone 'm2-search' complete
 
-$ S roadmap
+$ specmaker roadmap
 m1-shared-core  done  1/1 archived  - note storage is a library that the API and later parts share.
   extract-notes-core                       archived (2026-12-28-extract-notes-core)  Must, 1 sprint(s)
 m2-search  done  4/4 archived  - users find their notes by text.
@@ -514,8 +522,16 @@ m3-admin  CURRENT  0/1 archived  - operators manage accounts from a command line
 
 ## Where Acme Notes ends up
 
+```mermaid
+flowchart BT
+  API[notes-api<br/>application] --> CORE[notes-core<br/>library]
+  SEARCH[search-service<br/>application] --> CORE
+  SEARCH --> PROTO[search-proto<br/>contract library]
+  RE[reindex<br/>tool] -. "supports, uses contract http" .-> SEARCH
+```
+
 ```text
-$ S design --map
+$ specmaker design --map
 notes-api  (application, src/notes)
   capabilities: identity/session
   depends on: notes-core
@@ -533,7 +549,7 @@ reindex  (tool, tools/reindex)
   uses: search-service/http
 shared: README.md, AGENTS.md, .gitignore, docs, tests
 
-$ S doctor
+$ specmaker doctor
 ...
 PASS  design        docs/design/ is in order
 PASS  system        components.md: 5 component(s)
@@ -564,4 +580,4 @@ Step 9. Its progress came from the changes themselves.
 
 The rules behind each step are in the
 guides `specmaker guide system-map` and `specmaker guide roadmap`, and
-[how-to §18 and §19](how-to.md#18-grow-into-a-system-the-system-map).
+in the reference: [the system map](../reference/system-map.md) and [the roadmap](../reference/roadmap.md).

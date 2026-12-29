@@ -1,7 +1,7 @@
 # Who decides, and how to ask
 
 - **Phase gate** (`phase <id> <next>`): the entry check must pass. In
-  `Autonomy: guided`, ask first and end your turn. In `autopilot`, advance when
+  `Mode: guided`, ask first and end your turn. In `autopilot`, advance when
   the check passes.
 - **A person decides**, in every mode, on:
   - the impact (`impact <id> --confirm "<their words>"`), before anything is designed

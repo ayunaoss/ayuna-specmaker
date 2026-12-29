@@ -7,15 +7,19 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from types import SimpleNamespace
+
 import support
 
 from ayuna_specmaker.approvals.mode import project_mode
+from ayuna_specmaker.checks.reviews import project_preset
 from ayuna_specmaker.evidence.gates import quality_gates
 from ayuna_specmaker.markdown import outline, scan, sections, strip_comments, unclosed
 from ayuna_specmaker.model.backlog import parse_backlog
 from ayuna_specmaker.model.blocks import COMPONENTS, Block, read_page
 from ayuna_specmaker.model.roadmap import parse_roadmap
 from ayuna_specmaker.model.workspace import Workspace, project_setting
+from ayuna_specmaker.setup.line import LINE, record, recorded_line, recorded_tools
 from ayuna_specmaker.specs import parse_requirement
 from ayuna_specmaker.system.page import build_map, read_component
 
@@ -85,6 +89,20 @@ class Reading(unittest.TestCase):
             (ws.root / "project.md").write_text(f"{unclear}\n{old}")       # real rules, but not read reliably
             self.assertEqual(project_mode(ws), "signed")
             self.assertEqual(project_setting(ws, "Sprint capacity"), "99")
+
+    def test_a_setting_is_read_from_its_own_line(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            ws = Workspace(Path(d))
+            for line, value in (("- Main branch:", None), ("- Main branch:   ", None), ("- Main branch: `trunk`", "trunk"),
+                                ("- **Main branch**: **trunk**", "trunk"), ("- **Main branch:** trunk", "trunk"), ("* main branch : a/b", "a/b")):
+                (ws.root / "project.md").write_text(f"{line}\n\n## Approvers\n- x: y\n")
+                self.assertEqual(project_setting(ws, "Main branch"), value, line)
+            for said, preset in (("Deep (all)", "deep"), ("`quick`", "quick"), ("", "standard"), ("thorough", "standard")):
+                (ws.root / "project.md").write_text(f"- Default preset: {said}\n")
+                self.assertEqual(project_preset(SimpleNamespace(ws=ws)), preset, said)
+            (ws.root / "project.md").write_text("- **Version line**: 0.9\n- **Tools**: claude\n")
+            (ws.root / "project.md").write_text(record((ws.root / "project.md").read_text(), ["claude", "codex"]))
+            self.assertEqual((recorded_line(ws), recorded_tools(ws)), (LINE, ["claude", "codex"]))
 
     def test_reading_goes_on_after_an_unclear_comment(self) -> None:
         text = "- <!-- ex:\n```\n-->\n\n### Requirement: [A-02] x\n\n```\n## y\n```\nz"

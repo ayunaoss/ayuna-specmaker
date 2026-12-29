@@ -8,9 +8,9 @@ from ..approvals.statement import Statement, point_of
 from ..approvals.verify import check_approvals
 from ..git.compare import first_start
 from ..git.states import Repo
-from ..model.workspace import Change, active_sprint, append_ledger, freeze_on
+from ..model.workspace import Change, active_sprint, append_ledger
 from ..requests import DEFAULT_CLASS, OUTCOME_STATUS
-from ..sizing import max_amendments
+from ..sizing import MAX_AMENDMENTS
 from ..util import Report
 from .common import Ask, Prepared
 
@@ -32,7 +32,7 @@ def prepare_request(c: Change, ask: Ask, _repo: Repo) -> Prepared:
             rep.err("request", f"{cid} is already '{reqs[cid]['status']}'")
     act = active_sprint(c)
     waiting = [cid for cid in ask.requests if cid in reqs and not reqs[cid]["blocker"]]
-    if act and freeze_on(c.ws) and outcome in ("backlog", "amend") and waiting:
+    if act and outcome in ("backlog", "amend") and waiting:
         rep.err("request", f"sprint {act} is active: {', '.join(waiting)} can only be rejected or deferred now. Taking it in waits "
                 f"until the sprint is signed, when all parked requests are decided together")
     before = not c.state["approval"] and c.phase in ("ideate", "propose", "accredit", "scrum")
@@ -63,12 +63,12 @@ def decide(c: Change, s: Statement, name: str) -> list[str]:
 
 
 def prepare_amend(c: Change, ask: Ask, _repo: Repo) -> Prepared:
-    rep, done, most = Report(), len(c.state["amendments"]), max_amendments(c.ws)
+    rep, done = Report(), len(c.state["amendments"])
     needs_reason(ask, rep)
-    if done < most:
-        rep.err("amend", f"{done} of {most} amendments are used: no permit is needed, run `amend` itself")
+    if done < MAX_AMENDMENTS:
+        rep.err("amend", f"{done} of {MAX_AMENDMENTS} amendments are used: no permit is needed, run `amend` itself")
     return Prepared(
-        what=f"amendment {done + 1} of {c.id}, over the limit of {most}", report=rep, parts={"amendment": done},
+        what=f"amendment {done + 1} of {c.id}, over the limit of {MAX_AMENDMENTS}", report=rep, parts={"amendment": done},
         show=["so many amendments mean that the design no longer fits: a new change may be the better answer"],
         carry_out=lambda _s, _name: [f"next: `amend {c.id} --reason \"...\"`"])
 

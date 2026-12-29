@@ -19,9 +19,11 @@ import forked
 from support import REPO, SPECMAKER, Project, commit, set_gate_mode, start
 
 from ayuna_specmaker.cli.parser import build
+from ayuna_specmaker.model.workspace import Workspace
 from ayuna_specmaker.setup import rules
 from ayuna_specmaker.setup.files import CLAUDE_AT, CODEX_AT, LINK_AT, OPENCODE_AT, SKILL, SKILL_AT
 from ayuna_specmaker.setup.line import record
+from ayuna_specmaker.setup.site import plan_site
 from ayuna_specmaker.util import VERSION
 
 ALL = "claude,opencode,codex,antigravity"
@@ -95,6 +97,23 @@ class Init(Case):
         self.assertEqual({f.split("/")[0] for f in self.files()}, {"specmaker", "docs"})
         self.assertIn("emacs is unknown", self.run_("init", "--tools", "emacs", ok=False))
 
+    def test_the_website_is_an_extra_that_belongs_to_the_person(self) -> None:
+        self.assertNotIn("zensical", self.run_("init"))
+        out = self.run_("init", "--site")
+        self.assertIn("uvx zensical@", out)
+        site = tomllib.loads(self.at("zensical.toml").read_text())["project"]
+        self.assertEqual((site["docs_dir"], site["site_name"], site["theme"]["font"]), ("docs/design", f"{self.p.tmp.name}: design", False))
+        odd = self.at("a{design}\"b")
+        odd.mkdir()
+        text = plan_site(Workspace(odd / "specmaker")).edits[0].new
+        self.assertEqual(tomllib.loads(text)["project"]["site_name"], "a{design}\"b: design")
+        self.p.write("zensical.toml", "mine = 1\n")
+        self.assertIn("kept    zensical.toml", self.run_("init", "--site"))
+        self.assertEqual(self.at("zensical.toml").read_text(), "mine = 1\n")
+        self.at("zensical.toml").unlink()
+        self.at("zensical.toml").mkdir()
+        self.assertNotIn("uvx zensical@", self.run_("init", "--site"))
+
     def test_claude_md_gets_the_block_when_it_is_there(self) -> None:
         self.p.write("CLAUDE.md", "# Mine\n")
         self.run_("init", "--tools", "claude", say="y\n")
@@ -107,7 +126,7 @@ class Init(Case):
                 self.p.write(name, text)
                 before = self.files()
                 for args in (("init", "--tools", ALL), ("update",)):
-                    self.assertIn("Part B", self.run_(*args, say="y\ny\ny\n", ok=False))
+                    self.assertIn("docs/from-0.5.md", self.run_(*args, say="y\ny\ny\n", ok=False))
                 self.assertEqual(self.files(), before)
                 shutil.rmtree(self.at("specmaker"))
 

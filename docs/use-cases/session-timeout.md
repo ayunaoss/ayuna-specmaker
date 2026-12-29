@@ -1,18 +1,26 @@
-# Walkthrough: idle session timeout, from idea to archive
+# Session timeout: from idea to archive
 
 This follows one real change through all six phases. Every file mentioned
-exists in [`examples/acme-notes`](../examples/acme-notes). Open them side by
+exists in [`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes). Open them side by
 side as you read. The conversation excerpts are shortened but faithful to how
 the agent behaves.
 
 The story keeps its design in one file, the **record**
-[`docs/design/decisions/idle-session-timeout.md`](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md),
+[`docs/design/decisions/idle-session-timeout.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/decisions/idle-session-timeout.md),
 and ends with an update of the **master design**, the other pages in
-[`docs/design/`](../examples/acme-notes/docs/design/README.md). An earlier change,
+[`docs/design/`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/README.md). An earlier change,
 `baseline-session`, described how sessions behaved before.
-[The unknowns walkthrough](walkthrough-unknowns.md) shows how the same team
+[The full walkthrough](../walkthrough-full.md) shows how the same team
 runs its next full-track change, with a probe and a spike before the design is
 approved.
+
+```mermaid
+flowchart TB
+  D1["<b>Day 1 · ideate</b><br/>talk, impact, challenger"] --> D2["<b>Day 2 · propose</b><br/>decisions, exact text"]
+  D2 --> D3["<b>Day 3 · accredit and scrum</b><br/>4 fresh reviewers, 3 stories, 2 sprints"]
+  D3 --> S1{{Alex signs the design and the plan}} --> D4["<b>Day 4 · sprint 1</b><br/>idle limit"]
+  D4 --> S2{{Alex signs}} --> D5["<b>Day 5 · sprint 2</b><br/>12-hour limit"] --> S3{{Alex signs}} --> D6["<b>Day 6 · retro and archive</b>"]
+```
 
 **The setup.** Acme Notes is a small Python service. Its sessions never expire.
 A security review found five-week-old tokens on a shared laptop that still
@@ -46,10 +54,10 @@ the step to take and the guide for it. The agent starts asking questions, **one 
 > **Alex:** Good point. Yes, 12 hours. Dana from security agrees with both.
 
 Each firm decision goes into the append-only ledger
-([`ledger.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/ledger.md),
+([`ledger.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/ledger.md),
 L-001 and L-002). The agent challenges the obvious alternatives: self-expiring
 signed tokens would break the no-dependency rule in
-[`project.md`](../examples/acme-notes/specmaker/project.md), and a proxy timeout
+[`project.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/project.md), and a proxy timeout
 works on connections, not sessions. Those rejections become the Alternatives in
 section 5 of the record.
 
@@ -60,7 +68,7 @@ every sprint. Alex confirms, and `impact idle-session-timeout --confirm` puts th
 answer on record (L-003).
 
 When nothing important is left open, the agent writes the rest of sections 1 to 5 of
-[the record](../examples/acme-notes/docs/design/decisions/idle-session-timeout.md). They hold:
+[the record](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/decisions/idle-session-timeout.md). They hold:
 
 - a TL;DR with the one decision to make
 - three goals, three non-goals and measurable success criteria
@@ -74,7 +82,7 @@ Sections 6 to 8 stay empty: `check` refuses content there before the approach is
 settled. `check idle-session-timeout record` passes.
 
 Then somebody who didn't write it argues against it. One fresh reviewer, the
-[challenger](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-challenger.md),
+[challenger](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r1-challenger.md),
 asks of every goal whether it has to exist:
 
 > **Agent:** The challenger says that the 12-hour limit goes beyond the finding: the idle limit
@@ -118,7 +126,7 @@ the tests are named.
 
 The agent runs `check idle-session-timeout design --prepare-review`. The script
 keeps this version of the design, names the reviewers, and writes
-[a list of everything the change alters](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r2-changes.md)
+[a list of everything the change alters](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r2-changes.md)
 in the master, with the old text next to the new.
 
 > **Agent:** Your default preset is *quick*: consistency and readiness. The record says this
@@ -135,15 +143,15 @@ ledger and the charter. The comprehension reviewer gets only the design files.
 The others mark each item on the list as same, stronger or weaker. One "weaker"
 would hold the design until the item is restored or Alex accepts it by name.
 
-- [Comprehension](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-comprehension.md)
+- [Comprehension](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-comprehension.md)
   paraphrases the design back. The paraphrase matches Alex's intent. It raises a
   Major: what a client sees when both limits pass is in the validation flow, but in no
   scenario.
-- [Consistency](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-consistency.md)
+- [Consistency](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-consistency.md)
   independently raises the same Major.
-- [Readiness](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-readiness.md)
+- [Readiness](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-readiness.md)
   finds no open decisions.
-- [Security](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-security.md)
+- [Security](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/accredit-r2-security.md)
   finds nothing either.
 
 > **Agent:** One Major, raised by two reviewers: the precedence of `session_lifetime_exceeded`
@@ -160,7 +168,7 @@ again. There is no verdict yet: Alex will decide on the design and the plan toge
 > **Alex:** @specmaker plan it: two-day sprints, about 5 points each.
 
 The agent builds the
-[backlog](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/backlog.md):
+[backlog](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/backlog.md):
 
 | Story | Covers | Size | Depends |
 |---|---|---|---|
@@ -175,7 +183,7 @@ planned in a later sprint.
 
 Then the agent runs `ask idle-session-timeout design`. It checks everything once
 more, writes the
-[accreditation record](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r2-accreditation.md)
+[accreditation record](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/design-r2-accreditation.md)
 from the reviews and the ledger, and leaves the question for Alex:
 
 > **Agent:** The design and the plan are ready for your decision. Please run this in your own
@@ -186,7 +194,7 @@ from the reviews and the ledger, and leaves the question for Alex:
 `sign` shows Alex what is being approved: the design files, what changes in the
 master, the declined finding, the stories with their sizes, the quality gates.
 Alex approves with an SSH key. The decision becomes
-[a statement](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/approvals/001-design.json)
+[a statement](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/approvals/001-design.json)
 that later steps verify, and the record is locked: from now on, an edit below its
 header stops the work until someone runs `amend` on purpose.
 (The example itself is `unsigned`, so that it needs nobody's key.)
@@ -201,10 +209,10 @@ The agent:
 
 1. writes tests with the scenario in their names, such as `test_idle_session_expires__SESS_02_3`
 2. watches them fail
-3. implements [`session.py`](../examples/acme-notes/src/notes/session.py)
-   exactly as the record says
+3. implements [`session.py`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/src/notes/session.py)
+    exactly as the record says
 4. reports them with `next idle-session-timeout --done T1.1 T1.2`; the script ticks the tasks and
-   logs progress in [`sprint-01.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/sprints/sprint-01.md)
+    logs progress in [`sprint-01.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/sprints/sprint-01.md)
 
 One small, local choice (a test helper's signature) is noted as a resolved
 deviation.
@@ -214,11 +222,11 @@ Evidence, not claims:
 - `gates idle-session-timeout 1` does all that needs no judgement: it runs the two Quality Gates from
   `project.md`, reads in the test results which scenarios passed, checks the sprint, and writes the
   instructions of the verifier:
-  [`sprint-01-gates.json`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-gates.json).
+  [`sprint-01-gates.json`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-gates.json).
 - The trace maps each scenario to its story, its result and its test:
-  [`sprint-01-trace.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-trace.md).
+  [`sprint-01-trace.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-trace.md).
 - A fresh verifier reads the record, the diff and the tests:
-  [`sprint-01-verification.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-verification.md).
+  [`sprint-01-verification.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/reviews/sprint-01-verification.md).
   It passes, with one Nit: the "AND the token is rejected from then on" step of
   SESS-02.3 isn't asserted.
 
@@ -236,7 +244,7 @@ Sprint 2 adds the 12-hour limit in the same way. The verifier raises the Nit
 from sprint 1 again, now as a Major, because nobody turned it into a task. An open
 Major stops the question until it is fixed or accepted by name. Alex accepts it:
 `ask idle-session-timeout sprint 2 --accept finding:G1 "a follow-up test ..."`. The
-[statement](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/approvals/003-sprint.json)
+[statement](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/approvals/003-sprint.json)
 holds the reason. That slip becomes a retro lesson.
 
 ## Day 6: retro and archive
@@ -250,7 +258,7 @@ rounds, 0 gate failures). The agent asks what helped and what hurt. Two lessons 
 - "Every client-visible error code appears in a scenario."
 - "Each verifier finding becomes a task or a ledger decision before sign-off."
 
-See [`retro.md`](../examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/retro.md).
+See [`retro.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/archive/2026-11-13-idle-session-timeout/retro.md).
 
 Last, the agent shows Alex what the archive will do, and then does it:
 
@@ -268,7 +276,7 @@ specmaker archive idle-session-timeout --dry-run
 Without `--dry-run` it copies exactly these blocks into the master, then checks that
 each is there word for word and that nothing else changed. The record's header
 says Built, and the change moves to `specmaker/archive/`, where you find it in the example. The page
-[`areas/identity/session.md`](../examples/acme-notes/docs/design/areas/identity/session.md)
+[`areas/identity/session.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/areas/identity/session.md)
 then says, in plain present tense, how sessions work today, and each changed block
 names the record that explains why. The next change to sessions starts from there.
 
@@ -286,7 +294,7 @@ names the record that explains why. The next change to sessions starts from ther
   source of truth grows with the system instead of being thrown away with the
   change.
 
-Next, [skip, lite or full](walkthrough-tracks.md): smaller requests on the same
+Next, [skip, lite or full](../walkthrough-lite.md): smaller requests on the same
 project, and how much process each one gets. Then
-[Acme Notes grows into a system](walkthrough-system.md): a roadmap of
+[Acme Notes grows into a system](../use-cases/growing-system.md): a roadmap of
 milestones, and a system map that grows from one service to five parts.

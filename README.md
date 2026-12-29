@@ -32,12 +32,25 @@ flowchart LR
 
 The skill holds the safety rules and decides how much process a
 change deserves: **skip, lite or full** (see
-[the tracks walkthrough](docs/walkthrough-tracks.md)). Everything else comes from the command when its
+[a lite change](docs/walkthrough-lite.md)). Everything else comes from the command when its
 turn comes, so the text always matches the program. That includes a
 [naming convention](src/ayuna_specmaker/guides/topics/naming.md) for many languages, which every phase and
 reviewer applies.
 
 ## Why specmaker
+
+```mermaid
+flowchart TB
+  subgraph without [An agent on its own]
+    direction LR
+    A1[Idea] --> A2[Code] --> A3[Is this what<br/>I asked for?] --> A2
+  end
+  subgraph with [With specmaker]
+    direction LR
+    B1[Settled<br/>design] --> B3{{You sign}} --> B4[Code, tests,<br/>verifier] --> B5{{You sign}} --> B6[(Design that<br/>stays true)]
+  end
+  without ~~~ with
+```
 
 - **Fresh-context review.** The agent that wrote the design never reviews it.
   Reviewers start with an empty context and see only the files, so they find
@@ -91,16 +104,6 @@ reviewer applies.
 [docs/design.md](docs/design.md) explains the principles and the reason behind
 each decision.
 
-## Known issues
-
-Version 1.0 isn't released yet. What `audit` can't prove, in any version:
-
-| Limit | What to do |
-|---|---|
-| A push straight to main bypasses CI | Protect the branch ([HOW-TO §20](docs/how-to.md#20-run-specmaker-checks-in-ci)) |
-| Results of reviews, tests and gates are self-reported | Run your tests and gates in CI too |
-| A squash keeps only the final content of several statements, and a statement that was never merged can be deleted | Merge each signed sprint on its own |
-
 ## Install
 
 You need Linux, macOS or WSL2, with [uv](https://docs.astral.sh/uv/), Git and OpenSSH
@@ -113,8 +116,6 @@ uv tool install ayuna-specmaker
 ```
 
 The package is `ayuna-specmaker`: `specmaker` on PyPI, and so `uvx specmaker`, is someone else's project.
-Until version 1.0 is released, install it from here:
-`uv tool install git+https://github.com/ayunaoss/ayuna-specmaker`.
 
 **Your project**, with the tools your team uses:
 
@@ -124,7 +125,7 @@ specmaker init --tools claude,opencode,codex,antigravity
 
 A person runs this, not the agent. It creates the workspace and writes one skill, a block in `AGENTS.md`
 and the rules that say which commands the agent may run. It shows every change to a settings file and asks
-first. `specmaker doctor` checks the result. Details for each tool are in [HOW-TO §1](docs/how-to.md#1-install).
+first. `specmaker doctor` checks the result. Details for each tool: [setup](docs/reference/setup.md).
 
 ## Update
 
@@ -135,7 +136,7 @@ specmaker update                   # the skill, the block and the rules in your 
 
 An update doesn't touch your design, changes or approvals. **Coming from 0.5.0 or older,
 first finish your open changes with that version:** this one can't read them.
-More in [HOW-TO §1c](docs/how-to.md#1c-update).
+[From 0.5 to 1.0](docs/from-0.5.md) has the steps.
 
 ## Uninstall
 
@@ -145,7 +146,7 @@ uv tool uninstall ayuna-specmaker      # the command
 ```
 
 `docs/design/` and `specmaker/` stay: they are your project's record. What else stays is in
-[HOW-TO §1d](docs/how-to.md#1d-uninstall).
+[setup](docs/reference/setup.md#uninstall).
 
 ## Quick start
 
@@ -166,30 +167,43 @@ any sprint is signed, one of them with test results. Then:
 From there the agent guides you phase by phase. It asks one question at a
 time and writes every artifact to a file. At the points where a human must
 decide, the agent asks you to run one command in your own terminal,
-`specmaker sign <change>`: for the design with its plan before any code is written, for
+`specmaker sign <change>`: for the design with its plan before any code is written (on lite, a yes in chat does that), for
 each sprint, for a change request, and for taking back code. It shows what you are
 deciding, and **signs** your answer with your SSH key; a
 hardware key needs a touch. Later steps, and CI, verify those signatures, so
 an agent cannot approve its own work (see
-[HOW-TO §4.5](docs/how-to.md#what-a-signature-covers)). Register
-your key once first: `approvers add` ([HOW-TO §3](docs/how-to.md#3-set-up-a-project)).
+[decisions and signatures](docs/reference/signing.md)). Register
+your key once first: `approvers add` ([the project file](docs/reference/project.md)).
 To pick up later, in any new session:
 
 ```text
 @specmaker where are we?
 ```
 
-## Learn by example
+## Documentation
 
 | Read | For |
 |---|---|
-| [docs/walkthrough.md](docs/walkthrough.md) | A real change, "idle session timeout", told as a story from idea to archive |
-| [docs/walkthrough-tracks.md](docs/walkthrough-tracks.md) | Skip, lite or full: one day's three requests, each on its own track, and what each track runs |
-| [docs/walkthrough-unknowns.md](docs/walkthrough-unknowns.md) | The full-track "share notes" change, replayed for real: unknowns written down, a probe run against the code before the approval, a spike that answers a question first, design and plan approved in one decision, and an escaped unknown that costs one amendment and no rework |
-| [docs/walkthrough-system.md](docs/walkthrough-system.md) | The same project grows into a library, a contract library, two applications and a tool, planned with a roadmap |
-| [examples/acme-notes](examples/acme-notes) | Every artifact of that change, plus the code and tests. It is a **full-track** change, the heaviest lane: most everyday work is a skip or a lite change, as the tracks walkthrough shows |
-| [docs/how-to.md](docs/how-to.md) | 22 recipes: lite changes, adopting an existing codebase, handling findings, deviations and amendments, tagging tests, exporting to Jira, drift checks, CI, troubleshooting, and the full command reference |
-| [docs/design.md](docs/design.md) | Architecture, principles, and the problem behind each decision |
+| [The guide](docs/guide.md) | Everything for daily work, in 15 minutes |
+| [Walkthrough: lite](docs/walkthrough-lite.md) | A small change from request to archive, with real output |
+| [Walkthrough: full](docs/walkthrough-full.md) | A feature with open questions: a probe, a spike, an unknown that nobody listed |
+| [Use cases](docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and two longer stories |
+| [Reference](docs/reference/index.md) | One page for each topic, every command and option, and troubleshooting |
+| [Design](docs/design.md) | The principles, and the problem behind each decision |
+| [From 0.5 to 1.0](docs/from-0.5.md) | For projects on an older version |
+| [examples/acme-notes](examples/acme-notes) | The example project, with every file of a full change |
+
+The same pages as a website: `uvx zensical@0.1.8 serve` in this folder.
+
+## Limits
+
+What `audit` can't prove:
+
+| Limit | What to do |
+|---|---|
+| A push straight to main bypasses CI | Protect the branch ([CI and audit](docs/reference/ci-and-audit.md)) |
+| Results of reviews, tests and gates are self-reported | Run your tests and gates in CI too |
+| A squash keeps only the final content of several statements, and a statement that was never merged can be deleted | Merge each signed sprint on its own |
 
 ## Repository layout
 
@@ -199,7 +213,8 @@ src/ayuna_specmaker/    the command: checks, lock, gates, test evidence, master 
   guides/               phases, topics and reviewers: what `next`, `guide` and the instruction files print
   templates/            the record, the backlog, the sprint file, the retro and the CI workflow
 examples/acme-notes/    worked example project
-docs/                   how-to, walkthroughs, design
+docs/                   guide, walkthroughs, use cases, reference, design
+zensical.toml           the same documents as a website
 tests/                  tests by feature (test_*.py, shared support.py), including checks that the example stays valid
 assets/                 logo
 pyproject.toml, uv.lock the Python package and its exact library versions

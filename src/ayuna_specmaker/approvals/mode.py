@@ -9,8 +9,6 @@ from ..model.workspace import Change, Workspace, without_comments
 from ..util import read
 from .statement import chain
 
-MODES = ("unsigned", "signed")          # from weakest to strongest
-
 
 def project_mode(ws: Workspace) -> str:
     pm = ws.root / "project.md"

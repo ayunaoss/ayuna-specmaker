@@ -6,7 +6,7 @@ import re
 from datetime import UTC, datetime
 
 from .markdown import strip_comments
-from .model.workspace import Change, Workspace, project_setting
+from .model.workspace import Change, project_setting
 from .util import now, whole_number
 
 # Size is the human effort to review and verify a story. Points are the same thing for trackers and capacity sums.
@@ -14,32 +14,15 @@ SIZE_POINTS = {"XS": 1, "S": 2, "M": 3, "L": 5, "XL": 8}
 POINTS_SIZE = {1: "XS", 2: "S", 3: "M", 5: "L", 8: "XL", 13: "XL"}
 DEFAULT_APPETITE = {"full": 3, "lite": 1}   # sprints
 DEFAULT_CAPACITY = 8                        # points per sprint: one L and one M
-MAX_ATTEMPTS = 3
-MAX_HOURS = 6
-MAX_AMENDMENTS = 3
+MAX_ATTEMPTS = 3                            # at one problem, then the agent asks
+MAX_HOURS = 6                               # of work on one story
+MAX_AMENDMENTS = 3                          # of one change; each more needs a signature
 READ_CODE = ("M", "L")   # at sign-off a person has read the diff of these; for smaller stories the evidence is enough
-
-
-def limit(ws: Workspace, label: str, default: int) -> int:
-    """A limit from project.md. Missing or unreadable: the default, never 'no limit'."""
-    return whole_number(project_setting(ws, label)) or default
-
-
-def max_attempts(ws: Workspace) -> int:
-    return limit(ws, "Max failed attempts", MAX_ATTEMPTS)
-
-
-def max_hours(ws: Workspace) -> int:
-    return limit(ws, "Max hours per story", MAX_HOURS)
-
-
-def max_amendments(ws: Workspace) -> int:
-    return limit(ws, "Max amendments per change", MAX_AMENDMENTS)
 
 
 def sprint_capacity(c: Change, backlog_text: str) -> tuple[int, str]:
     """(points one sprint may hold, problem or ""). backlog.md may state less than project.md, never more."""
-    project = limit(c.ws, "Sprint capacity", DEFAULT_CAPACITY)
+    project = whole_number(project_setting(c.ws, "Sprint capacity")) or DEFAULT_CAPACITY      # unreadable is never 'no limit'
     m = re.search(r"(?im)^[ \t]*[-*][ \t]*\**Capacity per sprint\**[ \t]*:[ \t]*\**[ \t]*(\S.*)$", strip_comments(backlog_text))
     if not m:
         return project, ""
@@ -102,19 +85,14 @@ def pause_finished(sprint: dict, finished: list[str]) -> None:
             start_wait(w, "finished")
 
 
-def sizes_at_start(sprint: dict) -> dict:
-    sizes = sprint.get("sizes")
-    return {k: v for k, v in sizes.items() if isinstance(v, str)} if isinstance(sizes, dict) else {}
-
-
 def larger_size(a: str, b: str) -> str:
     return max(a, b, key=lambda s: SIZE_POINTS.get(s, 0))
 
 
-def note_failure(ws: Workspace, work: dict, what: str, hours: float | None) -> str | None:
+def note_failure(work: dict, what: str, hours: float | None) -> str | None:
     """Record a failed attempt. Returns the reason to stop, if a limit is reached."""
     work.setdefault("failed", []).append({"at": now(), "what": what})
-    if len(work["failed"]) >= max_attempts(ws):
+    if len(work["failed"]) >= MAX_ATTEMPTS:
         work["stopped"] = f"{len(work['failed'])} failed attempts"
     return work.get("stopped") or (note_time(work, hours) if hours else None)
 
