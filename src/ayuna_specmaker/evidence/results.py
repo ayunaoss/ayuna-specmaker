@@ -6,10 +6,7 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
-from xml.etree.ElementTree import Element, ParseError
-
-from defusedxml.common import DefusedXmlException
-from defusedxml.ElementTree import parse
+from xml.etree.ElementTree import Element, ParseError, TreeBuilder, XMLParser, parse
 
 from ..files import spelled
 from ..model.workspace import Workspace, git_z
@@ -88,7 +85,7 @@ def read_results(folder: Path, pattern: str, before: Stamps) -> Results:
         else:
             try:
                 cases += [_case(c, name) for c in _test_cases(f)]
-            except (DefusedXmlException, ParseError, ValueError, LookupError, OSError) as e:
+            except (ParseError, ValueError, LookupError, OSError) as e:
                 problems.append(f"{name} can't be read as JUnit XML: {type(e).__name__} {e}".rstrip())
     if failed := list(dict.fromkeys(x.name or "a test without a name" for x in cases if x.outcome == "failed")):
         problems.append(f"{len(failed)} test(s) failed: {', '.join(failed[:5])}{' ...' if len(failed) > 5 else ''}")
@@ -97,12 +94,19 @@ def read_results(folder: Path, pattern: str, before: Stamps) -> Results:
     return Results(cases, old, problems)
 
 
+class _NoDoctype(TreeBuilder):
+    """Every attack with XML entities and outside files starts with a DOCTYPE, and no test tool writes one."""
+
+    def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
+        raise ValueError("a DOCTYPE isn't allowed")
+
+
 def _tag(e: Element) -> str:
     return e.tag.rsplit("}", 1)[-1]
 
 
 def _test_cases(f: Path) -> list[Element]:
-    root = parse(f, forbid_dtd=True).getroot()
+    root = parse(f, XMLParser(target=_NoDoctype())).getroot()
     if _tag(root) not in ("testsuites", "testsuite"):
         raise ValueError(f"it starts with <{_tag(root)}>")
     return [e for e in root.iter() if _tag(e) == "testcase"]

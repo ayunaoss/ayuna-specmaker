@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
+from planning import milestone, plan, roadmap, row
 from repositories import (
     SIGNED,
     build,
@@ -59,6 +60,22 @@ class DesignOnly(Base):
         for args in (("design", "--lint"), ("next",), ("audit", "--allow-unsigned"), ("audit", "--allow-unsigned", "--base", "main~2"), ("doctor",)):
             p.run(*args)
         self.assertEqual([f for f in p.sh("git ls-files").split() if f.startswith(("src/", "tests/"))], [])
+
+    def test_designs_follow_each_other_before_anything_is_built(self) -> None:
+        """The roadmap has to name the design that waits to be built, and that doesn't hold up the next design."""
+        p = self.project(first)
+        p.run("new", "better-a", "--track", "lite", "--kind", "design")
+        plan(p, roadmap(milestone("m1", row("better-a"))))
+        design_change(p, "better-a", BETTER)
+        better = page("lib-b", "The system SHALL work well.", "modified")
+        p.run("new", "better-b", "--track", "lite", "--kind", "design")
+        plan(p, roadmap(milestone("m1", row("better-a"), row("better-b"))))
+        record(p, "better-b", {7: "None: nothing has to be moved.\n", 8: NO_TOPICS + better}, base=LITE)
+        self.assertIn("roadmap.md: 'lib-b' needs 'lib-a', and 'better-a' changes that: name 'better-a' under `Needs` of 'better-b'",
+                      p.run("check", "better-b", "design", ok=False).stdout)
+        plan(p, roadmap(milestone("m1", row("better-a"), row("better-b", needs="better-a"))))
+        design_change(p, "better-b", better)
+        self.assertRegex(p.run("roadmap").stdout, r"better-b\s+designed")
 
     def test_nobody_is_asked_about_rework_of_what_isnt_built(self) -> None:
         p = self.project(first)

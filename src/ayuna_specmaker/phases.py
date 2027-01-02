@@ -15,6 +15,7 @@ from .model.state import CODE, DESIGNS, NO_PLAN
 from .model.versions import stage_of
 from .model.workspace import Change
 from .needs import check_row, unapproved
+from .ready import check_agrees
 from .requests import check_signed_plan
 from .rework import signed_works
 from .specs import check_removals
@@ -38,6 +39,7 @@ def design_report(change: Change) -> Report:
     if change.kind in (*CODE, *NO_PLAN):
         rep.extend(check_boundary_paths(change))
         rep.extend(check_system(change))
+        rep.extend(check_agrees(change))
     if change.phase in ("propose", "accredit"):       # later `check_lite` says it, with what the plan shows
         rep.extend(check_lite_early(change))
     return rep

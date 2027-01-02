@@ -150,6 +150,8 @@ We go straight to 1.0. Until then the README lists these as known issues.
 | D52 | Open ends in a design are refused: words that leave a choice to the builder, an assumption without a tripwire, an answer without its source, a decision made by an agent (4.5, 4.6) |
 | D53 | A failed test fails its gate, whatever the exit code (7) |
 | D54 | A `docs` change says that something is built, so each of its requirements names the line of code that does it (4.8) |
+| D55 | Codes stay where they are short names of things in the text: `AUTH-01.2`, `S1`, `D1`, `L-002`. Names of changes, paths and fingerprints get none (11.5) |
+| D56 | `Needs` in the roadmap names every feature that the components of a change wait for; a `design` change can be finished on signed designs, and only building waits (4.4) |
 
 ### 3.2 Contradictions, settled on 2026-12-28
 
@@ -657,6 +659,10 @@ The script works out the order; people decide the inputs.
   changed. Before 1.0 that showed only at archive.
 - Risk is handled when planning: risky stories go into an early sprint.
 - `check` warns when two stories change the same file without a stated order.
+- **`Needs` agrees with `Depends on`** (D56). When a component that a change designs or builds waits for another feature's signed and
+  unfinished work, through the whole chain, `check` refuses the design until `Needs` names that feature, directly or through another one. Only this way
+  round: a feature can need another for its own reasons, such as a spike. A change without a row is only a warning, because the
+  roadmap can't name it. What is signed after this design shows at `sprint-start` (4.7). Work that isn't signed yet can't be compared.
 - `Needs` replaces `depends_on`, so a dependency needs a roadmap. A feature
   without dependencies needs a row only if the project has a roadmap; a lite
   change needs one only if it needs, or is needed by, another change.
@@ -1742,8 +1748,19 @@ write** (4.6):
 such as MIT, BSD or Apache-2.0, and a long module is split by responsibility. The rule of 4.6 holds here too: of several that
 would do, the one with the best record of known weaknesses that is well maintained.
 
-**One is new, not a replacement:** `defusedxml` reads test results safely, set to
-refuse a DOCTYPE. Writing that ourselves would be the mistake.
+**Test results are read with Python's own XML package**, set to refuse a DOCTYPE: every attack with entities or outside files
+needs one. Until 1.1 `defusedxml` did that. Compared on 2027-01-02 with 14 files, hostile ones among them, on Python 3.12, 3.13 and 3.14: both
+refuse the same ones.
+
+**No codes for names of changes, paths and fingerprints** (D55). Counted on 2027-01-02 in the logs of two real changes, with a
+general tokenizer, so the numbers are estimates:
+
+| A code instead of | Saves at best | Why not |
+|---|---|---|
+| the name of a change, in text and commands | 0 to 0.3% | The line that explains the code costs as much |
+| the name of a change, in paths too | 0.3 to 1.5% | An agent in a new session has to look up what `C2` is, and so has a person who reads a path or signs |
+| a fingerprint: 8 characters of it | 0.5 to 0.6% | It would be easy to forge |
+| names of files such as `sprint-01-gates.json` | 0.1 to 0.2% | As above |
 
 **Looked at and not used:** `click`, because `argparse` is in Python and works;
 `PyYAML`, because no document has a YAML header any more.
@@ -1766,7 +1783,7 @@ refuse a DOCTYPE. Writing that ourselves would be the mistake.
 | `markdown-it-py`, since 1.1 | It reads everything | Headings, tables, lists and quotes come from it too; before, patterns of our own read them line by line. IDs, field names and sentences are still read by specmaker, because they are its own rules. Checked on 2027-01-01: 4.4.0 of 2026-12-16, licence MIT, no open weakness; two over the years, both fixed in 2.2.0 (2023). Compared with `mistune`: over 20 over the years, most of them in 2026; `commonmark`: reads no tables; `Markdown`: gives no line numbers |
 | `pydantic` | Used since stage 5, for `change.json`, statements, reviewed versions, and `pending.json` | Stage 5 replaced these formats, so strict models change nothing that existed. Checked on 2026-12-28: `pydantic` 2.14.4 with `pydantic-core` 2.50.5, `typing-extensions` 4.16.0, `typing-inspection` 0.4.5 and `annotated-types` 0.8.0; licences MIT and PSF-2.0; no known weaknesses; source github.com/pydantic |
 | `jinja2` | Not used (stage 4) | Reports are short tables built from lists. The two forms for a record need only a title and an ID filled in, and pages of the master are copied, never generated, so a template language would add code |
-| `defusedxml` | Used since stage 3 | It refuses a DOCTYPE in test results. It brings in nothing else |
+| `defusedxml` | Used from stage 3 until 1.1 | It refused a DOCTYPE in test results. Python's own package does the same with a class of four lines |
 | `tomlkit` | Used since 1.1 | It edits `zensical.toml` and keeps the person's comments and layout, which patterns of our own did only for some files. Checked on 2027-01-01: 0.15.3, licence MIT, brings in nothing else, no known weaknesses; source github.com/python-poetry/tomlkit |
 | `psutil` | Not used | It would replace 20 lines that note which programs started the command. A compiled library is too much for a note that never decides anything |
 

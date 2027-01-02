@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 import repositories as r
 from planning import milestone, roadmap, row
-from support import BACKLOG, Project, approved, built, commit, design, ready, reviews, set_gates, sign, start
+from support import BACKLOG, LITE, Project, approved, built, commit, design, ready, record, reviews, set_gates, sign, start
 from test_rework import CID, FILES, TOPICS, backlog, changed, library, sections, small, story
 from test_rework import Case as Chain
 
@@ -96,6 +96,40 @@ class Plans(Chain):
         library(p, lib_a="rework")
         small(p, "lib-c")                       # its component stands alone, and the roadmap says that the feature doesn't
         self.assertIn(f"'{CID}' isn't archived yet", self.out("sprint-start", "other", "1"))
+
+    def agrees(self, *rows: str, name: str = "app-b", cid: str = "other") -> str:
+        """What `check` says about the design of a lite change of this component, with these rows in the roadmap."""
+        p = self.p
+        p.write("docs/design/roadmap.md", roadmap(milestone("m1", *rows)))
+        record(p, cid, sections(name), base=LITE)
+        return self.out("check", cid, "design", ok=None)
+
+    def test_the_roadmap_names_what_the_components_wait_for(self) -> None:
+        p = self.p
+        p.run("new", CID)
+        p.run("new", "other", "--track", "lite")
+        p.write("docs/design/roadmap.md", roadmap(milestone("m1", row(CID), row("other"))))
+        library(p, lib_a="rework")
+        why = f"'app-b' needs 'lib-a' (through lib-b), and '{CID}' changes that"
+        add = f"ERROR   roadmap.md: {why}: name '{CID}' under `Needs` of 'other'"
+        between = row("between", needs=CID)
+        self.assertIn(add, self.agrees(row(CID), row("other"), between))
+        self.assertIn(add, self.out("phase", "other", "accredit"))
+        self.assertNotIn(why, self.agrees(row(CID), row("other", needs=CID), between))
+        self.assertNotIn(why, self.agrees(row(CID), row("other", needs="between"), between))         # through another feature
+        self.assertIn(f"{why}: add a row for 'other' with '{CID}' under `Needs`", self.agrees(row(CID), between))
+        self.assertIn(f"WARN    roadmap.md: {why}. It has no row", self.agrees(row("other")))
+        (p.tmp / "docs/design/roadmap.md").unlink()
+        self.assertNotIn("roadmap.md", self.out("check", "other", "design", ok=None))                 # no roadmap, nothing to compare
+
+    def test_a_need_without_a_component_is_free(self) -> None:
+        p = self.p
+        p.run("new", CID)
+        p.run("new", "other", "--track", "lite")
+        p.write("docs/design/roadmap.md", roadmap(milestone("m1", row(CID), row("other"))))
+        library(p, lib_a="rework")
+        for rows in ((row(CID), row("other")), (row(CID), row("other", needs=CID))):
+            self.assertNotIn("roadmap.md", self.agrees(*rows, name="lib-c"))
 
     def test_a_story_that_wont_be_built_is_in_no_sprint(self) -> None:
         self.p.run("new", CID)

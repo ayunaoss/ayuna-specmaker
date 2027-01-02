@@ -61,7 +61,8 @@ def to_main(p: Project) -> None:
 def design_change(p: Project, cid: str, text: str, contract: str = "", archive: bool = True, impact: str = "", **outcomes: str) -> None:
     """A signed change of kind `design`, finished and on main."""
     p.outcomes = outcomes
-    p.run("new", cid, "--track", "lite", "--kind", "design")
+    if not p.change(cid).is_dir():
+        p.run("new", cid, "--track", "lite", "--kind", "design")
     if contract:
         p.write(f"specmaker/changes/{cid}/contracts/lib-b/api.yaml", contract)
     record(p, cid, {**({2: impact} if impact else {}), 7: "None: nothing has to be moved.\n", 8: NO_TOPICS + text}, base=LITE)

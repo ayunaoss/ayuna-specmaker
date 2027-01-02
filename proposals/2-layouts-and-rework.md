@@ -363,7 +363,7 @@ Where `Uses` has a cycle today, `update` names it, and it must be resolved befor
    Settled while building: a change is outdated when a part that it changes or names changed, or when another signed table says that it must
    follow, and not by every new revision of its component, because two small changes of one application must be able to run side by side (G5, L15);
    revision numbers are counted and not signed; work in progress has rows too; a part that changed and has no story is refused only after
-   an amendment. Left for later stages: the check that `Needs` and `Depends on` agree, and the columns Signed and Built of the table
+   an amendment. Left for later stages: the check that `Needs` and `Depends on` agree (built on 2027-01-02, D56), and the columns Signed and Built of the table
 3. **Built.** The signed design on the site, and `design` and `build` changes (4.2 and 6.1).
    Settled while building: on lite the one signature writes the design too; the text from before is kept in `replaced.json`, which the statement
    covers; a `build` change names all designs of a component that wait, or leaves the component to another change; a `code` change can't work on a
@@ -376,12 +376,12 @@ Where `Uses` has a cycle today, `update` names it, and it must be resolved befor
    `build.md` has a column Implementation, and two `build` changes can build one component in different places; a story says by
    the requirements and parts that it names which of several components it is about; open work in a removed implementation passes to those that remain.
    Only `here` is accepted under Project. Left for stage 5: other projects, and who carries a contract that several
-   implementations share. Still missing: the check that `Needs` and `Depends on` agree
+   implementations share.
 5. **Built.** Separate repositories and their audit (6.3 to 6.5, and 9).
    Settled while building: two variables say where the checkouts are, `SPECMAKER_DESIGN` and `SPECMAKER_PROJECTS`; a copy is outdated only by a newer signed
    design, not by reports; a linked project has only `build` changes, and a `code` change is refused for a component that another project also builds;
    a line `Contracts` in an implementation says where the code has a copy, or a file made from it; a report is refused as a whole while signed work is
-   left at the same place. Still missing: the check that `Needs` and `Depends on` agree
+   left at the same place. The check that `Needs` and `Depends on` agree came last (D56)
 
 ## 12. Questions, settled on 2027-01-01
 

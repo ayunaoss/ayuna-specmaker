@@ -95,7 +95,7 @@ def archive_problems(c: Change) -> Report:
         if r["status"] in OPEN:
             rep.err("requests", f"{cid} is still '{r['status']}'; decide or apply it before archiving")
     try:
-        rep.extend(check_needs(c, repo := Repo(c.ws)))
+        rep.extend(check_needs(c, repo := Repo(c.ws), signed_ok=c.kind == "design"))     # a design can stand on a signed one; only building waits
         rep.extend(check_ready(c, repo))
     except NoComparison as e:
         rep.err("needs", f"Git can't tell what is on main: {e}")

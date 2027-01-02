@@ -99,7 +99,13 @@ class Reading(unittest.TestCase):
 
     def test_what_cannot_be_read_fails(self) -> None:
         ok = "<testsuite><testcase name='AUTH-01.1'/></testsuite>"
-        for text, why in (("<!DOCTYPE x [<!ENTITY a 'b'>]>" + ok, "DTDForbidden"), ("<!DOCTYPE x>" + ok, "DTDForbidden"),
+        many = "".join(f"<!ENTITY a{i} '{f'&a{i - 1};' * 10}'>" for i in range(1, 10))      # grows to gigabytes, if anything reads it
+        doctype = "a DOCTYPE isn't allowed"
+        for text, why in ((f"<!DOCTYPE x [<!ENTITY a0 'lol'>{many}]><testsuite>&a9;</testsuite>", doctype),
+                          ("<!DOCTYPE x SYSTEM 'file:///etc/hostname'>" + ok, doctype),
+                          ("<!DOCTYPE x [<!ENTITY a SYSTEM 'file:///etc/hostname'>]><testsuite>&a;</testsuite>", doctype),
+                          ("<testsuite>&a;</testsuite>", "undefined entity"),
+                          ("<!DOCTYPE x [<!ENTITY a 'b'>]>" + ok, doctype), ("<!DOCTYPE x>" + ok, doctype),
                           ("", "ParseError"), (ok[:-3], "ParseError"), ("<html/>", "starts with <html>"),
                           (b"\xff\xfe\x00", "ParseError"), ("<?xml version='1.0' encoding='nope'?>" + ok, "can't be read")):
             self.write("r.xml", text)

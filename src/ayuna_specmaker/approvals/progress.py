@@ -221,6 +221,12 @@ def unfinished(found: Works, name: str, but: str = "") -> list[str]:
     return out + [f"rework from '{x}' is open{where(at)}: a change that builds it comes first" for x, at in _again(found, name).items()]
 
 
+def awaited(found: Works, name: str, but: str = "") -> list[str]:
+    """The changes that have to be finished or built before this component is complete. Rework that a finished change left isn't among them:
+    that one is done, and somebody else builds it."""
+    return [*(w.id for w in _by_age(found) if w.open and w.uid != but and (name in w.now.revisions or _asked(found, w, name))), *to_build(found, name)]
+
+
 class State(NamedTuple):
     """How far a component is."""
 

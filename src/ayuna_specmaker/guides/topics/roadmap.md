@@ -23,7 +23,8 @@ Agree each cell with the user:
 
 - **Priority:** Must, Should or Could. **Risk** (High, Medium, Low): could an unknown change its shape?
 - **Needs** names features, and **Because** says exactly what is used from them. Nothing
-  may need a later milestone or something of lower priority.
+  may need a later milestone or something of lower priority. It also names each feature that is changing a
+  component which this one's components depend on: `check` refuses the design otherwise.
 - **Sprints:** a rough number. More than three means: split the feature.
 - Every milestone gives something usable, and every goal of the idea has a feature.
 

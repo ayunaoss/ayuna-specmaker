@@ -44,6 +44,12 @@ flowchart LR
 and position. A design can be approved as soon as the designs it needs are signed; a spike must be answered first, and
 archived on main. Building starts only when everything it needs is archived on main; `sprint-start` checks that again for each sprint. A need can't be overridden; if it is wrong, the row is corrected.
 
+**`Needs` has to agree with the components.** A feature names other *features* under `Needs`. A component names other *components* under
+[`Depends on`](system-map.md). Say `app-b` depends on `lib-a`, and the feature `better-a` is changing `lib-a`. Then a feature that
+changes `app-b` has to wait for `better-a`, so its row must say so. If it doesn't, `specmaker check` refuses the design and prints what to add. The
+agent corrects the row, and your signature of the design covers it. You may name more than that: a feature can need another
+for reasons that no component shows, such as a spike. If the other change has no row in the roadmap, you get only a warning.
+
 **Changes** go by signature. A feature's own signature covers its own row, so a new feature may
 bring its row along, and one that grew raises its number of sprints; `sign` shows the old and the
 new total. The answer of a spike may change the rows that wait for it. Everything else takes

@@ -7,18 +7,21 @@ import re
 from collections.abc import Callable, Collection
 from typing import NamedTuple
 
-from .approvals.progress import State, Works, state_of, unfinished, works
+from .approvals.progress import State, Works, awaited, state_of, unfinished, works
 from .files import path_named, task_paths
 from .git.states import NoComparison, Repo
 from .linked.current import check_current
+from .model.attempts import attempts
 from .model.backlog import Backlog, Story, parse_backlog
 from .model.building import before, targets
 from .model.record import own_record
+from .model.roadmap import ROADMAP_FILE
 from .model.state import CODE, Places
 from .model.workspace import Change, Workspace
 from .needs import check_needs
 from .plan_order import all_needs
 from .rework import amend_first, signed_works
+from .rows import plan_now
 from .specs import change_requirements, load_living
 from .system.delta import effective_system
 from .system.map import Place, SystemMap, owners_of, place_of
@@ -139,6 +142,33 @@ def check_ready(c: Change, repo: Repo, also: Callable[[Workspace], Report] | Non
         rep.err("not ready", why)
     for why in out_of_order(c, b):
         rep.err("backlog.md", why)
+    return rep
+
+
+def check_agrees(c: Change) -> Report:
+    """`Needs` in the roadmap names each feature that the components of this change wait for (design 4.4). The other way round is free: a
+    feature can need another for its own reasons. A later phase doesn't ask again: `check_start` says what a sprint waits for."""
+    rep, rows, m = Report(), plan_now(c.ws).rows, effective_system(c)[0]
+    if c.kind not in ("code", "design") or c.phase not in ("propose", "accredit", "scrum") or not rows or m is None:
+        return rep
+    mine, tries, found = {*new_designs(c), *built_components(c)}, attempts(c.ws), signed_works(c.ws)
+    named, todo = set[str](), list(rows[c.feature].needs) if c.feature in rows else []
+    while todo:
+        if (x := todo.pop()) in rows and x not in named:
+            named.add(x)
+            todo += rows[x].needs
+    for name, way in needed(m, sorted(mine)).items():
+        for cid in awaited(found, name, c.state["change_uid"]) if name not in mine else ():
+            feature = next((f for f, t in tries.items() if any(a.id == cid for a in t)), cid)
+            why = f"'{way[0]}' needs '{name}'" + (f" (through {', '.join(way[1:-1])})" if len(way) > 2 else "") + f", and '{cid}' changes that"
+            if feature in named or feature == c.feature:
+                continue
+            if feature not in rows:
+                rep.warn(ROADMAP_FILE, f"{why}. It has no row, so the order of the roadmap doesn't show that '{c.feature}' waits for it")
+            elif c.feature in rows:
+                rep.err(ROADMAP_FILE, f"{why}: name '{feature}' under `Needs` of '{c.feature}'")
+            else:
+                rep.err(ROADMAP_FILE, f"{why}: add a row for '{c.feature}' with '{feature}' under `Needs`")
     return rep
 
 
