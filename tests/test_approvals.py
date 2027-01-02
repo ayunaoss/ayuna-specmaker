@@ -404,7 +404,7 @@ class Forgeries(unittest.TestCase):
         self.assertEqual(sorted(s["code"]["src/session.py"]), ["id", "mode", "sha256"])
         self.assertEqual(set(s["files"]), {"sprints/sprint-01.md", "reviews/sprint-01-gates.json", "reviews/sprint-01-trace.md",
                                           "reviews/sprint-01-verification.md", "reviews/instructions/sprint-01-verification.md"})
-        self.assertEqual((s["seq"], s["line"], s["name"], s["by"]), (2, "1.0", "Alex Doe", "alex@example.com"))
+        self.assertEqual((s["seq"], s["line"], s["name"], s["by"]), (2, "1.1", "Alex Doe", "alex@example.com"))
         first = json.loads((self.p.change() / "approvals/001-design.json").read_text())
         self.assertTrue({"reviews/design-r2.json", "reviews/design-r2-changes.md", "reviews/design-r2-accreditation.md",
                          "reviews/accredit-r2-critic.md", "reviews/accredit-r1-challenger.md"} <= set(first["files"]))

@@ -96,6 +96,7 @@ class Mode(Case):
         run(p, "approvers", "add", "--principal", "alex@example.com", "--name", "Alex Doe", "--key", str(p.tmp / ".git/keys/alex.pub"))
         set_gate_mode(p, "signed")
         commit(p)
+        p.sh("git checkout -q main && git merge -q feat && git checkout -q feat")       # a setting goes into a pull request of its own
         run(p, "sprint-start", CID, "1")
         built(p)
         run(p, "ask", CID, "sprint", "1")
@@ -267,7 +268,7 @@ class Edited(Case):
 class Files(Case):
     def test_what_is_no_text_is_named(self) -> None:
         p = self.project(merged)
-        for f in (p.record(CID), p.tmp / "docs/design/README.md", p.change() / "backlog.md", p.tmp / "specmaker/project.md"):
+        for f in (p.record(CID), p.tmp / "docs/design/index.md", p.change() / "backlog.md", p.tmp / "specmaker/project.md"):
             with self.subTest(f.name):
                 good = f.read_bytes()
                 f.write_bytes(good + b"\xff\n")
@@ -283,7 +284,7 @@ class Files(Case):
 
     def test_a_file_name_that_is_no_text(self) -> None:
         p = self.project(merged)
-        p.sh("printf x > \"$(printf 'caf\\351.txt')\"")
+        p.sh("printf x > \"$(printf 'caf\\351.md')\"")
         commit(p)
         for more in ((), ("--json",), ("--out", "r.md")):
             self.assertEqual(p.run("audit", "--allow-unsigned", "--base", "main", *more).stderr, "")
@@ -293,7 +294,7 @@ class Files(Case):
         p = self.project(signed_on_main)
         self.addCleanup(shutil.rmtree, clone := p.tmp.parent / (p.tmp.name + "-crlf"), ignore_errors=True)
         p.sh(f"git clone -q -c core.autocrlf=true --branch main . {clone}")
-        self.assertIn(b"\r\n", (clone / "docs/design/README.md").read_bytes())
+        self.assertIn(b"\r\n", (clone / "docs/design/index.md").read_bytes())
         q = Project.__new__(Project)
         q.tmp, q.git = clone, True
         q.sh("mkdir .git/keys && cp " + str(p.tmp / ".git/keys/allowed") + " .git/keys/")

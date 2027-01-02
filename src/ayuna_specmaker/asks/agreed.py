@@ -19,8 +19,9 @@ from ..needs import check_needs
 from ..requests import reopen_sprints
 from ..spikes import results_needed
 from ..util import Report, now
-from .common import one_at_a_time, read_accepts
-from .design import check_design, code_before_design, design_part, design_start, put_in_force
+from .common import early_message, one_at_a_time, read_accepts
+from .design import blockers_decided, check_design, code_before_design, design_part, design_start, put_in_force
+from .summary import show_design
 
 
 def agree(c: Change, words: str, accept: list[list[str]] | None, repo: Repo) -> tuple[Report, list[str]]:
@@ -40,10 +41,11 @@ def agree(c: Change, words: str, accept: list[list[str]] | None, repo: Repo) -> 
     if c.state["approval"]:
         rep.err("--agreed", "the design is agreed already")
     rep.extend(one_at_a_time(c, repo))
+    rep.extend(blockers_decided(c))
     rep.extend(check_lite(c))
     rep.extend(check_design(c, weaker, False))
     rep.extend(check_backlog(c)[0])
-    rep.extend(check_needs(c, repo))
+    rep.extend(check_needs(c, repo, signed_ok=True))
     early = kept(repo, code_before_design(c, repo))
     if c.kind == "spike":
         if found := sorted({*early, *uncommitted(repo), *design_edits(c, repo, design_start(c, repo))}):
@@ -71,14 +73,7 @@ def agree(c: Change, words: str, accept: list[list[str]] | None, repo: Repo) -> 
     c.state["approval"]["source"] = lid
     out = [f"agreed in chat, not signed ({lid}): the signature after the sprint confirms it"]
     out += [f"result of the spike {r.spike}: {r.said}" for r in results_needed(c)]
+    out += show_design(c, part, weaker)
     if signed_before:
         out += reopen_sprints(c, part["requirements"], True)
     return rep, out
-
-
-def early_message(files: list[str], command: str) -> str:
-    return ("this code was changed, and no signature covers it:\n    " + "\n    ".join(files[:20])
-            + ("\n    ..." if len(files) > 20 else "")
-            + f"\n  Revert it, or the user accepts it: `{command} --accept early-code:all \"<their words>\"`")
-
-

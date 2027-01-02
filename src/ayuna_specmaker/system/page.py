@@ -1,127 +1,19 @@
-"""Reading components.md: its blocks, and the rules for one component."""
+"""The system map as the pages of the components describe it, with what project.md says about shared paths and gates."""
 
 from __future__ import annotations
 
-import re
+from ..markdown import OPEN_BLOCK, unclosed
+from ..model.blocks import IMPLEMENTATIONS, capability, component_page, kind_of
+from ..model.master import Pages, load_master
+from ..model.workspace import HERE, Workspace
+from ..util import Report, read
+from .charter import component_gates, shared_paths
+from .component import lint_component, read_component
+from .map import Component, Place, SystemMap
+from .places import read_place
 
-from ..evidence.results import gate_command
-from ..markdown import scan, strip_comments
-from ..model.blocks import COMPONENTS, Block, Page, capability
-from ..model.master import Master, load_master
-from ..model.workspace import Workspace
-from ..util import Report
-from .map import COMP_NAME_RE, KIND_PATH, NONE_VALUES, Component, SystemMap, norm_path, path_problem
-
-OWNS_CAPABILITY = ("library", "application")
-SUPPORT_KINDS = ("tool", "script")
-CAP_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*")
-COMP_RE = re.compile(r"^###\s+Component:\s*`?([^`]*?)`?\s*$")
-COMP_FIELD_RE = re.compile(r"^[-*]\s+\**(Kind|Path|Capabilities|Depends on|Supports|Uses|Contracts|Gates)\**\s*:\s*(.*?)\s*$", re.IGNORECASE)
-NESTED_FIELDS = {"gates": "<name>: `<command>` -> `<results.xml>`", "contracts": "<name>: `<path>`"}
-CONTRACT_KEY_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*")
-NESTED_RE = re.compile(r"^\s*[-*]\s+\**([A-Za-z][\w .-]*?)\**\s*:\s*(`.*`)\s*$")
-
-
-def read_shared(b: Block) -> tuple[list[str], Report]:
-    """Paths that belong to no component: one list entry each."""
-    rep, out = Report(), []
-    for x in scan(b.text)[1:]:
-        m = None if x.kind else re.match(r"^[-*]\s+`([^`]+)`(?:\s+-\s.*)?\s*$", x.seen)
-        if m:
-            out.append(norm_path(m.group(1)))
-        elif x.seen.strip():
-            rep.err(f"line {b.line + x.no - 1}", f"'{x.seen.strip()[:50]}' in the shared paths must read '- `<path>`'")
-    return out, rep
-
-
-def read_component(b: Block) -> tuple[Component | None, Report]:
-    """The component in a block of the group "Components". Line numbers are those of the file."""
-    rep = Report()
-    lines = scan(b.text)
-    m = COMP_RE.match(lines[0].seen)
-    if not m:
-        rep.err(f"line {b.line}", f"'{lines[0].text.strip()}' must read '### Component: <name>'")
-        return None, rep
-    c, field = Component(m.group(1).strip()), ""
-    for x in lines[1:]:
-        if x.kind:
-            continue
-        line, at = x.seen, f"line {b.line + x.no - 1}"
-        if re.match(r"^#{3,6}\s", line):
-            rep.err(at, f"heading '{line.strip()[:60]}' inside component '{c.name}' would be hidden "
-                        f"from checks; use '- Field: value' bullets")
-            continue
-        m = COMP_FIELD_RE.match(line)
-        if m:
-            field = m.group(1).lower()
-            if field in c.fields:
-                rep.err(at, f"component '{c.name}' sets '{m.group(1)}' twice")
-            c.fields[field] = m.group(2)
-            if field in NESTED_FIELDS and strip_comments(m.group(2)).strip().lower() not in NONE_VALUES:
-                rep.err(at, f"list {field} as nested bullets under '- {m.group(1)}:', "
-                            f"e.g. '    - {NESTED_FIELDS[field]}'")
-        elif re.match(r"^\s+[-*]\s+", line) and field in NESTED_FIELDS:
-            g = NESTED_RE.match(line)
-            gate = gate_command(g.group(2)) if g and field == "gates" else None
-            path = re.fullmatch(r"`([^`]+)`", g.group(2)) if g and field == "contracts" else None
-            if not g or not (gate or path):
-                rep.err(at, f"{field[:-1]} in '{c.name}' must read '    - {NESTED_FIELDS[field]}'")
-            elif gate:
-                c.gates.append((g.group(1).strip(), *gate))
-            elif path:
-                c.contracts.append((g.group(1).strip(), norm_path(path.group(1))))
-        elif re.match(r"^[-*]\s+", line):
-            field = ""
-            rep.warn(at, f"'{line.strip()[:50]}' in component '{c.name}' is not a component field "
-                         f"(Kind, Path, Capabilities, Depends on, Supports, Uses, Contracts, Gates); it is kept but not checked")
-    return c, rep
-
-
-def lint_component(c: Component, rep: Report, where: str) -> None:
-    if not COMP_NAME_RE.fullmatch(c.name):
-        rep.err(where, f"component name '{c.name}' must be kebab-case (lib-a, app-b)")
-    kind = c.kind
-    if not kind:
-        rep.err(where, f"component '{c.name}' needs '- Kind: library | application | tool | script'")
-    elif kind not in KIND_PATH:
-        rep.err(where, f"component '{c.name}': Kind '{kind}' must be library, application, tool or script")
-    if "path" not in c.fields:
-        rep.err(where, f"component '{c.name}' needs '- Path: <folder>' (or the file, for a script)")
-    else:
-        problem = path_problem(c.path)
-        if problem:
-            rep.err(where, f"component '{c.name}': Path {problem}")
-        elif kind == "script" and c.path == ".":
-            rep.err(where, f"script '{c.name}': Path must name the script file")
-    # a library may instead be a contract library: shared definitions (a .proto set, a schema package)
-    # with no behaviour of its own, whose users are the components that depend on it
-    if kind in OWNS_CAPABILITY and not c.capabilities and not (kind == "library" and c.contracts):
-        rep.err(where, f"{kind} '{c.name}' must own at least one capability (its behaviour lives in an area page)"
-                + (", or, as a library of shared definitions, list them under Contracts" if kind == "library" else ""))
-    for cap in c.capabilities:
-        if not CAP_RE.fullmatch(cap):
-            rep.err(where, f"component '{c.name}': capability '{cap}' must be kebab-case segments (area/feature)")
-    if c.supports and kind and kind not in SUPPORT_KINDS:
-        rep.err(where, f"{kind} '{c.name}' cannot have Supports: only tools and scripts support other components "
-                f"(a code dependency goes under Depends on)")
-    names = [g[0] for g in c.gates]
-    for g in sorted({g for g in names if names.count(g) > 1}):
-        rep.err(where, f"component '{c.name}' has more than one gate named '{g}'; give each gate its own name")
-    names = [n for n, _ in c.contracts]
-    for n in sorted({n for n in names if names.count(n) > 1}):
-        rep.err(where, f"component '{c.name}' has more than one contract named '{n}'")
-    for n, path in c.contracts:
-        if not COMP_NAME_RE.fullmatch(n):
-            rep.err(where, f"component '{c.name}': contract name '{n}' must be kebab-case (api, events)")
-        problem = path_problem(path)
-        if problem:
-            rep.err(where, f"component '{c.name}': contract '{n}' path {problem}")
-    for u in c.uses:
-        if not CONTRACT_KEY_RE.fullmatch(u):
-            rep.err(where, f"component '{c.name}': Uses '{u}' must name a contract as <component>/<contract>")
-
-
-SHARED = "shared paths"                    # stands for that block where names of components are listed
+MAP = "system map"
+SHARED = "shared paths"                    # stands for them where names of components are listed
 OUTSIDE_CHANGE = " (not part of this change: fix it with a change of its own; `design --lint`)"
 
 
@@ -134,35 +26,95 @@ def flag(rep: Report, where: str, msg: str, names: list[str], focus: set | None)
         rep.warn(where, msg + OUTSIDE_CHANGE)
 
 
-def build_map(page: Page, where: str, focus: set | None = None) -> tuple[SystemMap, Report]:
-    """The map on a (current or future) components page, and what is wrong with its entries. With `focus`, problems
-    that involve no component in it are warnings (see `flag`)."""
+def has_components(pages: Pages) -> bool:
+    return any(kind_of(p) == "component" for p in pages)
+
+
+def build_map(ws: Workspace, pages: Pages, focus: set | None = None, gates: bool = True) -> tuple[SystemMap | None, Report]:
+    """The map on (current or future) pages, or None when no component is described, and what is wrong with its entries.
+    With `focus`, problems that involve no component in it are warnings (see `flag`)."""
     rep = Report()
-    shared: list[str] = []
-    comps: list[Component] = []
-    for b in page.blocks:
-        if b.group == "Components":
+    if not has_components(pages):
+        return None, rep
+    comps, places = list[Component](), _read_places(pages, focus, rep)
+    for path, page in sorted(pages.items()):
+        if kind_of(path) != "component":
+            continue
+        name, mine = path.split("/")[0], [b for b in page.blocks if b.group == "Component"]
+        if not mine:
+            flag(rep, path, f"needs the block '### Component: {name}' under 'Component'", [name], focus)
+        for b in mine:
             c, one = read_component(b)
-            name = c.name if c else b.key
-            if c:
+            if c and c.name != name:
+                one.err(path, f"describes component '{c.name}', so it must be {component_page(c.name)}")
+            elif c:
+                c.built = all(b.built for b in page.blocks if b.group == "Component")
+                c.owns = sorted(x for p in pages if p.startswith(f"{name}/") and (x := capability(p)))
                 comps.append(c)
-                lint_component(c, one, where)
-        else:
-            more, one = read_shared(b)
-            name = SHARED
-            if shared:
-                one.err(where, "the shared paths are in more than one block: keep one")
-            shared += more
+                lint_component(c, one, path, [p.name for p in places if name in p.covers])
+            for e in one.errors:
+                flag(rep, path, e.removeprefix(f"{path}: "), [name], focus)
+            rep.warnings += [x if x.startswith(path) else f"{path}: {x}" for x in one.warnings]
+    shared, one = shared_paths(ws)
+    for e in one.errors:
+        flag(rep, "project.md", e.removeprefix("project.md "), [SHARED], focus)
+    if ws.linked:
+        _only_taken_in(comps, places)
+    m = SystemMap(shared, comps, places, ws.name)
+    if gates:
+        _add_gates(ws, m, focus, rep)
+    return m, rep
+
+
+def _only_taken_in(comps: list[Component], places: list[Place]) -> None:
+    """The copy of a linked project holds only the components that it needs, and their blocks may name others: that is no mistake."""
+    there = {c.name for c in comps}
+    for c in comps:
+        c.fields["supports"] = ", ".join(x for x in c.supports if x in there)
+    for p in places:
+        p.covers = {x: ids for x, ids in p.covers.items() if x in there}
+    places[:] = [p for p in places if p.covers]
+
+
+def _read_places(pages: Pages, focus: set | None, rep: Report) -> list[Place]:
+    out = []
+    for b in pages[IMPLEMENTATIONS].blocks if IMPLEMENTATIONS in pages else ():
+        p, one = read_place(b)
         for e in one.errors:
-            flag(rep, where, e.removeprefix(f"{where}: "), [name], focus)
-        rep.warnings += [f"{where}: {w}" for w in one.warnings]
-    return SystemMap(shared, comps), rep
+            flag(rep, IMPLEMENTATIONS, e, list(p.covers), focus)
+        # a signed implementation is there, unless the page of a component says that nothing is finished in it yet
+        p.built = b.built and not any(p.name in pages[x].unfinished for name in p.covers if (x := component_page(name)) in pages)
+        out.append(p)
+    return out
+
+
+def _add_gates(ws: Workspace, m: SystemMap, focus: set | None, rep: Report) -> None:
+    pm = ws.root / "project.md"
+    if pm.is_file() and (never := unclosed(read(pm))):
+        rep.err("project.md", f"line {never}: {OPEN_BLOCK}, so a shared path or a gate could be missed; repair it first")
+        return
+    known: dict[str, Component | Place] = {**{x: c for x, c in m.comps.items() if not m.places(x)[0].named}, **m.named}
+    for name, of in component_gates(ws).items():
+        if name not in known and name in m.comps:
+            flag(rep, "project.md", f"has gates of '{name}', which is built in {', '.join(p.name for p in m.places(name))}: gates belong to the implementation", [name], focus)
+        elif name not in known:
+            rep.warn("project.md", f"has gates of '{name}', which is no component" + (" and no implementation" if m.named else ""))
+        if name not in known:
+            continue
+        if (at := known[name].project if isinstance(known[name], Place) else HERE) != ws.name:
+            flag(rep, "project.md", f"has gates of '{name}', which is built in the project '{at}': its gates belong into the project.md there", [name], focus)
+            continue
+        known[name].gates = [(g.name, g.cmd, g.results) for g in of]
+        names = [g.name for g in of]
+        for g in sorted({g for g in names if names.count(g) > 1}):
+            flag(rep, "project.md", f"{'implementation' if name in m.named else 'component'} '{name}' has more than one gate named '{g}'; give each gate its own name", [name], focus)
+
 
 def living_capabilities(ws: Workspace) -> set:
     return {cap for p in load_master(ws).pages if (cap := capability(p))}
 
 
-def living_system(ws: Workspace, master: Master | None = None) -> tuple[SystemMap | None, Report]:
-    """The map in the master, or None when the project has none."""
-    page = (master or load_master(ws)).pages.get(COMPONENTS)
-    return build_map(page, COMPONENTS) if page else (None, Report())
+def living_system(ws: Workspace, pages: Pages | None = None, gates: bool = True) -> tuple[SystemMap | None, Report]:
+    """The map in the master, or None when it describes no component yet. `pages`: the master as a change found it.
+    `gates`: False for who only asks where things are; a gate line that can't be read stops the others."""
+    return build_map(ws, load_master(ws).pages if pages is None else pages, gates=gates)

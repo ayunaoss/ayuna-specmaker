@@ -3,6 +3,10 @@
 > **TL;DR** Acme Notes is a small note-taking service for teams. It is a Python
 > package with no runtime dependencies, so it stays easy to embed and audit.
 
+## Projects
+
+- Repository: https://git.example.com/acme/notes.git
+
 ## Context
 
 Acme Notes stores short notes for signed-in team members. It runs as a single
@@ -32,7 +36,7 @@ memory. A restart signs everyone out, and that is accepted.
 
 ## Spec Areas
 
-- SESS: identity/session
+- SESS: notes-api/identity/session
 
 ## Quality Gates
 
@@ -68,5 +72,5 @@ memory. A restart signs everyone out, and that is accepted.
 ## Specmaker
 
 <!-- Written by `specmaker init` and `specmaker update`. Don't edit it. -->
-- Version line: 1.0
+- Version line: 1.1
 - Tools: opencode

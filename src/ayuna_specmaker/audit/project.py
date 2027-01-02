@@ -9,6 +9,7 @@ from ..approvals.mode import mode_in
 from ..approvals.statement import Link
 from ..git.history import Arrival, arrivals, blobs, some_files
 from ..git.states import NoComparison, Repo
+from ..model.completions import FILE, completion_folders, read_completion
 from ..model.oldrecords import OLD_FILE, old_problem
 from ..model.workspace import MASTER_PAGE_RE, Change, Workspace, git_z, read_state
 from ..util import STATE_FILE, Report
@@ -86,6 +87,9 @@ def check_text(ws: Workspace, rep: Report) -> None:
                 file.read_bytes().decode("utf-8")
             except UnicodeDecodeError:
                 rep.err(f, "is not UTF-8 text: restore it from Git")
+    for d in completion_folders(ws):
+        if problem := read_completion(d)[1]:
+            rep.err(f"{d.relative_to(ws.project).as_posix()}/{FILE}", f"can't be read ({problem}): restore it from Git")
     if rep.ok and (problem := old_problem(ws)):
         rep.err(OLD_FILE, problem)
 
@@ -94,12 +98,23 @@ def check_files(ws: Workspace, repo: Repo, rep: Report, strict: bool) -> None:
     """What the audit reads must be what is committed, and no link to somewhere else."""
     folder = ws.folder
     for f, x in sorted(repo.files("HEAD").items()):
-        if x.mode == "120000" and (f in (folder, "docs", "docs/design") or f.startswith((folder + "/", "docs/design/"))):
+        if x.mode == "120000" and (f == folder or f.startswith(folder + "/") or not ws.linked and (f in ("docs", "docs/design") or f.startswith("docs/design/"))):
             rep.err(f, "is a link, so what is checked here could stand anywhere else")
-    changed = git_z(ws, "status", "--porcelain", "--no-renames", "--untracked-files=all", "-z", "--", folder, "docs/design") or []
+    changed = git_z(ws, "status", "--porcelain", "--no-renames", "--untracked-files=all", "-z", "--", folder, *([] if ws.linked else ["docs/design"])) or []
     if changed:
         said = f"not committed: {', '.join(sorted(x[3:] for x in changed)[:5])}{' ...' if len(changed) > 5 else ''}"
         (rep.err if strict else rep.warn)("workspace", said + ("; the pull request check looks at commits, so commit them first" if strict else ""))
+
+
+# everything that specmaker or a person who works with it puts there; a program isn't among them, because no signature covers this folder
+KINDS = (".md", ".json", ".sig", ".txt", ".csv", ".xml", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".gif", ".pdf", ".gitignore", ".gitkeep", ".gitattributes")
+
+
+def check_kinds(ws: Workspace, repo: Repo, rep: Report) -> None:
+    top = ws.folder + "/"
+    odd = [f for f in repo.files("HEAD") if f.startswith(top) and not f.lower().endswith(KINDS) and not ({"contracts", "experiment"} & set(f.split("/")[:-1]))]
+    if odd:
+        rep.err(top, f"holds {named(sorted(odd))}: no signature covers this folder, so code and scripts don't belong here. Move them to the code of the project")
 
 
 def mode_at(p: Project, commit: str) -> str:

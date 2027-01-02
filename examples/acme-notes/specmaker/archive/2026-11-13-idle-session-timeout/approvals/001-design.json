@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "line": "1.0",
-  "release": "1.0.1",
+  "line": "1.1",
+  "release": "1.1.0",
   "seq": 1,
   "prev": null,
-  "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
+  "repo": "18701ce30844aea897befed952dffb630370b233",
   "change": "idle-session-timeout",
-  "change_uid": "99a209f1c89740f890f21b0dde776c06",
+  "change_uid": "de49f46e6d1042808658c10c7f0dfa41",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -18,8 +18,8 @@
     "appetite": 3
   },
   "ledger": {
-    "size": 1438,
-    "sha256": "1a7c392a788b45cbce12a9c68488234e8e125012f227df690991d3d0089d731c"
+    "size": 1552,
+    "sha256": "544c784536a083f25bc0fa721495847ad36df05a095ba52e07eeae2a373c5158"
   },
   "action": "design",
   "verdict": "approved",
@@ -32,40 +32,40 @@
   "agents": [],
   "accepted": [],
   "files": {
-    "reviews/accredit-r1-challenger.md": "cefdfd1fd9f73239c49bf5ee09a7cd731ad0a9f5dce0a91e62f8de8299946c05",
-    "reviews/accredit-r2-comprehension.md": "0de917722f69b312335094aad589cc02e0ad6bc574caaf35e556b400537937fc",
-    "reviews/accredit-r2-consistency.md": "79403058e421faaf38390fc9d2f1e5c98d12f971c0e08f0c77f4c751d2e4e1c4",
-    "reviews/accredit-r2-readiness.md": "f42b6c395c1d84f652578357a7ac0e0a8ca31daba3aacd34a526bc63d8290602",
-    "reviews/accredit-r2-security.md": "fc2f6fb319e59de49192f0968a6eb76a3b07f13627d97055999991bf41b50a5e",
-    "reviews/design-r1-changes.md": "bd7ec232d4f64e2b28b4f2ffcf670a0859eae424f91395fcef90979eea11b5cd",
-    "reviews/design-r1.json": "690930f688f81401146f22dbd2d7f3899433533d88893e8125c289fe2345974a",
+    "reviews/accredit-r1-challenger.md": "5ced7b96e10d3c78d211430842726f27aeacbd5e61f0a30a47e5a30ad7077fc2",
+    "reviews/accredit-r2-comprehension.md": "3d79a6701494d90b895995451377fb42ea3f1ef98c67879a4b696c7f75afceab",
+    "reviews/accredit-r2-consistency.md": "920f9b82ffd8129381c32bd38d1da180e5a71cfa574b4febcddede870c495431",
+    "reviews/accredit-r2-readiness.md": "df2f48e098947f1a58c575cdc6d4d72437763fcc8f8bf6e64a5f020fde8eb5aa",
+    "reviews/accredit-r2-security.md": "cb87750e72b9c7fd5be8d8e3ee2535506c06fc55930b4d1192bc9d8d4a64dc1b",
+    "reviews/design-r1-changes.md": "ae988d1669b77e98d9279f9661ba391d5fac8edde57a713caf542b847f7f34d0",
+    "reviews/design-r1.json": "99cff689ab67acc816518cd263ad7532a9ab7442b4e22e0cdbb614d3876436d8",
     "reviews/design-r2-accreditation.md": "3849e30439fbd0768302232c8f08f5f0fd417634cc2cc65e5f17652cc2b36927",
-    "reviews/design-r2-changes.md": "303f367bc3271f74e12bb99d632069294214a521b0b5e8d56a64969faa2c908a",
-    "reviews/design-r2.json": "47a937ec384f536b014e0686a5eed8a00b3ec39f3c973ac1555c229b54b7e6c2",
-    "reviews/instructions/design-r1-challenger.md": "05c8eba0508a4c05065bc6493f7d401c3d43f9d7983f0fcaf404865d4ee3d6ee",
-    "reviews/instructions/design-r2-consistency.md": "0772a074fc424d76bdb56ce283070e93f413ac5367f485f04f9dd47ffb1c83ca",
-    "reviews/instructions/design-r2-readiness.md": "25ef01ba8901646ad11d83d9327660d8c16cc85be87bc2cd5b214c4c2c8620c0",
-    "reviews/instructions/design-r2-security.md": "7a9fe0e8949c62fb4977830e5c445f128fa6734cf86d758798b34c82c89791e0"
+    "reviews/design-r2-changes.md": "87d62778619e0e82f147ee93344540f3d25b6c111b9a31a222311af526dc65a2",
+    "reviews/design-r2.json": "54d311d1415e9b49f9e4ddd3046fd8e497fd32e46101105b42d521ca470e1e23",
+    "reviews/instructions/design-r1-challenger.md": "2f6de0c2e239350fac5c97bc0be5f7a239edac8910d8a94485dc7091473a01ff",
+    "reviews/instructions/design-r2-consistency.md": "80bebed7264212747d8d20da6c40efb62bf4783d707658646089cc0815e4767c",
+    "reviews/instructions/design-r2-readiness.md": "8c899da7abc5235d191873b4ec1fb718e5698f52745a74eb8ac003fbe5757831",
+    "reviews/instructions/design-r2-security.md": "402ea3c56afb7d7f172c654a6f70968e906cd63f19819a0d4a47bc78d1f7c5d7"
   },
   "design": {
     "amendments": 0,
     "reviewed": [
-      "26f53df53124739e",
-      "31023af5b77f265a"
+      "6bc7cd273b6ccafc",
+      "1880dcacd81e1ddf"
     ],
     "lock": {
-      "record": "64c2dc13198088be75dd80297572b66d81ff8af9d664ec20a19c68ff083f8138"
+      "record": "684090f3aa61001a29e1b3c4890dddf857198c4bdd90a5fc4a2c1575b9eae05e"
     },
     "base": {
-      "areas/identity/session.md#SESS-02": "7e3a068821e0cb4585158f1fe764ed7ab8fb8b852112f9671418552f07f29cac",
-      "areas/identity/session.md#session": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10",
-      "areas/identity/session.md#sessionstore": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
+      "notes-api/identity/session.md#SESS-02": "cde336958f67da4728cecdfdf43e75cc4d9d170be6c0c2a10ec346911d5be721",
+      "notes-api/identity/session.md#session": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10",
+      "notes-api/identity/session.md#sessionstore": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
     },
     "requirements": {
       "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
       "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
     },
-    "plan": "d1d7cdb0ae30f56c2c0ecbe4005b0bdf108ccc748978360fe7e68d4b8ca7d33e",
+    "plan": "146bffe11540ef3795fc1b51a0593da49787310cb1b4c0ca080f3becc0cc969e",
     "sprints": {
       "1": [
         "S3",
@@ -92,7 +92,49 @@
       "plan",
       "appetite"
     ],
-    "wording_only": false
+    "wording_only": false,
+    "revisions": {
+      "notes-api": {
+        "fingerprint": "100c7a733b9de0ecd88ed36c0b5d7cf056181320f66c0181aa2a5a7379339318",
+        "new": false
+      }
+    },
+    "rework": [
+      {
+        "component": "notes-api",
+        "where": ".",
+        "because": "'Time' applies to it; 'Sessions live on the server' applies to it; section 8 changes its design",
+        "outcome": "rework",
+        "why": "`src/notes/` in this change, sprints 1 and 2",
+        "here": true,
+        "settles": [],
+        "unbuilt": false,
+        "design": null
+      }
+    ],
+    "implements": {},
+    "replaced": "cfb1737727d83856b1edfbd70086eb2158516eab7d5108a84092e3819e55f43a",
+    "builds": [
+      "notes-api"
+    ],
+    "places": {},
+    "items": {
+      "D2": "fe42860c52585f1c4d283fec3be90e4a32e74a2596cc4973756c499c95ffb1f4",
+      "index.md Cross-cutting": "6d755bbc7c37fd0ea8ef0875d3a748ffb3ebd74b60049cf1a27c95558d5493ee",
+      "D1": "e48aad60c02d1521e45097f1c809572a7c6d84247ef0401fff16e53a5498e4ea",
+      "D3": "3a1daf2803c800f62a3732140dd4f51d11dfed0da09fd3323141ba06cdb45eaf",
+      "SESS-02": "2113962f95050aaac47aa66a71c10c1b1c4a925d71d90f1c1269d6a7b14c5dfb",
+      "notes-api/identity/session Data": "895488747e0af846bfb9227f0097a87522af60f5d90928fb2b212458d12299bb",
+      "notes-api/identity/session Flows and errors": "b3e8ae293cac92c4ba21b57c79996e1c16f9b70b2356d6fb0b1d69b73e8de011",
+      "SESS-03": "99f3e53f1403dafcbc91eae8d953d580d7e8bbf3188824aeab9b35a70a9f2c2b",
+      "notes-api/identity/session#Validating a token": "b3e8ae293cac92c4ba21b57c79996e1c16f9b70b2356d6fb0b1d69b73e8de011",
+      "notes-api/identity/session Interfaces": "6119326e9d303e7b53961f80f92cbff10774a9655b183b86e8609646cd40c756",
+      "index.md#time": "68a0432f117c0ed86652d2410a1bbbdf1b9a2b7cbea79786ba0240a723ea09c9",
+      "index.md#sessions live on the server": "5e001cbd3f6a873be648c8fb50e0129adef8df54636caea4aae4cfa94687ce82",
+      "notes-api/identity/session.md#session": "866b9f565510a5dc01eea20859e1ac4f0086a1c4fae8711c744b176110f66162",
+      "notes-api/identity/session.md#sessionstore": "f9a3041e7efe5877211ad60e110978383933388665f14f61924be463f943f0ff",
+      "notes-api/identity/session.md#validating a token": "1b33eb95c88b3dec60fa8ede6d991ab4fc43d0cb462050a0dc37609fd4f994f3"
+    }
   },
   "sprint": null,
   "roadmap": null,
@@ -103,9 +145,10 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+    "commit": "e530635589445e83e150973fd63bfa342d579c25",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}
-  }
+  },
+  "linked": null
 }

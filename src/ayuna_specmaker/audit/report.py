@@ -7,10 +7,11 @@ import re
 
 from ..approvals.statement import Link, RoadmapPart, Statement, approved, chain
 from ..checks.verifier import verification_verdict
+from ..model.building import load_record
 from ..model.header import status_of
-from ..model.ledger import FINDING_KINDS, entries
-from ..model.parts import DEPENDENCY_COLUMNS, dependency_checks
-from ..model.record import decisions, load_record
+from ..model.ledger import FINDING_KINDS, entries, words_of
+from ..model.parts import dependency_checks
+from ..model.record import decisions
 from ..model.workspace import Change
 from ..unknowns import design_unknowns
 from ..util import read
@@ -40,6 +41,7 @@ def describe(p: Project, c: Change) -> dict:
         ("Decisions of people", [_decision(p, c, x, x.said) for x in chain(c) if x.said] + _agreed(c)),
         ("Roadmap, as signed with this change", [f"{name}: {ln}" for name, x in approved(c) if x.roadmap for ln in _rows(x.roadmap)]),
         *_design(c),
+        (f"Code that the design doesn't affect ({DRAFTED})", [f"{r['component']} in {r['where']}: {r['why']}" for r in (s["approval"] or {}).get("rework", []) if r["outcome"] == "not affected"]),
         ("Reviews, tests and gates (self-reported)", _evidence(c)),
         ("Early code", [f"{f} (listed in {name})" for name, x in approved(c) for f in _early(x)]),
         ("Code that nobody signed, accepted by a person", sorted(s["accepted_code"])),
@@ -47,7 +49,7 @@ def describe(p: Project, c: Change) -> dict:
         (f"Deviations ({DRAFTED})", [f"sprint {x.sprint.n}: {d}" for _, x in approved(c, "sprint") if x.sprint for d in x.sprint.deviations]),
         (f"Kept against a challenge ({DRAFTED})", _ledger(c, "kept")),
         (f"Findings settled without a change ({DRAFTED})", _ledger(c, *(k for k in FINDING_KINDS if k != "kept"))),
-        ("Failed attempts and stops", _ledger(c, "attempt", "stop")),
+        ("Failed attempts and stops", _ledger(c, "attempt", "stop", "resumed")),
         ("Reruns", [f"sprint {n}: {x['run']} runs" for n, x in sorted(s["sprints"].items(), key=lambda kv: int(kv[0])) if x["run"] > 1]
          + [f"rewound to {r['to']} ({r['statement']})" for r in s["rewinds"]] + [f"amendment {i}: {a['reason']}" for i, a in enumerate(s["amendments"], 1)]),
     ]
@@ -68,7 +70,7 @@ def _decision(p: Project, c: Change, x: Link, s: Statement) -> str:
 
 def _agreed(c: Change) -> list[str]:
     a = c.state["approval"]
-    return [f"{a['source']}: agreed in chat at {a['at']}, not signed yet"] if a and a["status"] == "agreed" else []
+    return [f"{a['source']}: agreed in chat at {a['at']}, not signed yet. The words that were written down: {words_of(c, a['source'])}"] if a and a["status"] == "agreed" else []
 
 
 def _early(s: Statement) -> list[str]:
@@ -97,8 +99,7 @@ def _design(c: Change) -> list[Part]:
         ("Contradictions", line(3, "Contradictions")),
         ("Unknowns", [f"{u.id} ({u.cls}): {u.question} - {u.answer}" for u in design_unknowns(c)]),
         ("New dependencies or services", line(6, "New dependencies or services")),
-        ("Security check of the new dependencies (self-reported)", ["; ".join(f"{k}: {v}" for k, v in zip(DEPENDENCY_COLUMNS, row, strict=False))
-                                                                    for row in dependency_checks(r)]),
+        ("Security check of the new dependencies (self-reported)", ["; ".join(f"{k}: {v}" for k, v in row.items()) for row in dependency_checks(r)]),
     ]
 
 
@@ -132,7 +133,7 @@ def render(a: dict) -> str:
     """The report as text. `a` is what --json prints."""
     out = [f"# specmaker audit: {a['verdict']}", ""]
     out += [f"specmaker {a['release']}, commit {a['commit'][:12]}" + (f", against {a['base']}" if a["base"] else "") + f", approvers: {a['approvers'] or 'none'}"]
-    for title, lines in (("Problems", a["problems"]), ("Listed, no failure", a["listed"]), ("Code on main today", a["on_main"])):
+    for title, lines in (("Problems", a["problems"]), ("Listed, no failure", a["listed"]), ("Code on main today", a["on_main"]), ("Components", a["components"]), ("Reported by other projects", a["reported"])):
         out += ["", f"## {title}", "", *(f"- {x}" for x in lines)] if lines else []
     for c in a["changes"]:
         out += ["", f"## {c['id']}: {c['title']}", "", f"{c['status']}, {c['track']} {c['kind']} change, {c['folder']}/"]

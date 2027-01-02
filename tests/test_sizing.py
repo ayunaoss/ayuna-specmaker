@@ -122,7 +122,7 @@ class SizesAndLimits(Base):
         self.check(True)
 
     def test_export_has_both_numbers_and_the_milestone_as_epic(self) -> None:
-        self.p.write("specmaker/roadmap.md", roadmap(milestone("m1-identity", row(CID), goal="safe sessions.")))
+        self.p.write("docs/design/roadmap.md", roadmap(milestone("m1-identity", row(CID), goal="safe sessions.")))
         rows = list(csv.DictReader(io.StringIO(self.p.run("export", CID, "--format", "csv").stdout)))
         self.assertEqual([(r["type"], r["id"], r["parent"], r["points"], r["size"]) for r in rows[:3]],
                          [("Epic", "m1-identity", "", "", ""), ("Feature", CID, "m1-identity", "", ""), ("Story", "S1", CID, "3", "M")])
@@ -153,7 +153,7 @@ class StopRule(Base):
         self.assertIn("S2: stopped", self.asked())
         p.run("attempt", CID, "S2", "--resume", "moved to sprint 2")
         self.edit(lambda st: st["sprints"]["1"]["work"]["S2"].update(started="2026-01-01T00:00:00+00:00"))
-        self.backlog(FLAT + "| 2 | later | S2 | 1 |\n\n#### S2 - later\n- **Design**: Build\n- **Size**: XS\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n")
+        self.backlog(FLAT + "| 2 | later | S2 | 1 |\n\n#### S2 - later\n- **Design**: Build\n- **Priority**: Must\n- **Size**: XS\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n")
         self.assertNotIn("STOPPED", p.run("status", CID).stdout)            # nobody works on it in this sprint
         self.assertNotIn("S2: stopped", self.asked())
 

@@ -13,7 +13,8 @@ from typing import NamedTuple
 from markdown_it import MarkdownIt
 from markdown_it.rules_inline import StateInline
 
-_NESTING = 100
+from .shape import NESTING, PLAIN, Shape, shapes
+
 # A comment as a browser reads it. The last form never ends. One that ends with the mistyped "--!>" counts as not
 # closed, because browsers and Markdown disagree about what follows it.
 _COMMENT_RE = re.compile(r"<!--(?:-?>|.*?--!?>)|<!--", re.DOTALL)
@@ -36,7 +37,7 @@ def _inline_comment(state: StateInline, silent: bool) -> bool:
     return True
 
 
-_PARSER = MarkdownIt("commonmark", {"maxNesting": _NESTING})
+_PARSER = MarkdownIt("commonmark", {"maxNesting": NESTING})
 _PARSER.core.ruler.enableOnly(["normalize", "block"])
 _PARSER.inline.ruler.before("html_inline", "comment", _inline_comment)
 _PARSER.inline.ruler.enableOnly(["text", "newline", "escape", "backticks", "comment", "autolink", "html_inline"])
@@ -58,6 +59,7 @@ class Line(NamedTuple):
     kind: str    # "" for text (indented code too), "code" for a fenced block, "comment" when a longer one hides it all
     start: int   # first line of the block a code or comment line is in, else 0
     seen: str    # the line without comments
+    shape: Shape = PLAIN        # what the line is, without its comments
 
 
 def _comments(content: str, inline: bool) -> list[tuple[int, int]]:
@@ -74,7 +76,7 @@ def _comments(content: str, inline: bool) -> list[tuple[int, int]]:
     return spans
 
 
-@lru_cache(maxsize=64)   # most checks read the same few files several times
+@lru_cache(maxsize=512)  # most checks read the same few files several times
 def _read(text: str) -> tuple[tuple[Line, ...], int | None]:
     texts = [*(x.rstrip("\n").removesuffix("\r") for x in text_lines(text)), "", "end"]           # if even this last line is in a code block, it never closes
     lines = [texts[0].removeprefix("\ufeff"), *texts[1:]]
@@ -103,7 +105,9 @@ def _read(text: str) -> tuple[tuple[Line, ...], int | None]:
             if end < len(lines):
                 lines[end] = lines[end].split("-->", 1)[1]
     never = unclear[0] + 1 if unclear else out[-1].start if out[-1].kind else None
-    return tuple(out[:-2]), never
+    out = out[:-2]
+    found = shapes(["" if x.kind else x.seen for x in out])
+    return tuple(x if s is PLAIN else x._replace(shape=s) for x, s in zip(out, found, strict=True)), never
 
 
 def _read_from(lines: list[str], top: int) -> tuple[dict[int, int], dict[int, tuple[int, str]], int | None]:
@@ -112,7 +116,7 @@ def _read_from(lines: list[str], top: int) -> tuple[dict[int, int], dict[int, tu
     code: dict[int, int] = {}
     hidden: dict[int, tuple[int, str]] = {}
     for t in _PARSER.parse("\n".join(lines[top:])):
-        if t.level >= _NESTING - 1:                   # the library reads nothing after this point
+        if t.level >= NESTING - 1:                   # the library reads nothing after this point
             raise SystemExit("specmaker: a Markdown file nests lists or quotes too deeply to be read")
         if t.type == "fence":
             code.update(dict.fromkeys(range(top + t.map[0], top + t.map[1]), top + t.map[0]))
@@ -174,7 +178,7 @@ def strip_comments(text: str) -> str:
     return text
 
 
-_LINKS = MarkdownIt("commonmark", {"maxNesting": _NESTING})
+_LINKS = MarkdownIt("commonmark", {"maxNesting": NESTING})
 _LINKS.validateLink = lambda url: True            # list every link, also one that a browser would refuse
 _HTML_LINK_RE = re.compile(r"""\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.IGNORECASE)
 
@@ -194,12 +198,10 @@ def links(text: str) -> list[tuple[int, str]]:
     return out
 
 
-def _heading(line: Line, level: int) -> tuple[int, str] | None:
-    """(level, name in lower case without its number) of a heading of this level or above. One without a name
-    ends no section, so nothing written after it goes unchecked."""
-    m = None if line.kind else re.match(rf"(#{{1,{level}}})\s+(\S.*?)\s*$", line.seen)
-    name = re.sub(r"^[\d.\s]+", "", m.group(2)).strip().lower() if m else ""
-    return (len(m.group(1)), name) if name else None
+def _name(shape: Shape, level: int) -> str:
+    """The name of a heading of this level or above, in lower case without its number. One without a name ends no section, so
+    nothing written after it goes unchecked."""
+    return re.sub(r"^[\d.\s]+", "", shape.title).strip().lower() if 0 < shape.level <= level else ""
 
 
 def sections(text: str, level: int = 2) -> dict[str, str]:
@@ -207,26 +209,48 @@ def sections(text: str, level: int = 2) -> dict[str, str]:
     found: dict[str, list[str]] = {}
     body: list[str] = []
     for line in scan(text):
-        head = _heading(line, level)
-        if head:
+        if name := _name(line.shape, level):
             body = [""]
-            if head[0] == level:
-                found[head[1]] = body
+            if line.shape.level == level:
+                found[name] = body
         else:
             body.append(line.seen)
     return {name: "\n".join(lines) for name, lines in found.items()}
 
 
-def outline(text: str) -> list[tuple[str, bool, str]]:
-    """(line, inside a code fence, name of the level-2 section it is in) without comments and headings of level
-    1 and 2. Unlike sections(), it keeps every section of a repeated name."""
-    rows: list[tuple[str, bool, str]] = []
+def placed(text: str) -> list[tuple[Line, str]]:
+    """(line, name of the level-2 section it is in) without comments and headings of level 1 and 2. Unlike sections(), it
+    keeps every section of a repeated name."""
+    rows: list[tuple[Line, str]] = []
     name = ""
     for line in scan(text):
         if line.kind != "comment":
-            head = _heading(line, 2)
-            if head:
-                name = head[1] if head[0] == 2 else ""
+            if found := _name(line.shape, 2):
+                name = found if line.shape.level == 2 else ""
             else:
-                rows.append((line.seen, bool(line.kind), name))
+                rows.append((line, name))
     return rows
+
+
+def outline(text: str) -> list[tuple[str, bool, str]]:
+    """(line, inside a code fence, section) of `placed`."""
+    return [(x.seen, bool(x.kind), name) for x, name in placed(text)]
+
+
+def rows(text: str) -> list[Shape]:
+    """The rows of all tables, without their lines of dashes."""
+    return [x.shape for x in scan(text) if x.shape.cells and not x.shape.rule]
+
+
+def summary(text: str) -> str | None:
+    """What the quote `> **TL;DR** ...` says, or None without one."""
+    said: list[str] | None = None
+    for x in scan(text):
+        line = re.sub(r"^\s{0,3}>\s?", "", x.seen)
+        if said is not None:
+            if not x.shape.quote:
+                break
+            said.append(line)
+        elif x.shape.quote and (m := re.match(r"\s*\**(?:TL;DR|Summary)\**:?\**[ \t]*(.*)", line, re.IGNORECASE)):
+            said = [m[1]]
+    return None if said is None else "\n".join(said)

@@ -45,7 +45,7 @@ Touches login, secrets, personal data or payments: no
 
 ## 8. Changes to the design
 
-## Page: README.md
+## Page: index.md
 
 ## Overview
 
@@ -86,7 +86,18 @@ Change: added
 
 Storing and listing notes isn't described yet. Read `src/notes/`.
 
-## Page: areas/identity/session.md
+## Page: notes-api/index.md
+
+## Component
+
+### Component: notes-api
+Change: added
+
+- Kind: application
+- Path: .
+- Depends on: none
+
+## Page: notes-api/identity/session.md
 
 ## Overview
 
@@ -102,6 +113,8 @@ Change: added
 
 The system SHALL issue a new, unguessable session token when a user signs in successfully.
 
+<!-- code:src/notes/session.py:21 -->
+
 #### Scenario: [SESS-01.1] Sign-in returns a token
 - **WHEN** a user signs in with valid credentials
 - **THEN** the response carries a new session token
@@ -111,6 +124,8 @@ The system SHALL issue a new, unguessable session token when a user signs in suc
 Change: added
 
 The system SHALL accept a session token until the user signs out.
+
+<!-- code:src/notes/session.py:27 -->
 
 #### Scenario: [SESS-02.1] Token works until sign-out
 - **GIVEN** a user who signed in

@@ -8,7 +8,8 @@ from ..asks.agreed import agree
 from ..checks.closing import check_unsigned, note_accepted
 from ..evidence.code import open_repo
 from ..git.states import NoComparison
-from ..model.workspace import Workspace
+from ..model.seen import remember
+from ..model.workspace import Change, Workspace, append_ledger
 from ..phases import gate
 from ..retro import write_retro
 from ..spikes import fixed_backlog
@@ -19,6 +20,9 @@ from .settings import save_with_head
 
 def cmd_phase(a: argparse.Namespace) -> int:
     c = Workspace.locate(a.root).change(a.id)
+    remember(c)
+    if a.back is not None:
+        return _send_back(c, a.target, " ".join(a.back.split()))
     lines: list[str] = []
     accepted: dict = {}
     if a.agreed is not None:
@@ -53,4 +57,20 @@ def cmd_phase(a: argparse.Namespace) -> int:
     c.log("phase", f"{prev} -> {a.target}")
     save_with_head(c)
     print("\n".join([*lines, f"{c.id}: phase {prev} -> {a.target}", f"next: {next_step(c)}"]))
+    return 0
+
+
+def _send_back(c: Change, target: str, words: str) -> int:
+    """The approach doesn't hold, so the user wants it worked out again. Its reviews start a new count after that."""
+    if target not in ("ideate", "propose") or c.phase not in ("accredit", "scrum") or c.state["approval"]:
+        die("--back goes to propose or ideate, from accredit or scrum, as long as nobody approved the design; after that it is `amend`")
+    if target == "ideate" and (c.track == "lite" or c.kind == "build"):
+        die(f"a {c.kind if c.kind == 'build' else 'lite'} change begins in propose")
+    if not words:
+        die("--back needs the user's words")
+    lid = append_ledger(c, "restart", words, target)
+    c.log("phase", f"{c.phase} -> {target} (sent back, {lid})")
+    c.state.update(phase=target, **({"ideate_done": False} if target == "ideate" else {}))
+    save_with_head(c)
+    print(f"{c.id}: back in {target} ({lid}); the next review starts a new count\nnext: {next_step(c)}")
     return 0

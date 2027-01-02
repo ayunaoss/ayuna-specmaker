@@ -3,16 +3,18 @@
 Find the one that looks like yours. Each shows what you say to your agent, what happens and what you decide. You can
 copy the sentence and put your own case into it. In OpenCode, start it with `@specmaker`, in Codex with `$specmaker`. Unclear words are
 in [Words](../words.md).
-The two longer stories follow a project from start to end.
+The three longer stories follow a project from start to end.
 
 ```mermaid
 flowchart LR
   Q([What do<br/>you have?]) --> A[A project without<br/>a design] --> A1[Existing code]
   Q --> B[A bug that<br/>customers feel] --> B1[Urgent fix]
   Q --> C[A big idea] --> C1[Several features]
+  Q --> H[A design to settle<br/>before building] --> H1[Design, then build]
   Q --> D[A question<br/>nobody can answer] --> D1[Spike]
   Q --> E[A new wish in the<br/>middle of work] --> E1[Change request]
   Q --> F[Several people<br/>and agents] --> F1[Team]
+  Q --> R[Several<br/>repositories] --> R1[One design,<br/>many builders]
   Q --> G[An auditor<br/>at the door] --> G1[Audit]
 ```
 
@@ -23,12 +25,14 @@ flowchart LR
 | [Start with existing code](#start-with-existing-code) | `docs` | 1 |
 | [Fix something urgent](#fix-something-urgent) | skip or lite | 0 or 1 |
 | [Split a big idea](#split-a-big-idea) | `roadmap`, then one change per feature | 1, then each feature's own |
+| [Design everything before building](#design-everything-before-building) | `design`, then `build` | 1 for each design, then for the code as usual |
 | [Answer an open question first](#answer-an-open-question-first) | `spike` | 1 |
 | [Someone changes their mind](#someone-changes-their-mind) | change request | 1 for the request, 1 for the new design, and each sprint that runs again |
 | [Work with several people](#work-with-several-people) | any | each approver their own |
 | [Show an auditor what was decided](#show-an-auditor-what-was-decided) | none | 0 |
 | [Session timeout](session-timeout.md): a security finding, told with all its files | full | 3 |
 | [A growing system](growing-system.md): one service becomes five parts | roadmap, lite and full | 1 for each, 2 for the full one |
+| [Several repositories](several-repositories.md): one design, built in two other repositories | `design`, then `build` | 1 for each design, then for the code as usual |
 
 ## Start with existing code
 
@@ -83,6 +87,23 @@ flowchart TD
 
 You settle what all features share once. The command works out the order, and a feature can't be approved
 before what it needs is on main. More: [the roadmap](../reference/roadmap.md).
+
+## Design everything before building
+
+**You have** several parts that must fit together, and you want to see the whole design before anyone writes code.
+
+```text
+/specmaker design the import library and the report first. We build them later.
+```
+
+```mermaid
+flowchart TD
+  D["design changes:<br/>one or more"] --> S{{"You sign each one"}} --> M[("docs/design/ shows it all,<br/>marked as not built yet")]
+  M --> B["build changes, in the order<br/>of what needs what"] --> V{{"You sign the code"}} --> C[Marked as built]
+```
+
+The building decides nothing. If something turns out to be missing, the design is changed and signed first, and then the building goes on.
+More: [design first, build later](../reference/system-map.md#design-first-build-later).
 
 ## Answer an open question first
 

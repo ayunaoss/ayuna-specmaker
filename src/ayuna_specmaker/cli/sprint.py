@@ -6,8 +6,7 @@ import argparse
 
 from ..approvals.statement import not_committed, point_of, signed_code, start_of
 from ..approvals.verify import check_approvals
-from ..asks.agreed import early_message
-from ..asks.common import read_accepts
+from ..asks.common import early_message, read_accepts
 from ..asks.design import carried_files
 from ..checks.backlog import check_backlog
 from ..checks.closing import unsigned_files
@@ -15,11 +14,13 @@ from ..evidence.code import kept, not_others, open_repo, sprint_code
 from ..forms import write_sprint_file
 from ..git.compare import Code, begin_sprint, early_code
 from ..git.states import NoComparison, Repo
+from ..linked.current import seen
 from ..model.backlog import Backlog
 from ..model.workspace import Change, Workspace, active_sprint, append_ledger
 from ..needs import check_drift, unapproved
 from ..phases import OPEN, next_sprint
 from ..plan_order import current_story, story_order
+from ..ready import check_start
 from ..requests import untick
 from ..sizing import (
     larger_size,
@@ -37,6 +38,9 @@ def cmd_sprint_start(a: argparse.Namespace) -> int:
     repo = open_repo(ws)
     old = sprints.get(str(n))
     try:
+        if not (rep := check_start(c, repo)).ok:
+            print(rep.render("what this sprint needs"))
+            return 1
         now_there = repo.files("HEAD")
         reopened = _mismatch(c, n, repo)
         if old and old["status"] == "signed-off" and not reopened:
@@ -71,6 +75,8 @@ def cmd_sprint_start(a: argparse.Namespace) -> int:
     c.log("sprint-start", str(n))
     c.save()
     print(f"{c.id}: sprint {n} active with {', '.join(b.plan[n])}" + (f" (run {sprints[str(n)]['run']})" if old else ""))
+    if ws.linked:
+        print(seen(ws))
     print(f"in this order: {', '.join(story_order(b, n))}")
     print(write_sprint_file(c, n, b))
     print((f"the clock of {first.id} runs. " if first else "") + f"`next {c.id}` prints what it takes")

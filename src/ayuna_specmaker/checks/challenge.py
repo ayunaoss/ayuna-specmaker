@@ -34,6 +34,8 @@ def check_challenge(c: Change, record: Record, rep: Report) -> None:
     if lost := [g for g in goals if not re.search(rf"\b{g}\b", named)]:
         rep.err(WHERE, f"section 3 (Challenge) says nothing about {', '.join(lost)}: every goal earns its place there")
     dropped = {x for r in rows if r.dropped for x in _names(r)}
+    if c.phase != "ideate" and not c.state["skip_specs"] and c.kind in ("code", "design"):
+        _check_served(goals, rows, dropped, rep)
     here = {x for r in rows for x in _names(r)}
     _still_there(dropped, set(goals), "section 1 (it belongs to the non-goals)", rep)
     if c.phase != "ideate":
@@ -46,6 +48,16 @@ def check_challenge(c: Change, record: Record, rep: Report) -> None:
         if lacks := sorted(asked - here):
             rep.err(WHERE, f"section 3 (Challenge) has no row for the feature(s) {', '.join(lacks)}, which this change adds or changes in the roadmap")
         _still_there(dropped, asked, "the roadmap", rep)
+
+
+def _check_served(goals: list[str], rows: list[Challenge], dropped: set[str], rep: Report) -> None:
+    """A goal is reached by a requirement that is there, or its own row says why none is needed. The signer sees that row."""
+    served = {g for r in rows if not r.dropped and not _names(r) & set(goals) for g in re.findall(r"\bG\d+\b", r.goal)}
+    told = {g for r in rows if re.search(r"(?i)\bno requirement\b.{0,5}\bbecause\b\W*\w", r.outcome) for g in _names(r)}
+    for g in goals:
+        if g not in served | dropped | told:
+            rep.err(WHERE, f"section 3 (Challenge): no requirement serves {g}: name {g} in the Goal cell of the requirement that reaches it, "
+                    f"or write in its own row as outcome `Kept: no requirement, because <why>`")
 
 
 def _names(r: Challenge) -> set[str]:

@@ -14,6 +14,7 @@ from support import (
     BACKLOG,
     CHANGES,
     FULL,
+    PARAPHRASE,
     Project,
     commit,
     design,
@@ -30,9 +31,10 @@ from support import (
 
 CID = "session-expiry"
 C = f"specmaker/changes/{CID}"
-BLOCKER = "### G1 [Blocker] No error code\n- Evidence: record#8\n\n### G2 [Major] Vague timer\n- Evidence: record#8"
-REDIS = ("| Dependency | Source | Known weaknesses | Licence | Reach | Pinning | Checked on |\n|---|---|---|---|---|---|---|\n"
-         "| redis | redis.io, official | none | BSD-3-Clause | one package | 8.0.1 | 2026-01-02 with osv-scanner |\n")
+BLOCKER = ("### G1 [Blocker] No error code\n- Evidence: doc:record#8\n- Breaks: AUTH-01.1\n- Origin: edit AUTH-01\n\n"
+           "### G2 [Major] Vague timer\n- Evidence: doc:record#8\n- Breaks: AUTH-01\n- Origin: edit AUTH-01")
+REDIS = ("| Dependency | Source | Known weaknesses | Maintenance | Compared with | Licence | Reach | Pinning | Checked on |\n|---|---|---|---|---|---|---|---|---|\n"
+         "| redis | redis.io, official | none | 2025-12-01 | valkey: no gain | BSD-3-Clause | one package | 8.0.1 | 2026-01-02 with osv-scanner |\n")
 
 
 def to_accredit(p: Project) -> None:
@@ -68,10 +70,12 @@ class Base(unittest.TestCase):
     def write(self, n: int, lens: str, findings: str = "None above a Nit.", verdict: str = "", mark: str = "same") -> Path:
         v = self.version(n)
         return self.p.write(f"{C}/reviews/accredit-r{n}-{lens}.md", report(
-            v["fingerprint"], tuple(v["changed"]), mark, findings, verdict or ("FAIL" if "[Blocker]" in findings else "PASS")))
+            v["fingerprint"], tuple(v["changed"]), mark, findings, verdict or ("FAIL" if "[Blocker]" in findings else "PASS"), name=f"accredit-r{n}-{lens}", folder=self.p.change() / "reviews"))
 
     def edit(self, minutes: int) -> None:
+        """The user decides on another limit."""
         record(self.p, sections={8: CHANGES.replace("30 minutes after", f"{minutes} minutes after")})
+        self.p.run("ledger", CID, "--kind", "fix", "--ref", "AUTH-01", f"{minutes} minutes")
 
 
 class Reports(Base):
@@ -81,6 +85,8 @@ class Reports(Base):
         self.assertEqual((n, lenses), (2, ["zoom-out", "comprehension", "critic", "consistency", "readiness"]))
         for lens in lenses[1:]:
             self.write(2, lens)
+        self.assertIn("whether the paraphrase in accredit-r2-comprehension.md is what they meant", self.gate())
+        self.p.run("ledger", CID, "--kind", "answer", "--ref", "accredit-r2-comprehension#paraphrase", "yes")
         self.assertIn("accredit-r2-zoom-out.md is missing", self.gate())
         f = self.write(2, "zoom-out")
         good = f.read_text()
@@ -91,8 +97,10 @@ class Reports(Base):
         self.assertIn("is incomplete", self.gate())
         f.write_text(good)
         blind = self.p.change() / "reviews/accredit-r2-comprehension.md"
-        blind.write_text("# Review\n- Verdict: PASS\n\n## Findings\n\nNone.\n")       # it gets only the design
+        blind.write_text(f"# Comprehension review - round 2\n- Version: {self.version(2)['fingerprint']}\n- Isolation: partial\n- Verdict: PASS\n\n{PARAPHRASE}## Findings\n\nNone.\n")       # it gets only the design
         self.gate(ok=True)
+        blind.write_text(f"# Comprehension review - round 2\n- Version: {self.version(2)['fingerprint']}\n- Isolation: partial\n- Verdict: PASS\n\n## Findings\n\nNone.\n")
+        self.assertIn("doesn't say in its own words: what this proposes, existing system works", self.gate())
 
     def test_every_change_is_listed_and_marked(self) -> None:
         reviews(self.p)
@@ -118,7 +126,7 @@ class Reports(Base):
     def test_a_modified_block_is_compared_with_the_master(self) -> None:
         p = self.p
         write_area(p, "identity/session", "AUTH")
-        record(p, sections={8: CHANGES.split("## Page: areas")[0] + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))})
+        record(p, sections={8: CHANGES.split("## Page: app/")[0] + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))})
         self.round()
         self.assertIn("AUTH-01", self.version(2)["changed"])
         self.assertIn("**The master now:**", (p.change() / "reviews/design-r2-changes.md").read_text())
@@ -127,7 +135,7 @@ class Reports(Base):
         for line in ("New dependencies or services: redis 8.0", "Touches login, secrets, personal data or payments: yes"):
             label = line.split(":")[0]
             changes = CHANGES.replace("- Technology and deployment: N/A: nothing new\n", "").replace(
-                "## Page: areas", "## Page: README.md\n\n## Technology and deployment\n\n### Redis\nChange: added\n\nRedis 8.0.\n\n## Page: areas", 1)
+                "## Page: app/", "## Page: index.md\n\n## Technology and deployment\n\n### Redis\nChange: added\n\nRedis 8.0.\n\n## Page: app/", 1)
             record(self.p, sections={6: re.sub(rf"(?m)^(\W*){re.escape(label)}:.*$", rf"\g<1>{line}", FULL[6]) + "\n" + REDIS * ("redis" in line), 8: changes})
             self.assertIn("security", self.round()[1], line)
 
@@ -161,14 +169,22 @@ class Rounds(Base):
         text = self.p.run("status", CID).stdout
         self.assertNotIn("unresolved", text)
 
-    def test_the_fourth_round_says_ask(self) -> None:
+    def test_the_fourth_round_needs_the_user(self) -> None:
+        p = self.p
         for minutes in (20, 21, 22):
-            reviews(self.p)
+            reviews(p)
             self.edit(minutes)
-        out = self.p.run("check", CID, "design", "--prepare-review").stdout
-        self.assertIn("two re-review rounds are over", out)
-        self.assertIn("the user decides on anything else", out)
-        self.assertIn("Two rounds of re-review are over", (self.p.change() / "reviews/design-r5-changes.md").read_text())
+        before = sorted(x.name for x in (p.change() / "reviews").iterdir())
+        out = p.run("check", CID, "design", "--prepare-review", ok=False).stdout
+        for said in ("STOP: this review used its 3 rounds", "one more round", "without an edit", "--back", "drop the change", "AUTH-01"):
+            self.assertIn(said, out)
+        self.assertEqual(sorted(x.name for x in (p.change() / "reviews").iterdir()), before)       # nothing was prepared
+        self.assertIn("needs the user's words", p.run("check", CID, "--prepare-review", "--one-more", " ", ok=False).stderr)
+        self.assertIn("one more round, as the user decided: L-", p.run("check", CID, "--prepare-review", "--one-more", "go on, Dana").stdout)
+        reviews(p)
+        self.assertIn("one more round of review, as you decided: L-", self.asked())
+        self.edit(23)                                                        # it was valid for one round
+        self.assertIn("STOP", p.run("check", CID, "--prepare-review", ok=False).stdout)
 
     def test_an_amendment_starts_a_new_count(self) -> None:
         p = self.p
@@ -184,6 +200,15 @@ class Rounds(Base):
         n, lenses = self.round()
         self.assertEqual((n, len(lenses)), (3, 5))                           # everyone, and only what changed is marked
         self.assertEqual(self.version(3)["changed"].keys(), {"AUTH-01"})
+
+
+    def asked(self) -> str:
+        """What a person reads before they sign."""
+        self.p.run("phase", CID, "scrum")
+        self.p.write(f"{C}/backlog.md", BACKLOG)
+        out = self.p.run("ask", CID, "design").stdout
+        self.p.edit(lambda st: st.update(phase="accredit"))
+        return out
 
 
 class Marks(Base):
@@ -216,7 +241,7 @@ class Marks(Base):
         reviews(self.p)                                                      # the next round sees nothing wrong with it
         self.assertIn("accredit-r3-consistency.md marks 'AUTH-01' as weaker", self.gate(ok=True))
         self.edit(30)                                                        # restored: nothing is weaker any more
-        reviews(self.p)
+        reviews(self.p, more="put the 30 minutes back")
         self.assertNotIn("'AUTH-01' as weaker", self.gate(ok=True))
 
 
@@ -231,9 +256,10 @@ class Findings(Base):
         reviews(self.p)
         self.write(2, "critic", BLOCKER)
         out = self.gate()
-        self.assertNotIn("#G2", out)                                         # Majors are triaged, not refused
+        self.assertIn("Major accredit-r2-critic.md#G2 is open", out)
+        self.ledger("declined", "accredit-r2-critic.md#G2", "the timer is clear to us")
         self.ledger("declined", "accredit-r2-critic.md#G1", "not worth it")
-        self.assertIn("L-002 (declined) turns down Blocker accredit-r2-critic.md#G1", self.gate())
+        self.assertIn("L-004 (declined) turns down Blocker accredit-r2-critic.md#G1", self.gate())
         self.ledger("condition", "accredit-r2-critic.md#G1", "add the error code in S1")
         self.gate(ok=True)                                                   # carried into the plan
 
@@ -246,13 +272,14 @@ class Findings(Base):
                 self.write(2, "critic", BLOCKER)
                 self.ledger("decision", "r2-critic#G1", "a decision settles no finding")
                 self.gate()
-                self.ledger(kind, "r2-critic#G1", "record#8 names the code")
+                self.ledger(kind, "r2-critic#G1", "doc:record#8 names the code")
+                self.ledger("declined", "r2-critic#G2", "clear enough")
                 self.gate(ok=True)
 
     def test_an_outcome_of_one_round_does_not_settle_the_next(self) -> None:
         reviews(self.p)
         self.write(2, "critic", BLOCKER)
-        self.ledger("contested", "accredit-r2-critic#G1", "it is there")
+        self.ledger("contested", "accredit-r2-critic#G1", "doc:record#8 has it")
         self.edit(20)
         reviews(self.p)
         self.write(3, "critic", BLOCKER)
@@ -269,14 +296,15 @@ class Findings(Base):
         p = self.p
         reviews(p)
         self.write(2, "critic", BLOCKER)
-        self.ledger("contested", "r2-critic#G1", "record#8 names the code")
+        self.ledger("contested", "r2-critic#G1", "doc:record#8 names the code")
+        self.ledger("declined", "r2-critic#G2", "clear enough")
         p.run("phase", CID, "scrum")
         p.write(f"{C}/backlog.md", BACKLOG)
         sign(p, "design")
         text = (p.change() / "reviews/design-r2-accreditation.md").read_text()
         self.assertIn("| 2 | critic | FAIL |", text)
-        self.assertRegex(text, r"accredit-r2-critic#G1 \| Blocker \| No error code \| contested \(L-002\): record#8 names the code")
-        self.assertIn("**open**", text)                                      # the Major nobody settled: the person saw it
+        self.assertRegex(text, r"accredit-r2-critic#G1 \| Blocker \| No error code \| contested \(L-003\): doc:record#8 names the code")
+        self.assertIn("declined (L-004): clear enough", text)
         self.assertIn("reviews/design-r2-accreditation.md", json.loads((p.change() / "approvals/001-design.json").read_text())["files"])
         (p.change() / "reviews/design-r2-accreditation.md").write_text("x\n")
         self.assertIn("was changed after", p.run("audit", "--allow-unsigned", ok=False).stdout)

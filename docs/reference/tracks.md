@@ -1,6 +1,7 @@
 # Tracks
 
-How much process a request gets. The agent recommends a track, and you can overrule it.
+How much process a request gets. The agent recommends a track, and you can overrule it. Only the [limits of lite](#lite) hold
+in any case: `check` refuses a change that exceeds them, also when you asked for lite.
 
 ```mermaid
 flowchart TD
@@ -31,7 +32,7 @@ flowchart TD
 | Gates, test evidence, trace and a fresh verifier for each sprint | - | yes | yes |
 | Signatures | none | **1**, after the sprint; it covers the design too | **1**, and one for each sprint |
 | Retro | - | short form | full form |
-| Archive updates the master | - | yes | yes |
+| The signature writes the design into `docs/design/` | - | yes, at the end | yes, before building |
 
 ## Lite
 
@@ -60,7 +61,7 @@ specmaker phase copy-note-link sprint --agreed "Yes, build it"
 
 That command repeats every check and locks the design. It refuses, and names
 `specmaker set copy-note-link track full`, when the change needs more than one sprint of 5
-points, has an open question that needs a spike, has a decision that is costly to reverse, changes a contract,
+points, has an unknown that needs a spike, has a decision that is costly to reverse, changes a contract,
 removes a requirement, or touches login, secrets, personal data or payments. What the design alone shows is
 refused earlier, by `check copy-note-link design`, before anyone reviews it.
 

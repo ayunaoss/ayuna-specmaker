@@ -8,8 +8,8 @@
   "mode": "unsigned",
   "phase": "archived",
   "created": "2026-11-03T09:12:00+05:30",
-  "change_uid": "99a209f1c89740f890f21b0dde776c06",
-  "specmaker": "1.0.1",
+  "change_uid": "de49f46e6d1042808658c10c7f0dfa41",
+  "specmaker": "1.1.0",
   "epic": null,
   "attempt_of": null,
   "skip_specs": false,
@@ -17,11 +17,11 @@
   "ideate_first": false,
   "ideate_done": true,
   "start": {
-    "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+    "commit": "e530635589445e83e150973fd63bfa342d579c25",
     "on_main": false
   },
   "point": {
-    "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+    "commit": "e530635589445e83e150973fd63bfa342d579c25",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {
@@ -32,7 +32,7 @@
       },
       "src/notes/session.py": {
         "mode": "100644",
-        "id": "6b307fcfecb95a181690a1f02d2cea59697ef2ad",
+        "id": "5550dfa201a7adf9da022ac0ae4ab156db5344ab",
         "sha256": null
       },
       "tests/test_session.py": {
@@ -42,28 +42,59 @@
       }
     }
   },
-  "first_commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+  "first_commit": "e530635589445e83e150973fd63bfa342d579c25",
   "approval": {
     "status": "approved",
     "by": "Alex Chen",
     "at": "2026-11-06T18:20:00+05:30",
     "source": "approvals/001-design.json",
     "lock": {
-      "record": "64c2dc13198088be75dd80297572b66d81ff8af9d664ec20a19c68ff083f8138"
+      "record": "684090f3aa61001a29e1b3c4890dddf857198c4bdd90a5fc4a2c1575b9eae05e"
     },
     "base": {
-      "areas/identity/session.md#SESS-02": "7e3a068821e0cb4585158f1fe764ed7ab8fb8b852112f9671418552f07f29cac",
-      "areas/identity/session.md#session": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10",
-      "areas/identity/session.md#sessionstore": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
+      "notes-api/identity/session.md#SESS-02": "cde336958f67da4728cecdfdf43e75cc4d9d170be6c0c2a10ec346911d5be721",
+      "notes-api/identity/session.md#session": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10",
+      "notes-api/identity/session.md#sessionstore": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
     },
     "requirements": {
       "SESS-02": "952cfe823b766cacece5920eb98da06dd8dfa3cda33ee34268a93a6fb887b8ff",
       "SESS-03": "5a9a32f6c5dd575710b5c989d53d62cce398d14d31948243e27f155af8b951d8"
     },
-    "plan": "d1d7cdb0ae30f56c2c0ecbe4005b0bdf108ccc748978360fe7e68d4b8ca7d33e",
+    "plan": "146bffe11540ef3795fc1b51a0593da49787310cb1b4c0ca080f3becc0cc969e",
     "appetite": 3,
     "row": null,
-    "early": {}
+    "early": {},
+    "rework": [
+      {
+        "component": "notes-api",
+        "where": ".",
+        "because": "'Time' applies to it; 'Sessions live on the server' applies to it; section 8 changes its design",
+        "outcome": "rework",
+        "why": "`src/notes/` in this change, sprints 1 and 2",
+        "here": true,
+        "settles": [],
+        "unbuilt": false,
+        "design": null
+      }
+    ],
+    "items": {
+      "D2": "fe42860c52585f1c4d283fec3be90e4a32e74a2596cc4973756c499c95ffb1f4",
+      "index.md Cross-cutting": "6d755bbc7c37fd0ea8ef0875d3a748ffb3ebd74b60049cf1a27c95558d5493ee",
+      "D1": "e48aad60c02d1521e45097f1c809572a7c6d84247ef0401fff16e53a5498e4ea",
+      "D3": "3a1daf2803c800f62a3732140dd4f51d11dfed0da09fd3323141ba06cdb45eaf",
+      "SESS-02": "2113962f95050aaac47aa66a71c10c1b1c4a925d71d90f1c1269d6a7b14c5dfb",
+      "notes-api/identity/session Data": "895488747e0af846bfb9227f0097a87522af60f5d90928fb2b212458d12299bb",
+      "notes-api/identity/session Flows and errors": "b3e8ae293cac92c4ba21b57c79996e1c16f9b70b2356d6fb0b1d69b73e8de011",
+      "SESS-03": "99f3e53f1403dafcbc91eae8d953d580d7e8bbf3188824aeab9b35a70a9f2c2b",
+      "notes-api/identity/session#Validating a token": "b3e8ae293cac92c4ba21b57c79996e1c16f9b70b2356d6fb0b1d69b73e8de011",
+      "notes-api/identity/session Interfaces": "6119326e9d303e7b53961f80f92cbff10774a9655b183b86e8609646cd40c756",
+      "index.md#time": "68a0432f117c0ed86652d2410a1bbbdf1b9a2b7cbea79786ba0240a723ea09c9",
+      "index.md#sessions live on the server": "5e001cbd3f6a873be648c8fb50e0129adef8df54636caea4aae4cfa94687ce82",
+      "notes-api/identity/session.md#session": "866b9f565510a5dc01eea20859e1ac4f0086a1c4fae8711c744b176110f66162",
+      "notes-api/identity/session.md#sessionstore": "f9a3041e7efe5877211ad60e110978383933388665f14f61924be463f943f0ff",
+      "notes-api/identity/session.md#validating a token": "1b33eb95c88b3dec60fa8ede6d991ab4fc43d0cb462050a0dc37609fd4f994f3"
+    },
+    "places": {}
   },
   "sprints": {
     "1": {
@@ -79,9 +110,9 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "788a7e844ff62ea449a2763ed97b10097e9cf87e",
+      "base_sha": "13959c3a84cf66939fb9a751e2496cb8fed1f372",
       "began": {
-        "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+        "commit": "e530635589445e83e150973fd63bfa342d579c25",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {}
@@ -97,7 +128,18 @@
             "at": "2026-11-10T17:10:00+05:30",
             "what": "finished"
           },
-          "in_a_row": {}
+          "in_a_row": {},
+          "counted": []
+        },
+        "verifier": {
+          "started": null,
+          "failed": [],
+          "stopped": null,
+          "resumed": null,
+          "waited": null,
+          "waiting": null,
+          "in_a_row": {},
+          "counted": []
         },
         "gates": {
           "started": null,
@@ -109,7 +151,8 @@
           "in_a_row": {
             "unit tests": 0,
             "byte-compile": 0
-          }
+          },
+          "counted": []
         }
       },
       "early": {},
@@ -135,9 +178,9 @@
         "S1": "M",
         "S2": "S"
       },
-      "base_sha": "61ac892e069ad5342ed4ecddd2465098e91aec77",
+      "base_sha": "ecc1b560302daa0fb1d9aab9cd7b8e457669f58b",
       "began": {
-        "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+        "commit": "e530635589445e83e150973fd63bfa342d579c25",
         "on_main": false,
         "sprint_on_main": false,
         "ahead": {
@@ -148,7 +191,7 @@
           },
           "src/notes/session.py": {
             "mode": "100644",
-            "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
+            "id": "e6bf84f119c7ece3d96643d6770d2f86851aa19a",
             "sha256": null
           },
           "tests/test_session.py": {
@@ -169,7 +212,18 @@
             "at": "2026-11-12T16:10:00+05:30",
             "what": "finished"
           },
-          "in_a_row": {}
+          "in_a_row": {},
+          "counted": []
+        },
+        "verifier": {
+          "started": null,
+          "failed": [],
+          "stopped": null,
+          "resumed": null,
+          "waited": null,
+          "waiting": null,
+          "in_a_row": {},
+          "counted": []
         },
         "gates": {
           "started": null,
@@ -181,7 +235,8 @@
           "in_a_row": {
             "unit tests": 0,
             "byte-compile": 0
-          }
+          },
+          "counted": []
         }
       },
       "early": {},
@@ -201,6 +256,62 @@
   "rewinds": [],
   "accepted_code": {},
   "dropped": null,
+  "seen": {
+    "accredit-r1-challenger.md": {
+      "fail": [],
+      "findings": [
+        "G1 [Major] The total limit may be more than the finding asks for"
+      ],
+      "weaker": [],
+      "corrected": false
+    },
+    "accredit-r2-comprehension.md": {
+      "fail": [],
+      "findings": [
+        "G1 [Major] Order of the two expiry checks is in no scenario"
+      ],
+      "weaker": [],
+      "corrected": false
+    },
+    "accredit-r2-consistency.md": {
+      "fail": [],
+      "findings": [
+        "G1 [Major] Precedence of lifetime over idle expiry is hidden behaviour"
+      ],
+      "weaker": [],
+      "corrected": false
+    },
+    "accredit-r2-readiness.md": {
+      "fail": [],
+      "findings": [],
+      "weaker": [],
+      "corrected": false
+    },
+    "accredit-r2-security.md": {
+      "fail": [],
+      "findings": [],
+      "weaker": [],
+      "corrected": false
+    },
+    "sprint-01-verification.md": {
+      "fail": [],
+      "findings": [],
+      "weaker": [],
+      "corrected": false
+    },
+    "sprint-02-verification.md": {
+      "fail": [],
+      "findings": [
+        "G1 [Major] Sprint 1 nit still open: SESS-02.3's AND step is untested"
+      ],
+      "weaker": [],
+      "corrected": false
+    }
+  },
+  "rounds": {
+    "design-r1.json": "99cff689ab67acc816518cd263ad7532a9ab7442b4e22e0cdbb614d3876436d8",
+    "design-r2.json": "54d311d1415e9b49f9e4ddd3046fd8e497fd32e46101105b42d521ca470e1e23"
+  },
   "history": [
     {
       "at": "2026-11-03T09:12:00+05:30",

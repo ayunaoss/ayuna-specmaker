@@ -11,7 +11,7 @@ to build. Afterwards, tests and an independent check show that it was built.
 
 ```mermaid
 flowchart LR
-  A([You say what<br/>you want]) --> B[The agent asks,<br/>and writes it down] --> C[Independent<br/>reviewers check it] --> D{{You approve}} --> E[The agent builds<br/>and tests it] --> F{{You sign}} --> G[(The description of<br/>your system is updated)]
+  A([You say what<br/>you want]) --> B[The agent asks,<br/>and writes it down] --> C[Independent<br/>reviewers check it] --> D{{You approve}} --> E[The agent builds<br/>and tests it] --> F{{You sign}} --> G[(The description of<br/>your system is up to date)]
 ```
 
 ## New here?
@@ -44,4 +44,5 @@ an agent shouldn't be trusted to check by itself.
 | Solve a problem | [Troubleshooting](reference/troubleshooting.md) | |
 | Look something up | [Reference](reference/index.md) | |
 | Know why it works this way | [Design](design.md) | |
+| Move a project from 1.0 to 1.1 | [From 1.0 to 1.1](reference/setup.md#from-10-to-11) | 10 minutes |
 | Come from 0.5.0 or older | [From 0.5 to 1.0](from-0.5.md) | |

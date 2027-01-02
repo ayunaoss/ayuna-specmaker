@@ -14,7 +14,18 @@ CHANGES = """\
 - Cross-cutting: N/A: nothing new
 - Technology and deployment: N/A: nothing new
 
-## Page: areas/identity/session.md
+## Page: app/index.md
+
+## Component
+
+### Component: app
+Change: added
+
+- Kind: application
+- Path: .
+- Depends on: none
+
+## Page: app/identity/session.md
 
 ## Overview
 
@@ -96,7 +107,7 @@ BACKLOG = """\
 
 #### S1 - As a user, I want idle sessions to end, so that stolen cookies expire
 - **Covers**: AUTH-01.1, AUTH-01.2
-- **Design**: Build
+- **Design**: Build, D1
 - **Points**: 3
 - **Priority**: Must
 - **Depends**: none

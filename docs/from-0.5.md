@@ -1,5 +1,7 @@
 # From 0.5 to 1.0
 
+You go straight to the newest version, which this page calls 1.0: 1.1 works the same way here.
+
 There is no upgrade tool. You finish on 0.5.x, keep the history in Git, and start fresh. Version 1.0 refuses to work
 in a `specmaker/` folder of 0.x and names this page.
 
@@ -11,7 +13,7 @@ flowchart TB
   end
   subgraph new [On 1.0]
     direction LR
-    C[Remove the old<br/>folder and skills] --> D["specmaker init"] --> E[Describe the design,<br/>area by area] --> F[Unfinished features<br/>into the roadmap]
+    C[Remove the old<br/>folder and skills] --> D["specmaker init"] --> E[Describe the design,<br/>part by part] --> F[Unfinished features<br/>into the roadmap]
   end
   old -- "old specs are read from the tag" --> new
 ```
@@ -123,7 +125,7 @@ Steps 1 and 2 are one pull request.
     `specmaker update` if you change `Human gates` afterwards, because the command rules follow it. Merge when `doctor`
     passes and you have run the command of each gate once by hand: `doctor` doesn't run them.
 
-3. In a second pull request, add the ready-made CI workflow, which comes with 1.0. Put the
+3. In a second pull request, add the [check in CI](reference/ci-and-audit.md#run-the-check-on-any-git-host). It works on any Git host. Put the
     approver list in a protected variable of your Git host, so that no pull request can change
     it, and make `audit` a required check. It needs a 1.0 workspace on main, so it
     can't be in the first one.
@@ -131,7 +133,8 @@ Steps 1 and 2 are one pull request.
     also for login, because nothing is built): the agent
     reads the old specs, ADRs and system map from the tag, for example
     `git show specmaker-0.5-final:specmaker/system.md` where the project has a system map, and compares them with
-    the code. Requirements keep their wording and IDs. What the code no longer does is
+    the code. The first change for a part of the system also describes that part, its component ([components](reference/system-map.md)).
+    Requirements keep their wording and IDs. What the code no longer does is
     left out and listed with the reason in section 2 of the record. Tests count once the
     ID is in the test's own name; a `covers:` comment no longer does. `trace` lists the rest; rename those tests in a
     pull request of their own, without a change folder, after the `docs` change is archived.

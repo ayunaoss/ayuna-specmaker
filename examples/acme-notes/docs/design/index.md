@@ -55,6 +55,8 @@ Storing and listing notes isn't described yet. Read `src/notes/`.
 
 Last changed by [baseline-session](decisions/baseline-session.md)
 
-## Pages
+## Components
 
-- [identity/session](areas/identity/session.md)
+| Component | Needs | Signed | Built |
+|---|---|---|---|
+| [notes-api](notes-api/index.md) | none | r2 | r2 |

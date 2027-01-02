@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # `support` imports under any runner
 from support import (
     ADD_REQUIREMENT,
+    APP,
     BACKLOG,
     NO_TOPICS,
     REPO,
@@ -118,7 +119,7 @@ class EndToEnd(unittest.TestCase):
         commit(p)
         p.run("archive", "session-expiry", "--dry-run")
         p.run("archive", "session-expiry")
-        living = (p.tmp / "docs/design/areas/identity/session.md").read_text()
+        living = (p.tmp / "docs/design/app/identity/session.md").read_text()
         self.assertIn("[AUTH-01] Idle expiry", living)
         self.assertIn("## Requirements", living)
         self.assertNotIn("Change:", living)
@@ -149,7 +150,7 @@ class EndToEnd(unittest.TestCase):
 
         # an ID that exists can't be added, one that doesn't can't be modified, and a removal says why
         record(p, "other-change", {8: other.replace("modified", "added")})
-        self.assertIn("is in areas/identity/session.md already", p.run("check", "other-change", "record", ok=False).stdout)
+        self.assertIn("is in app/identity/session.md already", p.run("check", "other-change", "record", ok=False).stdout)
         record(p, "other-change", {8: other.replace("AUTH-01", "AUTH-07")})
         self.assertIn("so it can't be modified", p.run("check", "other-change", "record", ok=False).stdout)
         record(p, "other-change", {8: NO_TOPICS + on_page("identity/session", removed.replace("users sign in again.", ""))})
@@ -157,24 +158,27 @@ class EndToEnd(unittest.TestCase):
         record(p, "other-change", {8: other})
 
         for cid in ("tighten-expiry", "other-change"):
+            if cid == "other-change":       # its table now needs the row of the first one, which is signed
+                self.assertIn("| app | change tighten-expiry |", p.run("phase", cid, "accredit", ok=False).stdout)
+                record(p, cid, {8: other})
             p.run("phase", cid, "accredit")
             reviews(p, cid)
             sign(p, "design", cid=cid)
             p.run("phase", cid, "retro")
             p.write(f"specmaker/changes/{cid}/retro.md", RETRO)
             commit(p)
-        p.run("archive", "tighten-expiry")
+        # the second one was signed on top of the first, so the first has to take that in
+        self.assertIn("base drift", p.run("archive", "tighten-expiry", ok=False).stdout)
         spec = page.read_text()
+        self.assertIn("old sessions", spec)
         self.assertIn("(renamed)", spec)
         self.assertNotIn("AUTH-02", spec)
         self.assertNotIn("AUTH-01.2", spec)  # MODIFIED replaced the whole block
-        # other-change was approved against the old AUTH-01 -> base drift
-        r = p.run("archive", "other-change", ok=False)
-        self.assertIn("base drift", r.stdout)
+        p.run("archive", "other-change")
 
     def test_a_docs_change_with_code_is_refused(self) -> None:
         p = self.p
-        docs_to_retro(p, "words", ADD_REQUIREMENT.replace("## Page: areas/identity/session.md\n", "## Page: areas/identity/session.md\n\n"
+        docs_to_retro(p, "words", ADD_REQUIREMENT.replace("## Page: app/identity/session.md\n", APP + "## Page: app/identity/session.md\n\n"
                       "## Overview\n\n### Purpose\nChange: added\n\nKeeps sessions valid only while users are active, on every node.\n"))
         p.write("src/x.py", "x = 1\n")
         self.assertIn("isn't committed: src/x.py", self.refused("archive", "words"))
@@ -225,12 +229,14 @@ class Lint(unittest.TestCase):
             #### S1 - story one
             - **Covers**: AR-01.1, AR-09.9
             - **Design**: Build
+            - **Priority**: Must
             - **Points**: 4
             - **Depends**: S2
             - [ ] T1.1 do it - files: a.py
             #### S2 - story two
             - **Covers**: AR-01.1
             - **Design**: Build
+            - **Priority**: Must
             - **Points**: 2
             - **Depends**: S1
             - [ ] T3.1 wrong number - files: b.py

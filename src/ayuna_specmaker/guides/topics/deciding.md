@@ -2,8 +2,9 @@
 
 - **Phase gate** (`phase <id> <next>`): the entry check must pass. In
   `Mode: guided`, ask first and end your turn. In `autopilot`, advance when
-  the check passes.
+  the check passes, dispatch reviews without asking, and start the next sprint once the last one is signed.
 - **A person decides**, in every mode, on:
+  - a fix that changes what the design promises, a defect found late, and a fourth round (`guide converging`)
   - the impact (`impact <id> --confirm "<their words>"`), before anything is designed
   - the design with its plan and appetite, the roadmap, and each sprint
   - change requests, rewinds, dropping a change

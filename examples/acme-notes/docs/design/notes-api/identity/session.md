@@ -14,6 +14,8 @@ Last changed by [baseline-session](../../decisions/baseline-session.md)
 
 The system SHALL issue a new, unguessable session token when a user signs in successfully.
 
+<!-- code:src/notes/session.py:21 -->
+
 #### Scenario: [SESS-01.1] Sign-in returns a token
 - **WHEN** a user signs in with valid credentials
 - **THEN** the response carries a new session token

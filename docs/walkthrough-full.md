@@ -63,7 +63,16 @@ table in the record, and gives each a *class*, which says how to get the answer:
 | **assume** | We guess, because being wrong would be cheap. We note a *tripwire*: the sign that shows we were wrong | U4 |
 
 Before the agent shapes any of this, Alex confirms the impact: no existing page or file
-changes. The answers themselves can wait for the next phase, so the check only warns:
+changes. But `notes-api`, the one component of this project, is finished, and it gets something new to do. The agent writes
+that into a small table, the **rework table**: it lists every finished component that a new design touches, and what happens to it. The dot is its folder, here the whole repository.
+
+```markdown
+| Component | Implementation | Because | Outcome | What, or why not |
+|---|---|---|---|---|
+| notes-api | . | it gets share links | rework | in this change, a new module |
+```
+
+The answers themselves can wait for the next phase, so the check only warns:
 
 ```text
 $ specmaker new share-notes --track full
@@ -228,7 +237,12 @@ list: specmaker/changes/share-notes/reviews/design-r2-changes.md
   reviewer readiness -> reviews/accredit-r2-readiness.md
   reviewer security -> reviews/accredit-r2-security.md
 ...
+this is round 1 of 3
+...
 ```
+
+Round 1 of the change was the challenger's, so the change is at round 2 and the design at round 1 of 3. If the reviewers had found
+something, each correction would have been reviewed again, and after the third round the agent would have asked Alex how to go on.
 
 The list names what ideate had already settled and now reads differently, such as the
 answers in the register. The three reviewers find no Blocker, and the change moves on to the
@@ -259,7 +273,7 @@ To decide: the design and plan of share-notes
   design file: probes/U2-sign-out-scope.md
 ...
   Touches login, secrets, personal data or payments: yes. A link opens a note without signing in.
-  reviews: 2 round(s), preset quick, 3 report(s) in the last one
+  reviews: 2 round(s), 1 since the design was written, preset quick, 3 report(s) in the last one
 ...
   challenge: G2, withdraw: Kept: Dana wants it withdrawn at once
 ...
@@ -270,6 +284,8 @@ To decide: the design and plan of share-notes
   roadmap: share-notes [m1-sharing] Read-only links to a note; Must, needs spike-link-token, risk Medium, 1 sprint(s)
 ...
   appetite: at most 3 sprint(s)
+  design of notes-api: revision 3; it isn't complete until this change is archived
+  rework: notes-api (.), it gets share links: section 8 changes its design, and 'Share links are not sessions' applies to it: in this change, a new module
 ...
 
 $ specmaker sign share-notes --approve --by Alex
@@ -277,12 +293,15 @@ To decide: the design and plan of share-notes
 ...
 the design and plan of share-notes: approved by Alex
 2 design file(s) are locked; a later edit needs `amend`
+docs/design/ shows this design now, with what isn't built yet: 6 file(s)
 next: `phase share-notes sprint`
 ...
 ```
 
 In a signed project, the agent stops after `ask`. Alex runs `specmaker sign
 share-notes` in a terminal, sees the same list, and approves with the SSH key.
+
+The design is in `docs/design/` from now on. Until the change is archived, each new part says "Signed, and not built yet" there.
 
 **Locked** means: an edit from now on is noticed, and stops the work. The two locked files are the record and the probe note, so an answer the reviewers
 relied on cannot change quietly later. The decision is committed on its own, and
@@ -348,7 +367,7 @@ list: specmaker/changes/share-notes/reviews/design-r3-changes.md
 
 $ specmaker sign share-notes --approve --by Alex
 ...
-  reviews: 3 round(s), preset quick, 3 report(s) in the last one
+  reviews: 3 round(s), 1 since the last amendment, preset quick, 3 report(s) in the last one
 ...
 the design and plan of share-notes: approved by Alex
 ...
@@ -408,15 +427,15 @@ $ specmaker status share-notes
 At the end, the team looks back for a few minutes. For each surprise the agent asks: which question would have found it
 earlier? Here, "how is every new URL routed, on web and on mobile?" That
 question goes into `project.md` under Rules by Phase, so the next change with
-a URL asks it during propose. Then the master is updated and the change is
+a URL asks it during propose. Then the new text in the design is marked as built, and the change is
 archived:
 
 ```text
 $ specmaker archive share-notes
-added    README.md: Share links are not sessions
-added    areas/notes/sharing.md: Purpose
-added    areas/notes/sharing.md: Requirement: [SHARE-01] Open a shared note
-added    areas/notes/sharing.md: Requirement: [SHARE-02] Revoke a link
+added    index.md: Share links are not sessions
+added    notes-api/notes/sharing.md: Purpose
+added    notes-api/notes/sharing.md: Requirement: [SHARE-01] Open a shared note
+added    notes-api/notes/sharing.md: Requirement: [SHARE-02] Revoke a link
 ...
 milestone 'm1-sharing' complete
 ```

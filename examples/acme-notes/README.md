@@ -7,7 +7,8 @@ track. Both are archived, so you see everything a finished change leaves behind.
 
 | Where | What to look at |
 |---|---|
-| `docs/design/README.md`, `docs/design/areas/` | The master design, as it is after both changes |
+| `docs/design/index.md`, `docs/design/notes-api/` | The master design, as it is after both changes: the overall design, and the folder of its one component |
+| `docs/index.md`, `zensical.toml` | The start page and the settings of the website: run `uvx zensical@0.1.8 serve` in this folder |
 | `docs/design/decisions/idle-session-timeout.md` | The record of the change: why, decisions, build, and the text it brought into the master |
 | `specmaker/project.md` | A filled project charter, including Quality Gates and two rules added by the retro |
 | `specmaker/archive/2026-11-13-idle-session-timeout/` | The work and the proof: ledger, reviews, decisions, backlog, sprints, retro |

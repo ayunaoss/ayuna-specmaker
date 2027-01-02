@@ -17,6 +17,7 @@ from support import (
     built,
     commit,
     design,
+    forget,
     ready,
     record,
     reviews,
@@ -192,7 +193,7 @@ class Amendments(Base):
 
     def test_a_wording_fix_reopens_nothing(self) -> None:
         p, f = self.p, self.p.record()
-        self.assertIn("is for an approved design whose text", self.refused("check", CID, "design", "--prepare-review", "--wording-only"))
+        self.assertIn("is for a design whose text was edited after it was approved", self.refused("check", CID, "design", "--prepare-review", "--wording-only"))
         f.write_text(f.read_text().replace("last authenticated request", "most recent authenticated request"))
         self.assertIn("THE DESIGN CHANGED", p.run("status", CID).stdout)
         self.assertIn("--wording-only for a pure wording fix", self.refused("ask", CID, "design"))
@@ -214,6 +215,7 @@ class Amendments(Base):
         for mark in ("weaker", "stronger"):
             for x in p.change().glob("reviews/accredit-r[34]-*"):
                 x.unlink()
+            forget(p)
             reviews(p, mark=mark, wording=True)
             self.assertIn(f"as {mark}, so this is no wording fix", self.refused("ask", CID, "design", "--wording-only"))
 
@@ -355,8 +357,10 @@ class Plan(Base):
         p = self.p
         p.write("src/session.py", "early = 1\n")
         commit(p)
-        self.assertIn("early code, built before this approval: src/session.py", p.run("ask", CID, "design").stdout)
-        sign(p, "design")
+        early = ("--accept", "early-code:all", "it was there, and we keep it")
+        self.assertIn("`ask session-expiry design --accept early-code:all", self.refused("ask", CID, "design"))
+        self.assertIn("early code, built before this approval: src/session.py", p.run("ask", CID, "design", *early).stdout)
+        sign(p, "design", *early)
         self.assertEqual(list(p.state()["approval"]["early"]), ["src/session.py"])
         p.run("phase", CID, "sprint")
         commit(p)

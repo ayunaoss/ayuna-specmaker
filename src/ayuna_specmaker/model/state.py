@@ -8,7 +8,12 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 FORMAT = 1
-Kind = Literal["code", "docs", "roadmap", "spike"]
+Kind = Literal["code", "design", "build", "docs", "roadmap", "spike"]
+CODE = ("code", "build")                # the kinds that change product code
+DESIGNS = ("code", "design")            # those that decide how components are made
+NO_PLAN = ("docs", "design")            # signed once, without a plan
+Commit = Annotated[str, Field(pattern=r"^[0-9a-f]{40,64}$")]
+Name = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
 Sprint = Annotated[str, Field(pattern=r"^[1-9]\d*$")]       # JSON has only text as the name of a field
 
 
@@ -59,6 +64,36 @@ class Row(Strict):
     sprints: int
 
 
+class Rework(Strict):
+    """A row of the table in section 2: what a change of the design means for one place where a component is built."""
+
+    component: str
+    where: str                          # its Path, the name of an implementation, `change <id>` for one that is being built, or a story such as S2
+    because: str
+    outcome: Literal["rework", "not affected"]
+    why: str
+    here: bool = False                  # this change does it: its plan has tasks there
+    settles: list[str] = []             # changes whose open rework this row answers
+    unbuilt: bool = False               # nothing of it is built there yet: the script wrote the row, and nobody was asked
+    design: str | None = None           # `change <id>`: the fingerprint of the design that it has to amend
+
+
+Places = dict[str, dict[str, bool]]     # component with named implementations -> each of them -> does the plan change it
+
+
+def left_at(name: str, rows: list[Rework], places: Places) -> list[str]:
+    """Where a design has to be built that its own change doesn't build: the implementations that need rework by its table; without a
+    row, or with none that needs it, all of them. "" stands for the one place of a component without named implementations."""
+    mine = [r for r in rows if r.component == name and r.where in places.get(name, {})]
+    return [r.where for r in mine if r.outcome == "rework"] or [r.where for r in mine] or list(places.get(name, {})) or [""]
+
+
+def same_place(left: str, done: str, places: dict[str, bool]) -> bool:
+    """Does work that was done in `done` answer what was left in `left`? Also when that place is gone. `places`: those of the component when
+    it was done."""
+    return left == done or left not in places
+
+
 class Approval(Strict):
     """The design in force: approved with a signature, or agreed in chat on the lite track."""
 
@@ -73,6 +108,9 @@ class Approval(Strict):
     appetite: int
     row: Row | None = None              # its row of the roadmap
     early: Code = {}                    # code that was there before
+    rework: list[Rework] = []           # the answered table of section 2
+    items: dict[str, str] = {}          # each decision, block and contract, and what the stories name -> fingerprint
+    places: Places = {}
 
 
 class Failure(Strict):
@@ -90,6 +128,7 @@ class Work(Strict):
     waited: float | int | None = None
     waiting: Failure | None = None
     in_a_row: dict[str, int] = {}
+    counted: list[str] = []             # reports of the verifier that count as a failed attempt already
 
 
 class Run(Strict):
@@ -166,6 +205,13 @@ class Dropped(Strict):
     statement: str
 
 
+class Seen(Strict):
+    fail: list[str]
+    findings: list[str]
+    weaker: list[str]
+    corrected: bool
+
+
 class State(Strict):
     format: Literal[1]
     id: str
@@ -194,6 +240,8 @@ class State(Strict):
     rewinds: list[Rewound] = []
     accepted_code: Code = {}            # accepted after the last signature, at retro or archive
     dropped: Dropped | None = None
+    seen: dict[str, Seen] = {}          # report -> what counted against the work when the script first read it
+    rounds: dict[str, str] = {}         # design-rN.json -> its fingerprint
     history: list[Event] = []
 
 

@@ -7,12 +7,17 @@ from typing import NamedTuple
 
 from .approvals.statement import last_statement, not_committed
 from .checks.impact import confirmations
+from .checks.reviews import check_reviews, needed_lenses
 from .model.backlog import Backlog, parse_backlog
+from .model.reports import complete, report_text
 from .model.roadmap import ROADMAP_FILE
+from .model.state import DESIGNS, NO_PLAN
+from .model.versions import fingerprint, of_this_count, stage_of, versions
 from .model.workspace import Change, active_sprint
 from .needs import edited_after, unapproved
 from .phases import next_sprint
 from .plan_order import current_story, is_human
+from .ready import why_waiting
 from .sizing import overdue, stopped_work
 from .spikes import story_hours
 from .util import Report, read
@@ -45,10 +50,10 @@ def _step(c: Change) -> Step:
     if why := edited_after(c):
         return Step(f"{ROADMAP_FILE} {why}.", ("roadmap",))
     asked, reqs = unapproved(c), c.state["requests"]
-    if c.phase in ("ideate", "propose", "accredit", "scrum"):
-        return _design(c, asked)
     if blockers := sorted(k for k, r in reqs.items() if r["status"] == "parked" and r["blocker"]):
         return Step(f"Triage blocker request(s) {', '.join(blockers)} now: `impact <id>`, then `ask <id> request`.", ("requests",))
+    if c.phase in ("ideate", "propose", "accredit", "scrum"):
+        return _design(c, asked)
     if to_apply := ",".join(sorted(k for k, r in reqs.items() if r["status"] == "amend")):
         return Step(f"Apply {to_apply}: if needed `ask <id> rewind`, then `amend <id> --cr {to_apply} --to ideate|propose --reason \"<why>\"`.", ("amending",))
     parked = sorted(k for k, r in reqs.items() if r["status"] == "parked")
@@ -57,32 +62,49 @@ def _step(c: Change) -> Step:
     if c.phase == "retro":
         if parked:
             return Step(f"Decide the parked requests {', '.join(parked)} together (`cr list`, `ask <id> request`) before the archive.", ("requests",))
+        if why := why_waiting(c):
+            return _wait("this change can be archived", why)
         return Step("Complete retro.md, review `archive <id> --dry-run` with the user, then `archive <id>`.", ("retro",))
     return Step(f"Finishing <id> was cut off before its folder moved: restore `{c.dir.relative_to(c.ws.project).as_posix()}` and `docs/design` from Git, and remove the new files that `git status` shows there, but keep a copy of a retro.md that wasn't committed. Then run it again.")
 
 
 def _design(c: Change, asked: Report) -> Step:
     ph, review = c.phase, "`check <id> --prepare-review`"
-    if ph in ("ideate", "propose") and not confirmations(c) and not (c.kind == "roadmap" and asked.ok):
+    if ph in ("ideate", "propose") and c.kind != "build" and not confirmations(c) and not (c.kind == "roadmap" and asked.ok):
         return Step("Settle the impact (section 2) with the user first: `impact <id>`, then `impact <id> --confirm \"<their words>\"`.", (ph, "impact"))
     if c.kind == "roadmap":
         return Step("The rows are signed: `archive <id>`." if asked.ok else f"Settle sections 1 to 5 and {ROADMAP_FILE} with the user, "
                     f"have the challenger review them ({review}), then `ask <id> design`.", ("ideate", "roadmap"))
     if ph == "ideate":
-        return Step("Settle sections 1 to 5 of the record with the user" + (f", have the challenger review them ({review})" if c.kind == "code" else "")
+        return Step("Settle sections 1 to 5 of the record with the user" + (f", have the challenger review them ({review})" if c.kind in DESIGNS else "")
                     + ", then `phase <id> propose`.", (ph,))
+    if ph == "propose" and c.kind == "build":
+        return Step("Complete build.md: the rows of Components, then Build. It decides nothing. Then `phase <id> accredit`.", (ph, "building"))
     if ph == "propose":
         return Step(f"Complete the record{' up to Experiment' if c.kind == 'spike' else ', sections 6 to 8 last'}, then `phase <id> accredit`.", (ph,))
     if ph == "accredit":
-        if c.kind == "docs":
-            return Step("`phase <id> retro`." if asked.ok else f"Run the reviews: {review}, then `ask <id> design`.", (ph,))
-        return Step(f"Run the reviews: {review}, then `phase <id> scrum`.", (ph,))
+        if c.kind in NO_PLAN:
+            return Step("`phase <id> retro`." if asked.ok else "", (ph,)) if asked.ok else _reviewing(c, "show the user the corrections (`check <id> --prepare-review` prints them), then `ask <id> design`")
+        return _reviewing(c, "show the user the corrections (`check <id> --prepare-review` prints them), then `phase <id> scrum`")
     if asked.ok:
         return Step("The design and the plan are approved: `phase <id> sprint`.", (ph,))
     if c.kind == "spike":
         return Step("The plan is written. Ask the user, and `phase <id> sprint --agreed \"<their words>\"`.", (ph,))
     return Step("Build backlog.md with the sprint plan, then " + (
         "`ask <id> design`." if c.track == "full" else "ask the user, and `phase <id> sprint --agreed \"<their words>\"`."), (ph,))
+
+
+def _reviewing(c: Change, then: str) -> Step:
+    """Where a review stands, so that an agent that comes back needn't guess."""
+    found = versions(c)
+    if not found or found[-1].stage != stage_of(c) or found[-1].fingerprint != fingerprint(c):
+        return Step("Have the design reviewed: once in a session `doctor --isolation start`, then `check <id> --prepare-review`, and start the reviewers that it names.", ("accredit", "reviewing"))
+    last = found[-1]
+    if missing := [x for x in needed_lenses(c, of_this_count(c, found)) if not complete(report_text(c, last.round, x))]:
+        return Step(f"Round {last.round} waits for the reports of {', '.join(missing)}: start a fresh reviewer for each that isn't running (`guide reviewing`).", ("accredit", "reviewing"))
+    if wrong := check_reviews(c, at_ask=False).errors:
+        return Step(f"Round {last.round} is complete, and {len(wrong)} point(s) are open: settle them with the user (`guide converging`), then `check <id> --prepare-review`. First: {wrong[0].split(': ', 1)[-1]}", ("accredit", "converging"))
+    return Step(f"The reviews are settled: {then}.", ("accredit",))
 
 
 def _sprint(c: Change, parked: list[str], asked: Report) -> Step:
@@ -100,9 +122,15 @@ def _sprint(c: Change, parked: list[str], asked: Report) -> Step:
         return Step(f"Sprint boundary: decide the parked requests {', '.join(parked)} together (`cr list`, `ask <id> request`) before the next sprint.",
                     ("requests",))
     if n := next_sprint(c):
+        if why := why_waiting(c, start=True):
+            return _wait(f"sprint {n} can start", why)
         st = c.state["sprints"].get(str(n), {}).get("status")
         return Step(f"Start sprint {n}{f' (it was {st})' if st else ''}: `sprint-start <id> {n}`.", ("sprint",))
     return Step("All sprints are signed: `phase <id> retro`.", ("verify",))
+
+
+def _wait(until: str, why: list[str]) -> Step:
+    return Step(f"Before {until}: " + "; ".join(x.split(": ", 1)[-1] for x in why) + ".", ("amending",) if any(x.startswith("out of date") for x in why) else ("roadmap",))
 
 
 def _build(c: Change, n: int) -> Step:
@@ -112,6 +140,8 @@ def _build(c: Change, n: int) -> Step:
         return Step(f"Build {s.id} of sprint {n}; `next <id> --done <tasks>` ticks what is finished.", ("sprint",))
     if mine := human_tasks(b, n):
         return Step(f"Sprint {n} waits for the user's own tasks: {', '.join(mine)}. They tick them in backlog.md.", ("sprint",))
+    if why := why_waiting(c):
+        return _wait(f"sprint {n} can be signed", why)
     return Step(f"Verify sprint {n}: complete its file, `gates <id> {n}`, the verifier, then `ask <id> sprint {n}`.", ("verify",))
 
 

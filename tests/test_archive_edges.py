@@ -170,10 +170,10 @@ class Archive(test_archive.Case):
         f.unlink()
         self.assertIn("is missing", p.run("archive", "two", ok=False).stderr)
         f.write_text(good)
-        readme = p.tmp / "docs/design/README.md"
+        readme = p.tmp / "docs/design/index.md"
         text = readme.read_text()
         readme.unlink()
-        self.assertIn("README.md: is missing", p.run("archive", "two", ok=False).stdout)
+        self.assertIn("index.md: is missing", p.run("archive", "two", ok=False).stdout)
         readme.write_text(text)
         p.run("archive", "two")
 

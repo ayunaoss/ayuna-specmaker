@@ -10,7 +10,7 @@ from .line import NAMES
 
 DENY = ("sign", "approvers add", "init", "update", "uninstall")
 ASK = ("gates",)
-ALLOW = ("new", "next", "check", "set", "phase", "ask", "amend", "cr", "impact", "sprint-start", "attempt", "ledger", "trace", "export", "archive",
+ALLOW = ("new", "next", "check", "set", "phase", "ask", "amend", "cr", "impact", "sprint-start", "attempt", "ledger", "trace", "export", "archive", "complete",
          "design", "roadmap", "guide", "status", "audit", "doctor", "approvers list", "approvers check")
 # `approvers end` has no rule, so the tool asks as it does for any other command
 WORDS = {"claude": ("deny", "ask", "allow"), "opencode": ("deny", "ask", "allow"), "codex": ("forbidden", "prompt", "allow"),

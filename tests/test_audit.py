@@ -106,6 +106,7 @@ class Signed(Case):
         p = self.project(signed_on_main)
         run(p, "approvers", "end", "--principal", "alex@example.com", "--date", "2026-01-01")
         self.bad("001-design.json: was signed with a key of Alex Doe that ended on 2026-01-01")
+        p.sh("git commit -qm 'a pull request' --allow-empty")
         run(p, "audit", "--base", "main")                       # what is on main is not this pull request's to answer for
         p.sh("git branch -f main main~1")
         self.bad("001-design.json: was signed with a key", "002-sprint.json: was signed with a key", args=("--base", "main"))

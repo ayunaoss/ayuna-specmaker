@@ -29,6 +29,7 @@ BACKLOG = """\
 
 #### S1 - As an operator, I want the app deployed, so that people can use it
 - **Design**: Build
+- **Priority**: Must
 - **Points**: 3
 - **Type**: enabler
 - [ ] T1.1 Write the deployment - files: {files}

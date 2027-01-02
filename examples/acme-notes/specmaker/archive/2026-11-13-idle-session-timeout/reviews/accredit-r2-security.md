@@ -1,6 +1,6 @@
 # Security review - round 2
 - Target: docs/design/decisions/idle-session-timeout.md
-- Version: 31023af5b77f265a
+- Version: 1880dcacd81e1ddf
 - Mode: REVIEW | Model: (reviewer model) | Isolation: full
 - Verdict: PASS
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | SESS-02 | stronger | a token now also ends after 30 idle minutes; sign-out is unchanged |
 | SESS-02.1 | same | only a session in use goes on |
-| areas/identity/session.md#session | same | two more timestamps, no new personal data |
-| areas/identity/session.md#sessionstore | same | the same calls, two more reason codes |
+| notes-api/identity/session.md#session | same | two more timestamps, no new personal data |
+| notes-api/identity/session.md#sessionstore | same | the same calls, two more reason codes |
 
 ## Findings
 

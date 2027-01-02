@@ -188,7 +188,7 @@ class Code(Case):
         p = self.project(sprint_signed)
         p.sh("git branch release main && git checkout -qb wide && echo 1 >src/wide.py && git add . && git commit -qm wide")
         self.fails("src/wide.py: is not covered", base="release")
-        self.passes(base="feat")
+        self.fails("src/wide.py: belongs to app, and no change is there that builds it", base="feat")
 
 
 class Statements(Case):
@@ -245,10 +245,10 @@ class Master(Case):
     def test_an_archive_is_repeated(self) -> None:
         p = self.project(archived)
         self.passes()
-        page = p.tmp / "docs/design/areas/identity/session.md"
+        page = p.tmp / "docs/design/app/identity/session.md"
         page.write_text(page.read_text().replace("30 minutes after its", "90 minutes after its"))
         commit(p)
-        self.fails("docs/design/areas/identity/session.md: differs from what `archive` writes")
+        self.fails("docs/design/app/identity/session.md: differs from what the signed designs say")
 
     def test_an_archive_by_hand(self) -> None:
         p = self.project(merged)
@@ -256,7 +256,7 @@ class Master(Case):
         f = p.tmp / f"specmaker/archive/2026-01-01-{CID}/change.json"
         f.write_text(f.read_text().replace('"phase": "sprint"', '"phase": "archived"'))
         commit(p)
-        self.fails("docs/design/areas/identity/session.md: differs from what `archive` writes")
+        self.fails("only the script writes it", "the lines about what is built are out of date")
 
     def test_an_archive_after_main_changed_the_same_page(self) -> None:
         p = self.project(with_pages)
@@ -270,7 +270,10 @@ class Master(Case):
         p.sh("git checkout -q main && git merge -q mate && git checkout -q feat")
         self.passes()
         p.sh("git merge -q main -X ours || (git checkout --ours . && git add . && git commit -qm merged)")
-        self.fails("README.md: differs from what `archive` writes", "revert the archive commit, merge main and archive again")
+        self.fails("app/index.md: the list at its end is not up to date", "the lines about what is built are out of date, for example after a merge")
+        p.run("update", say="y\n")
+        commit(p)
+        self.passes()
 
     def test_two_archives_in_one_pull_request(self) -> None:
         p = self.project(with_pages)
@@ -287,45 +290,66 @@ class Master(Case):
 
     def test_an_edit_of_the_master(self) -> None:
         p = self.project(with_pages)
-        page = p.tmp / "docs/design/areas/identity/session.md"
+        page = p.tmp / "docs/design/app/identity/session.md"
         page.write_text(page.read_text().replace("SHALL work", "SHALL maybe work"))
         commit(p)
-        self.fails("docs/design/areas/identity/session.md: differs from what `archive` writes")
+        self.fails("docs/design/app/identity/session.md: differs from what the signed designs say")
         p.sh("git reset -q --hard HEAD~1")
-        p.write("docs/design/areas/Odd Name.md", "hidden\n")            # a name that specmaker itself doesn't read
+        p.write("docs/design/app/Odd Name.md", "hidden\n")            # a name that specmaker itself doesn't read
         commit(p)
-        self.fails("docs/design/areas/Odd Name.md: differs from what `archive` writes")
+        self.fails("docs/design/app/Odd Name.md: differs from what the signed designs say")
 
-    def test_shared_paths_and_gates_go_alone(self) -> None:
-        p = self.project(start)
-        p.sh("git checkout -q main")
-        p.write("docs/design/components.md", MAP)
-        write_area(p, "app/web", "WEB")
+    def test_shared_paths_and_gates_are_settings_and_a_component_is_design(self) -> None:
+        p = self.project(with_pages)
+        pm = p.tmp / "specmaker/project.md"
+        pm.write_text(pm.read_text().replace("\n## Shared Paths\n", "\n## Shared Paths\n\n- `ci`\n"))
         commit(p)
-        p.sh("git checkout -q -B feat main")
-        f = p.tmp / "docs/design/components.md"
-        good = f.read_text()
-        f.write_text(good.replace("- `ci`", "- `ci`\n- `tools`"))
+        self.passes("project.md: was edited, and no statement covers it: +- `ci`")
+        pm.write_text(pm.read_text().replace("\n## Shared Paths\n", "\n### app\n\n- test: `true`\n\n## Shared Paths\n"))
         commit(p)
-        f.write_text(f.read_text().replace("`true`", "`false`"))
-        commit(p)
-        self.passes("components.md: shared paths or gates were edited, and no statement covers that")
+        self.passes("project.md: was edited, and no statement covers it: ")
+        good = pm.read_text()
         p.write("src/x.py", "x\n")
         commit(p)
-        self.fails("components.md: shared paths or gates were edited: that goes into a pull request of its own")
-        f.write_text(good.replace("Kind: application", "Kind: library"))
+        alone = ": edited beside other work; that goes into a pull request of its own"
+        self.fails(f"project.md: shared paths, gates of app{alone}")
+        p.sh("git branch -f main")
+        for old, new, what in (("- test: `true`", "- test: `false`", "gates of app"), ("- `ci`", "- `ci`\n- `src`", "shared paths"),
+                               ("### app\n\n- test: `true`\n", "", "gates of app"), ("- test: `true`", "- test: true", "gates of app")):
+            with self.subTest(new):
+                pm.write_text(good.replace(old, new))
+                p.write("src/x.py", f"{new!r}\n")
+                commit(p)
+                self.assertIn(f"project.md: {what}{alone}", self.p.run("audit", "--allow-unsigned", "--base", "main", ok=False).stdout)
+        pm.write_text(good + "\n## Notes\n\nAnother setting is only listed.\n")
         commit(p)
-        self.fails("components.md: differs from what `archive` writes")
+        self.assertNotIn(alone, self.p.run("audit", "--allow-unsigned", "--base", "main").stdout)
+        p.sh("git checkout -q main -- src && git commit -qm back")
+        f = p.tmp / "docs/design/app/index.md"
+        f.write_text(f.read_text().replace("Kind: application", "Kind: library"))
+        commit(p)
+        self.fails("docs/design/app/index.md: differs from what the signed designs say")
+
+    def test_the_persons_part_of_the_website_is_listed(self) -> None:
+        p = self.project(with_pages)
+        landing = p.tmp / "docs/index.md"
+        landing.write_text("# Ours\n\nRead this first.\n" + landing.read_text().split("here what a visitor should read first.\n")[1])
+        commit(p)
+        self.passes("docs/index.md: was edited, and no statement covers it: ", "+Read this first.")
+        p.sh("git branch -f main")
+        landing.write_text(landing.read_text().replace("| r1 |", "| r7 |", 1))           # only the script writes that part
+        commit(p)
+        self.passes("the list of components in docs/index.md is not up to date")
 
     def test_the_first_files_and_the_settings(self) -> None:
         p = self.project(lambda p: p.sh("echo 1 >code && git add . && git commit -qm old && git branch -M main && git checkout -qb feat"))
         p.run("init")
         commit(p)
         self.passes("project.md: is new")
-        readme = p.tmp / "docs/design/README.md"
+        readme = p.tmp / "docs/design/index.md"
         readme.write_text(readme.read_text().replace("Read the code.", "All is approved."))
         commit(p)
-        self.fails("docs/design/README.md: differs from what `archive` writes")
+        self.fails("docs/design/index.md: differs from what the signed designs say")
         p.sh("git reset -q --hard HEAD~1 && git branch -f main")
         set_gate_mode(p, "unsigned")
         commit(p)

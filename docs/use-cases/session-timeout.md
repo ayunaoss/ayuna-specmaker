@@ -12,7 +12,7 @@ the agent behaves.
 The story keeps its design in one file, the **record**
 [`docs/design/decisions/idle-session-timeout.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/decisions/idle-session-timeout.md),
 and ends with an update of the **master design**, the other pages in
-[`docs/design/`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/README.md). An earlier change,
+[`docs/design/`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/index.md). An earlier change,
 `baseline-session`, described how sessions behaved before.
 [The full walkthrough](../walkthrough-full.md) shows how the same team
 runs its next full-track change, with a probe and a spike before the design is
@@ -29,7 +29,7 @@ flowchart TB
 **The setup.** Acme Notes is a small Python service. Its sessions never expire.
 A security review found five-week-old tokens on a shared laptop that still
 worked. Alex, the tech lead, opens OpenCode in the repository, where specmaker
-is set up (`specmaker init --tools opencode`). Alex works on a branch, `idle-session-timeout`.
+is set up (`specmaker init --tools opencode`, which also asked for the URL of the repository). Alex works on a branch, `idle-session-timeout`.
 
 ---
 
@@ -104,7 +104,7 @@ Now the exact text is written. That is the slowest part to read, and the one tha
 > **Alex:** @specmaker let's propose
 >
 > **Agent:** Section plan: modify `SESS-02 Session validity` (it currently says "until sign-out")
-> and add `SESS-03 Absolute session lifetime`, both on the page `identity/session`, with its
+> and add `SESS-03 Absolute session lifetime`, both on the page `notes-api/identity/session`, with its
 > data, interface and validation flow. Two decisions are open: where expiry state lives, and
 > how code gets the current time. No contracts: the API shape is unchanged. Agree?
 
@@ -169,7 +169,8 @@ would hold the design until the item is restored or Alex accepts it by name.
 > **Alex:** Decline. Clients do the same thing for both codes.
 
 The decline goes into the ledger (L-005 and L-006), so a later round would not raise it
-again. There is no verdict yet: Alex will decide on the design and the plan together.
+again. Two more things need Alex: the comprehension reviewer asked whether the HTTP layer passes new reason codes on (L-007), and the agent shows the
+reviewer's paraphrase of the design. "Yes, that is what I meant" (L-008). Without these answers the script would not go on. There is no verdict yet: Alex will decide on the design and the plan together.
 
 ## Day 3, later: scrum, and the first signature
 
@@ -261,7 +262,7 @@ holds the reason. That slip becomes a retro lesson.
 
 ## Day 6: retro and archive
 
-Look back for a few minutes, then put the approved text into the design.
+Look back for a few minutes, then mark the design as built.
 
 > **Alex:** @specmaker close it with a retro
 
@@ -278,19 +279,19 @@ Last, the agent shows Alex what the archive will do, and then does it:
 
 ```bash
 specmaker archive idle-session-timeout --dry-run
-# added    README.md: Time
-# added    README.md: Sessions live on the server
-# modified areas/identity/session.md: Requirement: [SESS-02] Session validity
-# added    areas/identity/session.md: Requirement: [SESS-03] Absolute session lifetime
-# modified areas/identity/session.md: Session
-# modified areas/identity/session.md: SessionStore
-# added    areas/identity/session.md: Validating a token
+# added    index.md: Time
+# added    index.md: Sessions live on the server
+# modified notes-api/identity/session.md: Requirement: [SESS-02] Session validity
+# added    notes-api/identity/session.md: Requirement: [SESS-03] Absolute session lifetime
+# modified notes-api/identity/session.md: Session
+# modified notes-api/identity/session.md: SessionStore
+# added    notes-api/identity/session.md: Validating a token
 ```
 
-Without `--dry-run` it copies exactly these blocks into the master, then checks that
-each is there word for word and that nothing else changed. The record's header
+The text of these blocks has been in `docs/design/` since Alex signed the design, with the line "Signed, and not built yet" under each. Without
+`--dry-run`, archive checks that they are still there word for word, and marks them as built. The record's header
 says Built, and the change moves to `specmaker/archive/`, where you find it in the example. The page
-[`areas/identity/session.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/areas/identity/session.md)
+[`notes-api/identity/session.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/notes-api/identity/session.md)
 then says, in plain present tense, how sessions work today, and each changed block
 names the record that explains why. The next change to sessions starts from there.
 
@@ -311,4 +312,4 @@ names the record that explains why. The next change to sessions starts from ther
 Next, [skip, lite or full](../walkthrough-lite.md): smaller requests on the same
 project, and how much process each one gets. Then
 [Acme Notes grows into a system](../use-cases/growing-system.md): a roadmap of
-milestones, and a system map that grows from one service to five parts.
+milestones, and a system that grows from one component to five.

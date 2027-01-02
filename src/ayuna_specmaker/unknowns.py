@@ -8,14 +8,17 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from .markdown import sections, strip_comments
+from .markdown import scan, sections, strip_comments
 from .model.attempts import attempts, newest
-from .model.record import WHERE, load_record
+from .model.building import load_record
+from .model.record import WHERE
 from .model.workspace import Change
 from .rows import plan_now
 from .util import Report, find_section, has_content, read
 
 CLASSES = ("resolve", "probe", "spike", "assume")
+TRIPWIRE_RE = re.compile(r"(?i)\btripwire\b\W*\w")
+SOURCE_RE = re.compile(r"(?i)\bsource\b\W*\w|\bL-\d+\b|https?://\S|`[^`]*[/.][^`]*`|\]\(|[\w.-]+/[\w./-]+|\b[\w-]+\.(?:md|py|ts|js|java|go|toml|ya?ml|json)\b")
 UID_RE = re.compile(r"^U\d{1,3}$")
 CLASS_HELP = ("resolve (answer it now from code, docs or people), probe (a time-boxed experiment before "
               "accreditation), spike (real work: a change of kind spike comes first, and this feature needs it) or "
@@ -33,26 +36,22 @@ class Unknown:
 
 
 NONE_RE = re.compile(r"^\s*None\s*[-:\u2013\u2014]\s*\S", re.MULTILINE)
-PIPE_RE = re.compile(r"(?<!\\)\|")
 
 
 def parse_unknowns(body: str) -> list[Unknown]:
-    """Rows of the first table in the section whose header has an 'ID' first column and a 'Class' column."""
+    """Rows of each table in the section whose header has an 'ID' first column and a 'Class' column."""
     rows: list[Unknown] = []
     header: list[str] | None = None
-    for i, ln in enumerate(strip_comments(body).splitlines(), 1):
-        st = ln.strip()
-        if not st.startswith("|"):
-            if header is not None and rows:
-                break
+    for x in scan(body):
+        cells = [*x.shape.cells]
+        if not cells:
             header = None
             continue
-        cells = [x.strip().replace("\\|", "|") for x in PIPE_RE.split(st.strip().strip("|"))]
         if header is None:
-            if cells and cells[0].lower() == "id" and any("class" in x.lower() for x in cells):
-                header = [x.lower() for x in cells]
+            if cells[0].lower() == "id" and any("class" in name.lower() for name in cells):
+                header = [name.lower() for name in cells]
             continue
-        if all(re.fullmatch(r":?-{2,}:?", x) for x in cells if x):
+        if x.shape.rule:
             continue
 
         def col(key: str, default: int, cells: list[str] = cells, header: list[str] = header) -> str:
@@ -60,8 +59,13 @@ def parse_unknowns(body: str) -> list[Unknown]:
             return cells[idx].strip() if idx < len(cells) else ""
         cls = col("class", 3).strip("`* ").lower()
         rows.append(Unknown(cells[0].strip("`* "), col("unknown", 1), col("affects", 2), cls,
-                            col("answer", 4), i))
+                            col("answer", 4), x.no))
     return rows
+
+
+def _before_risks(body: str) -> str:
+    """Section 4 of a record without the heading `### Unknowns`. That there are no risks says nothing about unknowns."""
+    return re.split(r"(?m)^###\s", strip_comments(body))[0]
 
 
 def probe_notes(c: Change, uid: str) -> list[Path]:
@@ -81,8 +85,12 @@ def check_unknowns(c: Change, strict: bool) -> Report:
     rep = Report()
     body = load_record(c).text(4)
     rows = parse_unknowns(body)
+    for x in scan(body):
+        cells = [cell.strip("`* ").lower() for cell in x.shape.cells]
+        if x.shape.head and any("unknown" in cell for cell in cells) and not (cells[0] == "id" and any("class" in cell for cell in cells)):
+            rep.err(WHERE, "section 4 has a table of unknowns that can't be read: its columns are | ID | Unknown | Affects | Class | Answer, assumption or tripwire |")
     if not rows:
-        if c.track == "full" and not NONE_RE.search(strip_comments(body)):
+        if c.track == "full" and not NONE_RE.search(strip_comments(load_record(c).field(4, "unknowns") or "") or _before_risks(body)):
             rep.err(WHERE, "section 4 lists no unknowns: add a '| ID | Unknown | Affects | Class | Answer, assumption "
                     "or tripwire |' table with rows, or write 'None - <why you are sure>'. Classes: " + CLASS_HELP)
         return rep
@@ -115,6 +123,8 @@ def check_unknowns(c: Change, strict: bool) -> Report:
         elif strict and u.cls == "spike" and u.answer and c.kind != "roadmap" and not any(
                 (a := newest(attempts(c.ws), x)) and a.state == "archived" for x in spikes_named(c, u)):
             rep.err(where, f"waits for {', '.join(spikes_named(c, u))}, which isn't archived yet: this design stays a draft until then")
+        if strict and u.answer and (why := _unproven(u)):
+            rep.err(where, why)
         if strict and u.cls == "probe":
             notes = probe_notes(c, u.id)
             if not notes:
@@ -130,6 +140,15 @@ def spikes_named(c: Change, u: Unknown) -> list[str]:
     rows = plan_now(c.ws).rows
     needs = rows if c.kind == "roadmap" else rows[c.feature].needs if c.feature in rows else ()
     return [x for x in needs if re.search(rf"(?<![\w-]){re.escape(x)}(?![\w-])", f"{u.question} {u.affects} {u.answer}")]
+
+
+def _unproven(u: Unknown) -> str:
+    """An assumption says what would show that it is wrong, and an answer where it comes from."""
+    if u.cls == "assume" and not TRIPWIRE_RE.search(u.answer):
+        return "is assumed without a tripwire: add `Tripwire: <what would show that it is wrong, and who watches it>`"
+    if u.cls == "resolve" and not SOURCE_RE.search(u.answer):
+        return "doesn't say where its answer comes from: add `Source: <file, URL, ledger entry L-NNN, or person>`"
+    return ""
 
 
 def design_unknowns(c: Change) -> list[Unknown]:

@@ -30,4 +30,5 @@ this design was chosen, without guessing.
 ## Output
 
 Put the two paraphrase sections at the top of the report, before `## Findings`.
-Then follow the report format below.
+Then follow the report format below, with the `Version` line you were given. `Breaks` is mostly one of the four steps above, such as
+`rule:comprehension-2`.

@@ -1,0 +1,138 @@
+{
+  "format": 1,
+  "blocks": [
+    {
+      "page": "index.md",
+      "key": "what acme notes is",
+      "group": "Overview",
+      "title": "acme-notes",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "893eafe59ede85a9d34f546903625337cbb0377bd2bcc52eb22c3e4ffc9034ea"
+    },
+    {
+      "page": "index.md",
+      "key": "one process",
+      "group": "Structure",
+      "title": "acme-notes",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "5242cf04495ccd8dbf4f744ab1fb59095b4b542ee209a35ba0fe69f0deaeaa5a"
+    },
+    {
+      "page": "index.md",
+      "key": "python, standard library only",
+      "group": "Technology and deployment",
+      "title": "acme-notes",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "dfa76b79cc5858c937e837d7a914f8412d87ae44b889063594b0539b167e5bc7"
+    },
+    {
+      "page": "index.md",
+      "key": "everything else",
+      "group": "Not covered yet",
+      "title": "acme-notes",
+      "text": "### Everything else\n\nThis project isn't described here yet. Read the code.\n",
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": ""
+    },
+    {
+      "page": "index.md",
+      "key": "notes",
+      "group": "Not covered yet",
+      "title": "acme-notes",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "62c27aa1b8b977f61518ebadd9d8cecfb20a3470e2f3fd517ce2b012ab03d19a"
+    },
+    {
+      "page": "notes-api/index.md",
+      "key": "notes-api",
+      "group": "Component",
+      "title": "notes-api",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "2444bbc22d25c87aacea64ba45ad0f6ea25abcfc3a338c09b2ce35246e5f3dff"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "purpose",
+      "group": "Overview",
+      "title": "identity/session",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "61ad2bdeb01e673e2d97773e99f19475dbff121fa43d44103cc73211820f4026"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "SESS-01",
+      "group": "Requirements",
+      "title": "identity/session",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "4f6e8d2dc5581a025b13dec30af2f65ac6ba6150b0f9c11e5a55724abb0f572a"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "SESS-02",
+      "group": "Requirements",
+      "title": "identity/session",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "cde336958f67da4728cecdfdf43e75cc4d9d170be6c0c2a10ec346911d5be721"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "session",
+      "group": "Data",
+      "title": "identity/session",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "0aa05a1363ee469fe76c0640b59889cfbbcb3f163b43638bc0710c86da84ce10"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "sessionstore",
+      "group": "Interfaces",
+      "title": "identity/session",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "c8a0b07ca180e86fe70b5b229667159cc9e0f93234db50db430b8cedfefdfa43"
+    }
+  ],
+  "files": {}
+}

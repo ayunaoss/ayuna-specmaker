@@ -5,16 +5,21 @@ from __future__ import annotations
 import hashlib
 import re
 
-from .approvals.statement import approved, covered_by_sprint
 from .files import scan_refs, task_paths
-from .model.backlog import TASK_RE, Backlog, parse_backlog
+from .linked.projects import project_lines
+from .markdown import text_lines
+from .model.backlog import Backlog, parse_backlog
+from .model.building import before as design_before
+from .model.building import load_record
+from .model.state import Rework
 from .model.workspace import Change
+from .reopening import Hit, hits
+from .rework import HEAD, is_story, read_rows, suggested
 from .rows import plan_now, started
 from .specs import change_requirements, delta_req_ids, delta_scenarios, load_living, removed_reqs
 from .system.contracts import change_contracts, contract_paths, contract_users, contracts_in
-from .system.delta import effective_system
-from .system.map import owner_of, system_dependents
-from .system.page import living_system
+from .system.delta import effective_system, living_before
+from .system.map import owners_of, system_dependents
 from .util import Report, now, read, write_text
 
 # what becomes of a request, and how far it reaches unless the decision says otherwise
@@ -43,36 +48,44 @@ def set_aside(sprint: dict, status: str, **more: object) -> None:
     sprint.update({k: None for k in SIGNED}, status=status, **more)
 
 
-def reopen_sprints(c: Change, new: dict[str, str], whole_design: bool) -> list[str]:
-    """After the design is approved again: signed sprints that cover a changed requirement run again. On lite the
-    signature of the sprint covers the design too, so `whole_design`: any change of it counts."""
-    said, out = [s for _, s in approved(c)], []
+def reopen_sprints(c: Change, new: dict[str, str], whole_design: bool, source: str = "") -> list[str]:
+    """After the design is approved again: signed sprints run again if a changed requirement, another part that a story names, or a
+    story that it depends on makes them wrong (see `hits`). On lite the signature of the sprint covers the design too, so
+    `whole_design`: any change of it counts. `source`: the new statement."""
+    out, again = [], {} if whole_design else hits(c, new, source)
     f = c.p("backlog.md")
     b = parse_backlog(read(f))[0] if f.is_file() else None
     for n, sprint in sorted(c.state["sprints"].items(), key=lambda kv: int(kv[0])):
-        changed = sorted(r for r, h in covered_by_sprint(said, int(n)).items() if new.get(r) != h)
-        if sprint["status"] != "signed-off" or not (changed or whole_design):
+        why = again.get(int(n), {})
+        if sprint["status"] != "signed-off" or not (why or whole_design):
             continue
-        hit = sorted({sc for sid in sprint["stories"] if b and sid in b.stories for sc in b.stories[sid].covers
-                      if whole_design or sc.rsplit(".", 1)[0] in changed})
-        set_aside(sprint, "reopened", reopened_at=now(), reopen_scenarios=hit)
-        untick(c, [sid for sid in sprint["stories"] if b and sid in b.stories and (
-            whole_design or any(sc in hit for sc in b.stories[sid].covers))])
-        out.append(f"sprint {n} is REOPENED: {', '.join(changed) or 'the design'} changed after it was signed. "
+        open_ = [sid for sid in sprint["stories"] if b and sid in b.stories and (whole_design or sid in why)]
+        scenarios = sorted({sc for sid in open_ for sc in b.stories[sid].covers if whole_design or why[sid].items or why[sid].after
+                            or sc.rsplit(".", 1)[0] in why[sid].requirements}) if b else []
+        set_aside(sprint, "reopened", reopened_at=now(), reopen_scenarios=scenarios)
+        untick(c, open_)
+        out.append(f"sprint {n} is REOPENED: {reopened_by(why) if why else 'the design changed'} after it was signed. "
                    f"Run it again first (`sprint-start {c.id} {n}`)")
     return out
+
+
+def reopened_by(why: dict[str, Hit]) -> str:
+    """'AUTH-01, D3 changed', or the stories that depend on one which is open again."""
+    parts = sorted({x for h in why.values() for x in (*h.requirements, *h.items)})
+    after = [f"{sid} depends on {', '.join(h.after)}" for sid, h in why.items() if h.after]
+    return ", and ".join([*([f"{', '.join(parts)} changed"] if parts else []), *after])
 
 
 def check_signed_plan(c: Change) -> Report:
     """A signed sprint keeps its stories: one that is added later would count as done without ever being built. An
     approval that reopens the sprint may change them, because they are all proven again."""
-    rep, f, said = Report(), c.p("backlog.md"), [s for _, s in approved(c)]
+    rep, f = Report(), c.p("backlog.md")
     plan = parse_backlog(read(f))[0].plan if f.is_file() else {}
-    new = delta_req_hashes(c)
+    again = {} if c.state["approval"] else hits(c, delta_req_hashes(c))
     for n, sprint in sorted(c.state["sprints"].items(), key=lambda kv: int(kv[0])):
         if sprint["status"] != "signed-off" or set(plan.get(int(n), [])) == set(sprint["stories"]):
             continue
-        if c.state["approval"] or all(new.get(r) == h for r, h in covered_by_sprint(said, int(n)).items()):
+        if int(n) not in again:
             rep.err("backlog.md", f"sprint {n} was signed with {', '.join(sprint['stories'])}, and the plan now says "
                     f"{', '.join(plan.get(int(n), [])) or 'nothing'}: put it back, and new stories into a new sprint")
     return rep
@@ -85,10 +98,10 @@ def untick(c: Change, stories: list[str]) -> None:
         return
     text = read(f)
     b = parse_backlog(text)[0]
-    tasks = {t[0] for sid in stories if sid in b.stories for t in b.stories[sid].tasks}
-    lines = text.splitlines(keepends=True)
+    tasks = {t[3] for sid in stories if sid in b.stories for t in b.stories[sid].tasks}
+    lines = text_lines(text)
     for i, ln in enumerate(lines):
-        if (m := TASK_RE.match(ln)) and m.group(2) in tasks:
+        if i + 1 in tasks:
             lines[i] = re.sub(r"\[[xX~]\]", "[ ]", ln, count=1)
     write_text(f, "".join(lines))
 
@@ -111,7 +124,7 @@ class _Touched:
         self.b, self.before, self.now_h = b, before, now_h
         self.sprint_of = {sid: n for n, ids in b.plan.items() for sid in ids}
         self.state = c.state["sprints"]
-        self.scen, self.living, self.gone = delta_scenarios(c), load_living(c.ws), removed_reqs(c)
+        self.scen, self.living, self.gone = delta_scenarios(c), load_living(c.ws, design_before(c).pages), removed_reqs(c)
         self.rows: list[tuple[str, str, list[str], str, str]] = []
         self.sprints: dict[int, str] = {}
         self.files: list[str] = []
@@ -170,12 +183,19 @@ def impact_report(c: Change, reqs_arg: list[str] | None) -> str:
         said = "No changed requirements." if now_h else (
             "No requirement is designed yet. Name those that the idea touches, and this lists their scenarios, tests and open work: "
             f"`impact {c.id} --reqs AUTH-01,AUTH-02` (`design` shows all of them).")
-        return "\n".join([*lines, said, "", *impact_components(c, [], files), *_others(c, None)]).rstrip() + "\n"
+        return "\n".join([*lines, said, "", *impact_components(c, [], files), *_projects(c), *_others(c, None)]).rstrip() + "\n"
     touched = _Touched(c, b, before or {}, now_h)
     for rid in changed:
         touched.add(rid)
-    return "\n".join([*lines, *touched.table(c), "", *impact_components(c, changed, touched.files), *_others(c, changed),
+    return "\n".join([*lines, *touched.table(c), "", *impact_components(c, changed, touched.files), *_projects(c), *_others(c, changed),
                       *touched.summary(c)]) + "\n"
+
+
+def _projects(c: Change) -> list[str]:
+    """Where the code of the components that are built elsewhere can be read on this machine."""
+    lines = project_lines(c.ws)
+    return ["## Other projects", "", ("Their code is read on the main branch of these checkouts. Evidence names the project: code:<project>:<path>:<line>. What can't be read "
+            "is unknown: it is no reason for `not affected`."), "", *(f"- {x}" for x in lines), ""] if lines else []
 
 
 def _others(c: Change, reqs: list[str] | None) -> list[str]:
@@ -190,18 +210,17 @@ def _others(c: Change, reqs: list[str] | None) -> list[str]:
 
 def impact_components(c: Change, reqs: list[str], files: list[str]) -> list[str]:
     """'## Components' lines for impact: owners of the changed requirements and files, what depends on
-    them, and the tools and scripts that support them. Empty without a system map."""
+    them, and the tools and scripts that support them. Empty before the first component."""
     m = effective_system(c)[0]
     if m is None:
         return []
-    cap_of = {rid: cap for rid, (cap, _) in load_living(c.ws).items()}
+    cap_of = {rid: cap for rid, (cap, _) in load_living(c.ws, design_before(c).pages).items()}
     cap_of.update({r.id: cap for cap, r in change_requirements(c)})
-    by_cap = {cap: comp.name for comp in m.comps.values() for cap in comp.capabilities}
-    touched = {by_cap[cap_of[r]] for r in reqs if cap_of.get(r) in by_cap}
-    touched |= {o for f in files if (o := owner_of(re.split(r"[*?\[]", f)[0].rstrip("/") or ".", m)) and o != "shared"}
+    touched = {name for r in reqs if (name := cap_of.get(r, "").split("/")[0]) in m.comps}
+    touched |= {*owners_of(files, m)}
     deps, sup = system_dependents(m, touched)
     _, decls, _ = change_contracts(c)
-    living = set(contract_paths(living_system(c.ws)[0]))
+    living = set(contract_paths(living_before(c)[0]))
     contracts = []
     for key in sorted(contracts_in(files, m) | set(decls)):
         # a contract this change adds has no users before it, so it needs no declaration
@@ -212,4 +231,12 @@ def impact_components(c: Change, reqs: list[str], files: list[str]) -> list[str]
             f"- Touched: {', '.join(sorted(touched)) or 'none'}",
             f"- Depend on them (re-run their gates, check their scenarios): {', '.join(deps) or 'none'}",
             f"- Tools and scripts that support them: {', '.join(sup) or 'none'}",
-            "- Contracts changed:" + ("" if contracts else " none"), *contracts, ""]
+            "- Contracts changed:" + ("" if contracts else " none"), *contracts, "", *_table(c, touched)]
+
+
+def _table(c: Change, touched: set[str]) -> list[str]:
+    """The rows that section 2 needs, to copy and to answer."""
+    from_section_2 = {r.component for r in read_rows(load_record(c)) if isinstance(r, Rework) and r.outcome == "rework" and not is_story(r)}
+    rows = suggested(c, touched | from_section_2)
+    return ["## Rework table for section 2", "", ("One row for each place that the changed design could make wrong. Answer each with `rework`, or `not affected` and the "
+             "evidence (code:<path>:<line>)."), "", HEAD, "|---|---|---|---|---|", *(w.line() for w in rows), ""] if rows else []

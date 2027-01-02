@@ -26,7 +26,8 @@ Write `changes/<id>/backlog.md` in the form that `guide backlog-template` prints
   - `**Covers**`: the scenario IDs it makes pass. These are its acceptance criteria. Do not restate the scenarios; the
     IDs point to them.
   - `**Design**`: the parts of the record it builds, which `next` prints when its turn comes: decisions (`D2`),
-    requirements (`EXP-01`), a group of a page (`billing/export Data`), or `Build` for section 7.
+    requirements (`EXP-01`), a group of a page (`billing/export Data`), a contract (`billing/api`), or `Build` for section 7. Every decision and every block
+    that is new or changed needs a story that names it: `check` refuses a plan that leaves one out.
   - `**Size**` (XS, S, M or L; `guide sizing`), `**Priority**` (MoSCoW) and `**Depends**`: the stories whose results it
     uses, or `none`. A team that keeps `**Points**` may use them.
   - `**Type**`: `story` (the default), `enabler` (infrastructure or a refactor the stories need) or `chore`. Only
@@ -36,7 +37,7 @@ Write `changes/<id>/backlog.md` in the form that `guide backlog-template` prints
     that name the old scenarios. Every removed requirement needs such a story.
 - **Tasks** (`- [ ] T<story>.<n> <imperative> - files: <paths> - needs: T1.1`, or `needs: none`) are concrete steps: one
   clear action whose result can be checked. The paths must come from the file boundary (`check` refuses any other), and
-  lie in a component, if there is a system map. A task asks for nothing the design lacks. Every user of a breaking
+  lie in a component or a shared path. A task asks for nothing the design lacks. Every user of a breaking
   contract gets a task that updates it in this change. Start each behaviour story with a task that writes the failing
   tests for its scenarios, named with their IDs. If something that must keep working has no test, writing it is the first
   task.
@@ -51,7 +52,7 @@ Number IDs in order through the file, and never renumber after the sprint phase 
 - **Risky stories early.** The script orders a sprint's stories: needs, then priority, then the plan. A wrong need is
   corrected, never worked around.
 - Fill in the `## Sprint Plan` table. Map the record's phases to sprints in order. Keep dependencies in the same or an
-  earlier sprint. Stay within capacity (`check` refuses more); it is a ceiling, not a target. Each sprint has a goal that
+  earlier sprint. What a component needs is built before it, here too. Stay within capacity (`check` refuses more); it is a ceiling, not a target. Each sprint has a goal that
   a person can demo.
 - Stories marked `Won't` stay in the file, out of the plan, as a record of what was dropped.
 
@@ -63,9 +64,10 @@ the user: the sprint goals, the load against capacity and appetite, and the risk
 
 Implementation never starts from an incomplete or unapproved plan. Then one decision covers **the design, the plan and the
 appetite**. Show the user the record's path, the review result, each item marked weaker, the stories with their sizes, and
-the sprints. Everything the feature `Needs` in the roadmap must be archived on main by now.
+the sprints. What the feature `Needs` must be signed by now, and a spike answered; building waits until it is archived on main.
 
-- **Full:** run `ask <id> design`, with `--accept weaker:<item> "<their reason>"` for each weaker item they accept. It
+- **Full:** run `ask <id> design`, with `--accept weaker:<item> "<their reason>"` for each weaker item they accept. Code from before the approval
+  is reverted, or the user accepts it: `--accept early-code:all`. It
   repeats every check and says what is missing. Then the person signs (`guide deciding`) and you commit the decision on
   its own. Then `phase <id> sprint` (in guided mode, ask first).
 - **Lite:** ask in chat: "Shall I build this?" End your turn. On a clear yes, run

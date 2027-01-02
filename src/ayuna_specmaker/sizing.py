@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
-from .markdown import strip_comments
+from .markdown import scan
 from .model.workspace import Change, project_setting
 from .util import now, whole_number
 
@@ -23,7 +23,8 @@ READ_CODE = ("M", "L")   # at sign-off a person has read the diff of these; for 
 def sprint_capacity(c: Change, backlog_text: str) -> tuple[int, str]:
     """(points one sprint may hold, problem or ""). backlog.md may state less than project.md, never more."""
     project = whole_number(project_setting(c.ws, "Sprint capacity")) or DEFAULT_CAPACITY      # unreadable is never 'no limit'
-    m = re.search(r"(?im)^[ \t]*[-*][ \t]*\**Capacity per sprint\**[ \t]*:[ \t]*\**[ \t]*(\S.*)$", strip_comments(backlog_text))
+    found = (re.fullmatch(r"\**Capacity per sprint\**\s*:\s*\**\s*(\S.*)", x.shape.entry, re.IGNORECASE) for x in scan(backlog_text))
+    m = next((m for m in found if m), None)
     if not m:
         return project, ""
     own = whole_number(m.group(1))

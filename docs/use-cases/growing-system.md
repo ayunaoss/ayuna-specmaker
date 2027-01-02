@@ -8,12 +8,11 @@
 from idea to archive. This one picks up where it ends: Acme Notes is one small
 Python service, and product now wants search and an admin tool. Over seven
 changes the repository grows into a small system of a shared library, a contract
-library, two applications and a tool. Two optional files carry the plan and the
-structure:
+library, two applications and a tool. The plan and the structure are in `docs/design/`:
 
-- `specmaker/roadmap.md`: the milestones, their features and what each one needs.
-- `docs/design/components.md`: the system map, the parts of the repository and how
-  they depend on each other.
+- `docs/design/roadmap.md`: the milestones, their features and what each one needs.
+- `docs/design/<component>/`: a folder for each part of the system, a *component*. It says what the part is, where its code
+  lies, what it needs and how it behaves.
 
 Every command output below comes from a real run on a copy of
 [`examples/acme-notes`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes), trimmed where marked `...`. The recording ran with
@@ -42,7 +41,7 @@ flowchart LR
 >
 > **Agent:** That is an idea with several features, so it gets a change of its own, of kind
 > `roadmap`. Its record holds what all of them share: why, what they touch, and the approach. Its
-> product is `specmaker/roadmap.md`: three milestones, and one row for each feature. Here's a draft.
+> product is `docs/design/roadmap.md`: three milestones, and one row for each feature. Here's a draft.
 
 ```text
 $ specmaker new plan-system --kind roadmap --title "From one service to a small system"
@@ -115,49 +114,48 @@ From here on, the roadmap changes only by signature. A feature may add or correc
 own row, and its own signature covers that. Everything else takes another
 `roadmap` change.
 
-## Step 2: describe what exists
+## Step 2: make room for more parts
 
-Before any part is added, the map records today's repository: one
-application. The tests at the root and the repository's top-level files belong
-to no component, so they are shared paths. The map is a page of the master
-design, so it starts with a change too: `describe-parts`, a docs-only one that
-changes no requirement (`set describe-parts skip_specs true`). Section 8
-of its record holds the new page:
+Until now Acme Notes was one program: its component `notes-api` covered the whole repository (`Path: .`). With more parts
+coming, every folder gets one owner. Two things change.
+
+**Files that belong to no component** are named as shared paths. They say nothing about the design, so Alex
+edits them directly in `specmaker/project.md`, in a pull request of their own:
 
 ```markdown
-## Page: components.md
-
-## Shared paths
-
-### Shared paths
-Change: added
+## Shared Paths
 
 - `README.md`
 - `AGENTS.md`
 - `.gitignore`
-- `docs/`
 - `tests/`
+```
 
-## Components
+**The component shrinks to its own folder.** That is a change of the design: `describe-parts`, a docs-only one that
+changes no requirement (`set describe-parts skip_specs true`). Section 8 of its record holds the new text:
+
+```markdown
+## Page: notes-api/index.md
+
+## Component
 
 ### Component: notes-api
-Change: added
+Change: modified
 
 - Kind: application
 - Path: src/notes
-- Capabilities: identity/session
 - Depends on: none
 ```
 
-After a quick review, Alex signs once, and `archive` writes the page:
+After a quick review, Alex signs once, and the signature writes the page. `archive` lists what it changed and closes the change:
 
 ```text
 $ specmaker archive describe-parts
-added    components.md: Shared paths
-added    components.md: Component: notes-api
+modified notes-api/index.md: Component: notes-api
 archived to specmaker/archive/2026-11-30-describe-parts
 
 $ specmaker design --lint
+== master design: PASS (0 error(s), 0 warning(s))
 == system map: PASS (0 error(s), 0 warning(s))
 ```
 
@@ -182,49 +180,68 @@ $ specmaker impact extract-notes-core --confirm "Yes, that is all it touches."
 L-001: the user confirmed section 2; if it changes, it is confirmed again
 ```
 
-Section 8 of its record adds a page for the new `notes/storage` capability (its
+Section 8 of its record adds the folder `notes-core` with a page for its capability `notes/storage` (its
 prefix, `NOTE`, joins the Spec Areas in `project.md`), takes "Notes" off the
-master's list of what isn't covered yet, and changes the map:
+master's list of what isn't covered yet, and changes `notes-api`:
 
 ```markdown
-## Page: components.md
+## Page: notes-core/index.md
 
-## Components
+## Component
 
 ### Component: notes-core
 Change: added
 
 - Kind: library
 - Path: libs/notes-core
-- Capabilities: notes/storage
 - Depends on: none
 - Contracts:
   - api: `libs/notes-core/notes_core/__init__.py`
-- Gates:
-  - test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
+
+## Page: notes-api/index.md
+
+## Component
 
 ### Component: notes-api
 Change: modified
 
 - Kind: application
 - Path: src/notes
-- Capabilities: identity/session
 - Depends on: notes-core
 ```
 
+The library gets its own gate, a command that must pass. Gates are about the repository, so they stand in
+`project.md`, after those of the whole project:
+
+```markdown
+### notes-core
+
+- test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
+```
+
+`notes-api` is finished already, and this change alters it. So section 2 has a row for it in the **rework table**, which Alex
+confirms with the rest. It says what happens to finished code when the design it was built to changes:
+
+```markdown
+| Component | Implementation | Because | Outcome | What, or why not |
+|---|---|---|---|---|
+| notes-api | src/notes | section 8 changes its design | rework | in this change |
+```
+
 A modified block replaces the whole component, so the agent copies `notes-api`
-from the map and changes one line. `design --map --change` shows the map as it
+from its page and changes one line. `design --map --change` shows the map as it
 will be once this change is archived:
 
 ```text
 $ specmaker design --map --change extract-notes-core
 notes-api  (application, src/notes)
+  signed r3, built r3, complete
   capabilities: identity/session
   depends on: notes-core
 notes-core  (library, libs/notes-core)
   capabilities: notes/storage
   contract api: libs/notes-core/notes_core/__init__.py (used by notes-api)
-shared: README.md, AGENTS.md, .gitignore, docs, tests
+shared: README.md, AGENTS.md, .gitignore, tests
 ```
 
 The library's `api` file is a **contract**: other parts depend on it. It is new,
@@ -304,17 +321,17 @@ $ specmaker impact extract-notes-core
 
 ## Step 6: the archive completes milestone 1
 
-After Alex's signature and the retro, `archive` updates the master and reports the
+After Alex's signature and the retro, `archive` marks the design as built and reports the
 milestone:
 
 ```text
 $ specmaker archive extract-notes-core
-removed  README.md: Notes
-added    components.md: Component: notes-core
-modified components.md: Component: notes-api
-added    areas/notes/storage.md: Purpose
-added    areas/notes/storage.md: Requirement: [NOTE-01] Notes belong to their owner
-added    areas/notes/storage.md: NoteStore
+removed  index.md: Notes
+added    notes-core/index.md: Component: notes-core
+modified notes-api/index.md: Component: notes-api
+added    notes-core/notes/storage.md: Purpose
+added    notes-core/notes/storage.md: Requirement: [NOTE-01] Notes belong to their owner
+added    notes-core/notes/storage.md: NoteStore
 archived to specmaker/archive/2026-11-30-extract-notes-core
 milestone 'm1-shared-core' complete
 ```
@@ -333,13 +350,18 @@ Change: added
 
 - Kind: library
 - Path: proto
-- Capabilities: none
 - Depends on: none
 - Contracts:
   - search: `proto/acme/search/v1/search.proto`
-- Gates:
-  - lint: `buf lint`
-  - breaking: `buf breaking --against '../.git#branch=main,subdir=proto'`
+```
+
+Its gates in `project.md`:
+
+```markdown
+### search-proto
+
+- lint: `buf lint`
+- breaking: `buf breaking --against '../.git#branch=main,subdir=proto'`
 ```
 
 Gates run inside `proto/`, so `buf breaking` points one level up for the git
@@ -367,14 +389,14 @@ search-service  (application, apps/search)
   capabilities: notes/search
   depends on: notes-core, search-proto
   contract http: apps/search/openapi.yaml (used by nobody)
-shared: README.md, AGENTS.md, .gitignore, docs, tests
+shared: README.md, AGENTS.md, .gitignore, tests
 ```
 
 `search-service` uses the proto because it **depends on** the contract library.
 Nobody had to write a `Uses` line for it.
 
 The master also said that Acme Notes is "one process". With a second application that
-is no longer true, so the same design replaces that block of `docs/design/README.md`, and
+is no longer true, so the same design replaces that block of `docs/design/index.md`, and
 the master stays right where nobody would have looked.
 
 ## Step 9: a breaking change, caught before any code
@@ -398,16 +420,17 @@ created specmaker/changes/search-paging/ (track=full, phase=ideate)
 
 On lite, `check` would have refused the design with "lite isn't enough". The first
 backlog edits the proto, but the record declares no change of the contract.
-The backlog check stops it:
+The backlog check stops it. The story also names a decision `D1` that nobody has written yet:
 
 ```text
 $ specmaker check search-paging backlog
-== backlog: FAIL (1 error(s), 0 warning(s))
+== backlog: FAIL (2 error(s), 0 warning(s))
+  ERROR   backlog.md:5 S1: **Design** names 'D1', which neither the record nor the master has; write D2, <change>/D1, EXP-01, EXP-01.2, a page and its group (billing/export Data), a block (billing/export#export file), a contract (billing/api), or Build
   ERROR   backlog.md: S1 changes contract 'search-proto/search', which the record does not declare: `amend` the design with '- search-proto/search: compatible' or 'breaking (D<n>)' under Contracts in section 7
 ```
 
-The agent declares it breaking under Contracts in section 7, but forgets the
-decision:
+The agent declares it breaking under Contracts in section 7, but the
+decision is still missing:
 
 ```text
 $ specmaker check search-paging design
@@ -446,7 +469,7 @@ $ specmaker ask search-paging design
 == ask design: PASS (0 error(s), 0 warning(s))
 To decide: the design and plan of search-paging
 ...
-  changes in areas/notes/search.md: modified search api
+  changes in search-service/notes/search.md: modified search api
 ...
   must keep working: SRCH-01.1
 ...
@@ -455,8 +478,15 @@ To decide: the design and plan of search-paging
 ...
   roadmap in total: 7 sprint(s), before: 6
   appetite: at most 1 sprint(s)
+  design of search-proto: revision 2; it isn't complete until this change is archived
+  design of search-service: revision 2; it isn't complete until this change is archived
+  rework: search-proto (proto), 'Search answers in pages' applies to it; its contract `search` changes: in this change
+  rework: search-service (apps/search), 'Search answers in pages' applies to it; section 8 changes its design; depends on search-proto: in this change
 ...
 ```
+
+The last four lines say what this decision does to finished parts: both get a new revision of their design, and both are changed in
+this change. Until it is archived, nothing else that needs them can be built.
 
 The second one comes after the sprint, with the code and the evidence:
 
@@ -497,18 +527,16 @@ Change: added
 - Path: tools/reindex
 - Supports: search-service
 - Uses: search-service/http
-- Gates:
-  - test: `python3 -m pytest -q --junitxml=build/tests.xml tests` -> `build/tests.xml`
 ```
 
 - `Supports` brings the tool into `impact`, and its gates into the sprint,
-  whenever `search-service` changes.
+  whenever `search-service` changes. It has a gate of its own in `project.md` too.
 - `Uses` makes it a user of the HTTP contract, so a breaking change to
   `openapi.yaml` would need a task that updates the tool.
 
 ```text
 $ specmaker archive reindex-tool
-added    components.md: Component: reindex
+added    reindex/index.md: Component: reindex
 archived to specmaker/archive/2026-11-30-reindex-tool
 milestone 'm2-search' complete
 
@@ -542,37 +570,53 @@ notes-api  (application, src/notes)
 notes-core  (library, libs/notes-core)
   capabilities: notes/storage
   contract api: libs/notes-core/notes_core/__init__.py (used by notes-api, search-service)
+reindex  (tool, tools/reindex)
+  supports: search-service
+  uses: search-service/http
 search-proto  (library, proto)
   contract search: proto/acme/search/v1/search.proto (used by search-service)
 search-service  (application, apps/search)
   capabilities: notes/search
   depends on: notes-core, search-proto
   contract http: apps/search/openapi.yaml (used by reindex)
-reindex  (tool, tools/reindex)
-  supports: search-service
-  uses: search-service/http
-shared: README.md, AGENTS.md, .gitignore, docs, tests
+shared: README.md, AGENTS.md, .gitignore, tests
 
 $ specmaker doctor
 ...
 PASS  design        docs/design/ is in order
-PASS  system        components.md: 5 component(s)
+PASS  system        5 component(s)
 PASS  roadmap       roadmap.md: current milestone m3-admin
 ...
 ```
 
-Nobody ever edited `docs/design/components.md` by hand. Every component arrived
+The table at the end of `docs/design/index.md` lists the parts in the order they are built. What others need comes first:
+
+```markdown
+| Component | Needs | Signed | Built |
+|---|---|---|---|
+| [notes-core](notes-core/index.md) | none | r1 | r1 |
+| [search-proto](search-proto/index.md) | none | r2 | r2 |
+| [notes-api](notes-api/index.md) | notes-core | r4 | r4 |
+| [search-service](search-service/index.md) | notes-core, search-proto | r2 | r2 |
+| [reindex](reindex/index.md) | search-service | r1 | r1 |
+```
+
+The same table is on the start page of the [website](../reference/setup.md#the-website), and its menu follows this order too.
+
+Nobody ever edited a page of the design by hand. Every component arrived
 through a change, was reviewed and approved with that change's design, and was
-written by `archive`. So the map, the other pages and the code moved together. The
+written by that signature. So the components, their behaviour and the code moved together. The
 roadmap changed twice, each time by signature: the plan in Step 1, and the added row in
 Step 9. Its progress came from the changes themselves.
 
 ## What to take away
 
 - **Plan with a signed roadmap.** `roadmap` shows the order and the progress. `Needs` is a
-  hard order: a design is agreed only when what it needs is archived on main.
-- **Start the map from what exists.** One docs-only change; after that, components
+  hard order: a part is built only when what it needs is archived on main.
+- **Start from what exists.** One docs-only change gives the program its own folder; after that, components
   change with the code.
+- **One folder for each part is the usual case, not a must.** The same library in two languages, or two parts that are built together:
+  see [several places](../reference/system-map.md#when-a-component-isnt-simply-one-folder).
 - **Gates follow the change.** A sprint runs the gates of the components its
   files touch, their dependents, the users of changed contracts and the tools
   that support them, each in its own folder. The `project.md` gates cover
@@ -584,4 +628,4 @@ Step 9. Its progress came from the changes themselves.
 
 The rules behind each step are in the
 guides `specmaker guide system-map` and `specmaker guide roadmap`, and
-in the reference: [the system map](../reference/system-map.md) and [the roadmap](../reference/roadmap.md).
+in the reference: [components](../reference/system-map.md) and [the roadmap](../reference/roadmap.md).

@@ -1,6 +1,6 @@
 # Consistency review - round 1
 - Target: docs/design/decisions/baseline-session.md
-- Version: b2db9a5f0adaec91
+- Version: c35719b1d5b0955f
 - Mode: REVIEW | Model: (reviewer model) | Isolation: full
 - Verdict: PASS
 
@@ -8,7 +8,7 @@
 
 | Item | Mark | Reason |
 |---|---|---|
-| README.md#everything else | same | a placeholder; the page Notes now names what is missing |
+| index.md#everything else | same | a placeholder; the page Notes now names what is missing |
 
 ## Findings
 

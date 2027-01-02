@@ -36,6 +36,11 @@ Scenario: SESS-02.3 Idle session expires
   # the ID goes into the name: a tag doesn't reach the results file
 ```
 
+**A failed test stops the sprint,** whichever test it is. The gate fails even if its command says that all is well, and nobody can accept that.
+
+**The verifier looks at the tests too.** Its report has a row for each scenario: the line of the code that does it, the test, and whether that
+test is meaningful, so that it would fail if the code were wrong. A row that is missing, or points to code that isn't there, is refused.
+
 A scenario that only a person can check is accepted by name when the sprint is asked for
 approval: `--accept gap:SESS-02.3 "<how it was checked, and by whom>"`.
 
@@ -45,5 +50,5 @@ starts with `test_`, or ends in `test`, `tests`, `spec` or `steps` after a `.`, 
 
 ```bash
 specmaker trace idle-session-timeout              # this change's scenarios
-specmaker trace --capability identity/session     # all scenarios of the master; without --capability, of all pages
+specmaker trace --capability notes-api/identity/session     # all scenarios of the master; without --capability, of all pages
 ```

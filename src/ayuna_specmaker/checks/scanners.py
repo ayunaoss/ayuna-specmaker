@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from ..approvals.statement import approved, content, start_of
-from ..evidence.gates import security_gate
+from ..files import MANIFEST_RE
 from ..git.compare import Code
 from ..git.states import Repo
+from ..model.state import CODE
 from ..model.workspace import Change
+from ..system.charter import security_gate
 from ..util import Report
 
 NO_GATE = "no-gate"
@@ -17,11 +20,20 @@ IGNORE_FILE_RE = re.compile(r"(^|/)(\.[\w.-]*ignore|[\w.-]*\.ignore|\.?trivyigno
 
 def new_lines(repo: Repo, sprint: dict, code: Code, named: set[str]) -> dict[str, list[str]]:
     """Ignore file -> the lines that came with this sprint, or as early code before it. Each one hides something from a check."""
+    return _added(repo, sprint, code, lambda f: bool(IGNORE_FILE_RE.search(f)) or f in named)
+
+
+def dependency_lines(repo: Repo, sprint: dict, code: Code) -> dict[str, list[str]]:
+    """Manifest -> its new lines. A lock file only repeats them, at length."""
+    return _added(repo, sprint, code, lambda f: bool(MANIFEST_RE.search(f)) and not re.search(r"lock|\.sum$|resolved$", f.rsplit("/", 1)[-1], re.IGNORECASE))
+
+
+def _added(repo: Repo, sprint: dict, code: Code, wanted: Callable[[str], bool]) -> dict[str, list[str]]:
     began = start_of(sprint["began"])
     out, before = {}, {**repo.files(began.commit), **began.ahead}
     early = {f: content(x) for f, x in sprint["early"].items()}         # it was there before, and nobody has accepted it by name
     for f, x in {**early, **code}.items():
-        if x and (IGNORE_FILE_RE.search(f) or f in named):
+        if x and wanted(f):
             was = before.get(f)
             old = {" ".join(ln.split()) for ln in repo.run("cat-file", "blob", was.id).splitlines()} if was else set()
             lines = [" ".join(ln.split()) for ln in repo.run("cat-file", "blob", x.id).splitlines()]
@@ -40,7 +52,7 @@ def ignore_files(c: Change) -> set[str]:
 
 def security_gaps(c: Change, repo: Repo, sprint: dict, code: Code, rep: Report) -> dict[str, str]:
     """What a person accepts by name: that there is no security check, and each new line of the ignore file."""
-    if c.kind != "code":
+    if c.kind not in CODE:
         return {}
     gate = security_gate(c.ws)
     if not gate:

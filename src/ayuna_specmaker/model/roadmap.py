@@ -1,6 +1,6 @@
 """The roadmap: milestones, each with a table of features, in the order that the script works out (design 4.4).
 
-specmaker/roadmap.md is optional. Which signature covers a row is told in rows.py."""
+docs/design/roadmap.md is optional. Which signature covers a row is told in rows.py."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ import re
 from typing import NamedTuple
 
 from ..markdown import OPEN_BLOCK, scan, unclosed
+from ..shape import Shape
 from ..system.map import COMP_NAME_RE, NONE_VALUES
-from ..util import CHANGE_ID_RE, TABLE_RULE_RE, Report, find_cycle, read, table_cells, whole_number
+from ..util import CHANGE_ID_RE, Report, find_cycle, read, whole_number
 from .attempts import attempts, newest
 from .state import Row
 from .workspace import Workspace
@@ -20,10 +21,10 @@ COLUMNS = ("Feature", "What it gives", "Priority", "Needs", "Because", "Risk", "
 HEADER = "| " + " | ".join(COLUMNS) + " |\n" + "|---" * len(COLUMNS) + "|\n"
 PRIORITIES, RISKS = ("Must", "Should", "Could"), ("High", "Medium", "Low")      # what goes first stands first
 MOST_SPRINTS = 3
-LOOSE_RE = re.compile(r"^#{1,6}\s+\**Milestone\**\s*:", re.IGNORECASE)
-MILESTONE_RE = re.compile(r"^##\s+Milestone:\s*`?([^`]*?)`?\s*$")
-GOAL_RE = re.compile(r"^[-*]\s+\**Goal\**\s*:\**\s*(.*?)\s*$", re.IGNORECASE)
-FIELD_LIKE_RE = re.compile(r"^[-*]\s+\**([A-Za-z]+(?: [A-Za-z]+)?)\**\s*:(?!//)")       # a URL ('See https://...') is prose
+LOOSE_RE = re.compile(r"\**Milestone\**\s*:", re.IGNORECASE)
+MILESTONE_RE = re.compile(r"Milestone:\s*`?([^`]*?)`?")
+GOAL_RE = re.compile(r"\**Goal\**\s*:\**\s*(.*)", re.IGNORECASE)
+FIELD_LIKE_RE = re.compile(r"\**([A-Za-z]+(?: [A-Za-z]+)?)\**\s*:(?!//)")       # a URL ('See https://...') is prose
 
 
 class Feature(NamedTuple):
@@ -55,25 +56,26 @@ def parse_roadmap(text: str) -> tuple[list[Milestone], Report]:
     and can't be read is an error, because nobody would notice that it doesn't count."""
     rep, out = Report(), list[Milestone]()
     open_, goal_open, columns = False, False, list[str]()
-    for i, _, kind, _, line in scan(text):
-        if kind:
+    for x in scan(text):
+        i, line, shape = x.no, x.seen, x.shape
+        if x.kind:
             continue
-        if line.startswith("#"):
+        if shape.level:
             goal_open, columns = False, []
-            m = MILESTONE_RE.match(line)
-            if LOOSE_RE.match(line) and not m:
+            m = MILESTONE_RE.fullmatch(shape.title) if shape.level == 2 else None
+            if LOOSE_RE.match(shape.title) and not m:
                 rep.err(f"line {i}", f"'{line.strip()[:60]}' must read '## Milestone: <name>', or the milestone is not read")
-            elif open_ and re.match(r"#{3,}\s", line):
+            elif open_ and shape.level > 2:
                 rep.err(f"line {i}", f"heading '{line.strip()[:60]}' inside milestone '{out[-1].name}' would hide what follows from the checks")
             open_ = bool(m)
             out += [Milestone(m[1].strip(), i, "", ())] if m else []
         elif not open_:
-            if line.startswith("|") and table_cells(line)[0].lower() == "feature":
+            if shape.cells and shape.cells[0].lower() == "feature":
                 rep.err(f"line {i}", "a table of features stands under no '## Milestone: <name>'")
-        elif line.strip().startswith("|"):
+        elif shape.cells:
             goal_open = False
-            columns = _read_row(line, i, columns, out, rep)
-        elif m := GOAL_RE.match(line):
+            columns = _read_row(shape, i, columns, out, rep)
+        elif not shape.indent and (m := GOAL_RE.fullmatch(shape.entry)):
             if out[-1].goal:
                 rep.err(f"line {i}", f"milestone '{out[-1].name}' has two goals")
             out[-1], goal_open = out[-1]._replace(goal=none_or(m[1])), True
@@ -81,7 +83,7 @@ def parse_roadmap(text: str) -> tuple[list[Milestone], Report]:
             out[-1] = out[-1]._replace(goal=f"{out[-1].goal} {line.strip()}")
         else:
             goal_open, columns = False, columns if line.strip() else []
-            if m := FIELD_LIKE_RE.match(line):
+            if not shape.indent and (m := FIELD_LIKE_RE.match(shape.entry)):
                 rep.err(f"line {i}", f"'{m[1].strip()}' in milestone '{out[-1].name}' is not read: a milestone has '- Goal: ...' and "
                         f"a table with the columns {', '.join(COLUMNS)}")
     if never := unclosed(text):
@@ -89,16 +91,16 @@ def parse_roadmap(text: str) -> tuple[list[Milestone], Report]:
     return out, rep
 
 
-def _read_row(line: str, no: int, columns: list[str], out: list[Milestone], rep: Report) -> list[str]:
+def _read_row(shape: Shape, no: int, columns: list[str], out: list[Milestone], rep: Report) -> list[str]:
     """Adds the feature of a table line to the last milestone. Returns the columns of the table it is in."""
-    cells = [x.replace("\\|", "|") for x in table_cells(line)]
+    cells = shape.cells
     if not columns:
         if [x.lower() for x in cells] != [x.lower() for x in COLUMNS]:
             rep.err(f"line {no}", f"the table of features needs exactly the columns {', '.join(COLUMNS)}")
         elif out[-1].features:
             rep.err(f"line {no}", f"milestone '{out[-1].name}' has two tables of features; make it one")
         return list(COLUMNS)
-    if TABLE_RULE_RE.fullmatch(line.strip()):
+    if shape.rule:
         return columns
     if len(cells) != len(COLUMNS):
         rep.err(f"line {no}", f"this row has {len(cells)} cells instead of {len(COLUMNS)}")
@@ -112,7 +114,7 @@ def _read_row(line: str, no: int, columns: list[str], out: list[Milestone], rep:
 
 
 def living_roadmap(ws: Workspace) -> tuple[list[Milestone], Report]:
-    f = ws.root / ROADMAP_FILE
+    f = ws.design / ROADMAP_FILE
     return parse_roadmap(read(f)) if f.is_file() else ([], Report())
 
 
@@ -177,7 +179,11 @@ def check_roadmap(ws: Workspace) -> Report:
             _check_feature(where, f, features, rep)
     if ring := find_cycle({x: list(f.needs) for x, (_, f) in features.items()}):
         rep.err(ROADMAP_FILE, "features need each other: " + " -> ".join(ring))
-    if not ms and (ws.root / ROADMAP_FILE).is_file():
+    needed = {n for _, f in features.values() for n in f.needs}
+    for name, (_, f) in features.items():
+        if f.gives.strip("*_` ").lower().startswith("spike:") and name not in needed:
+            rep.warn(f"{ROADMAP_FILE} line {f.line}", f"no feature needs the spike '{name}': name it under Needs of each feature that its answer can change, so that it comes first")
+    if not ms and (ws.design / ROADMAP_FILE).is_file():
         rep.warn(ROADMAP_FILE, "no '## Milestone: <name>' blocks found")
     _warn_progress(ws, ms, rep)
     return rep

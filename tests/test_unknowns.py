@@ -55,7 +55,7 @@ class Register(unittest.TestCase):
         p = self.p
         p.run("new", "small", "--track", "lite")
         p.run("set", "small", "skip_specs", "true")
-        record(p, "small", {4: "One risk: clock skew.\n"})
+        record(p, "small", {4: "One risk: clock skew.\n", 5: "### Solution\nA new name.\n\nNo behaviour change: only names differ.\n"})
         self.assertNotIn("nknowns", p.run("check", "small", "record").stdout)
 
     def test_rows_are_validated(self) -> None:

@@ -61,6 +61,7 @@ The sprint passes if:
      it is declared as a deviation. So does another version than section 6 names.
    - **Suppressions:** report each new comment or setting that switches off a check in the
      code (a linter, a type checker, a scanner) as a Major.
+   - **No behaviour change:** if section 5 says so, any behaviour that a user or client can observe is a Blocker.
 5. **Scope:** compare `git diff --no-renames --name-only <base>` with the task file lists
    and the deviations. An undeclared file is a Blocker. So is anything that
    crosses a non-goal.

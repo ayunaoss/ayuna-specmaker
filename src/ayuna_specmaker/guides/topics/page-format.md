@@ -1,6 +1,6 @@
 # Section 8: the changes to the design
 
-It is the only source of the master: `archive` copies its blocks word for
+It is the only source of the master: the signature on the design copies its blocks word for
 word. So write the text as it is true **after** the change, in present tense.
 
 A **block** is a `###` heading with its text, under a `##` group. The groups
@@ -8,9 +8,10 @@ are fixed:
 
 | Page | Groups | Blocks |
 |---|---|---|
-| `README.md` | Overview; Structure; Cross-cutting; Technology and deployment; Key decisions; Not covered yet | Any number |
-| `components.md` | Shared paths; Components | See `guide system-map` |
-| `areas/<capability>.md` | Overview; Requirements; Data; Interfaces; Flows and errors | `Purpose` under Overview; requirements; any number in the others |
+| `index.md`, the overall design | Overview; Structure; Cross-cutting; Technology and deployment; Key decisions; Not covered yet | Any number |
+| `implementations.md` | Implementations | One for each place that builds components (`guide implementations`) |
+| `<component>/index.md` | Component; Overview; Structure | The block of the component (`guide system-map-page`); any number in the others |
+| `<component>/<capability>.md` | Overview; Requirements; Data; Interfaces; Flows and errors | `Purpose` under Overview; requirements; any number in the others |
 
 ````markdown
 ## 8. Changes to the design
@@ -21,7 +22,7 @@ are fixed:
 - Cross-cutting: N/A: uses the existing log format
 - Technology and deployment: N/A: nothing new
 
-## Page: areas/identity/session.md
+## Page: app-b/identity/session.md
 
 ## Overview
 
@@ -77,13 +78,14 @@ Change: added
 | `removed` | Instead of the text, a line `Reason: ...` and a line `Migration: ...` (`none` is an answer) |
 
 - **Correct what becomes untrue,** also on pages this change is not about. A second application makes
-  "One process" in `README.md` wrong, so that block is replaced too.
+  "One process" in `index.md` wrong, so that block is replaced too.
 - **No relative links in a block:** it is read in two places. Name the page, ID
   or decision instead. Web links are fine.
-- Never write `Last changed by` or `Known difference:`; those lines belong to
+- Never write `Last changed by`, `Signed, and not built yet:` or `Known difference:`; those lines belong to
   the script.
 - A heading is used once per page. A renamed requirement keeps its ID and is
   `modified`; any other renamed block is `removed` and `added`.
+- The first capability of a component comes with the page `<component>/index.md`.
 - A new capability needs its `Purpose` (at least 50 characters). To retire a
   capability, remove all blocks of its page.
 - A new project's master says "Everything else" under Not covered yet. Add

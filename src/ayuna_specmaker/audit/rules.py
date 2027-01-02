@@ -10,7 +10,7 @@ from ..model.backlog import parse_backlog
 from ..model.design_files import BUILDS
 from ..model.header import build_head
 from ..model.ledger import agreed_entries
-from ..model.record import record_path, split_record
+from ..model.record import record_file, split_record
 from ..model.workspace import Change
 from ..needs import unapproved
 from ..util import Report, read
@@ -48,7 +48,7 @@ def _check_finished(c: Change, rep: Report) -> None:
 
 
 def _check_header(c: Change, rep: Report) -> None:
-    f = record_path(c.ws, c.id)
+    f = record_file(c)
     if not f.is_file():
         rep.err("record", f"{f.relative_to(c.ws.project)} is missing: restore it from Git")
         return

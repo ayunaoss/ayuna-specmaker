@@ -28,6 +28,7 @@ from support import (
     sign,
     start,
     verify_sprint,
+    write_area,
 )
 
 CID = "session-expiry"
@@ -88,7 +89,7 @@ class Signed(Case):
         n = reviews(p, "the-plan")
         v = json.loads((p.change("the-plan") / f"reviews/design-r{n}.json").read_text())
         p.write(f"specmaker/changes/the-plan/reviews/accredit-r{n}-challenger.md",
-                report(v["fingerprint"], (), findings="### G1 [Major] Roles may wait\n- Evidence: record#3"))
+                report(v["fingerprint"], (), findings="### G1 [Major] Roles may wait\n- Evidence: doc:record#3\n- Breaks: G1"))
         self.assertIn("is open", self.out("ask", "the-plan", "design", ok=False))
         p.run("ledger", "the-plan", "--kind", "kept", "--ref", f"accredit-r{n}-challenger#G1", "the auditors want roles")
         sign(p, "design", cid="the-plan")
@@ -132,6 +133,7 @@ class Signed(Case):
     def test_a_feature_waits_until_what_it_needs_is_on_main(self) -> None:
         """Acceptance A21."""
         p = self.p
+        write_area(p, "base", "BASE")
         planned(p, "the-plan", roadmap(milestone("m1", row("words"), row("next", needs="words"))))
         p.sh("git checkout -q main && git merge -q feat && git checkout -q feat")
         p.run("new", "next", "--track", "lite", "--kind", "docs")
@@ -140,12 +142,19 @@ class Signed(Case):
         reviews(p, "next")
         self.assertIn("'words' was never started", self.out("ask", "next", "design", ok=False))
         docs_to_retro(p, "words", NO_TOPICS + on_page("a", requirement("A-01"), new=True))
-        self.assertIn("'words' isn't archived yet", self.out("ask", "next", "design", ok=False))
+        # a design may rely on one that is signed and not built yet; it is finished only after it
+        record(p, "next", {8: NO_TOPICS + on_page("b", requirement("B-01"), new=True)})
+        reviews(p, "next")
+        sign(p, "design", cid="next")
+        p.run("phase", "next", "retro")
+        p.write("specmaker/changes/next/retro.md", RETRO)
+        commit(p)
+        self.assertIn("'words' isn't archived yet", self.out("archive", "next", ok=False))
         p.run("archive", "words")
         commit(p)
-        self.assertIn("'words' is archived here, and not on main yet", self.out("ask", "next", "design", ok=False))
+        self.assertIn("'words' is archived here, and not on main yet", self.out("archive", "next", ok=False))
         p.sh("git checkout -q main && git merge -q feat && git checkout -q feat")
-        self.out("ask", "next", "design", ok=True)
+        self.out("archive", "next", ok=True)
 
     def test_the_master_changed_since_the_approval(self) -> None:
         p = self.p
@@ -160,11 +169,11 @@ class Signed(Case):
         p.run("phase", CID, "accredit")
         reviews(p)
         p.run("phase", CID, "scrum")
-        p.write(f"specmaker/changes/{CID}/backlog.md", BACKLOG.replace("AUTH-01.1, AUTH-01.2", "AUTH-01.1"))
+        p.write(f"specmaker/changes/{CID}/backlog.md", BACKLOG.replace("AUTH-01.1, AUTH-01.2", "AUTH-01.1").replace("Build, D1", "Build"))
         commit(p)
         p.run("phase", CID, "sprint", "--agreed", "yes")
         commit(p)
-        page = p.tmp / "docs/design/areas/identity/session.md"
+        page = p.tmp / "docs/design/app/identity/session.md"
         page.write_text(page.read_text().replace("SHALL end idle", "SHALL always end idle"))
         commit(p)
         self.assertIn("changed since the design was approved", self.out("sprint-start", CID, "1", ok=False))
@@ -185,7 +194,7 @@ class Kinds(Case):
         self.assertIn("### Requirement: [AUTH-01]", (p.change() / "aside.md").read_text())
         self.assertFalse((p.change() / "backlog.md").exists())
         self.assertNotIn("has no section", self.out("check", CID, "record"))
-        self.assertIn("kind must be code, docs, roadmap, spike", self.out("set", CID, "kind", "epic", ok=False))
+        self.assertIn("kind must be code, design, build, docs, roadmap, spike", self.out("set", CID, "kind", "epic", ok=False))
         self.assertIn("it is roadmap already", self.out("set", CID, "kind", "roadmap", ok=False))
 
     def test_a_kind_stands_once_something_is_approved(self) -> None:
@@ -265,6 +274,7 @@ class Spikes(Case):
         commit(p, "archived")
         p.sh("git checkout -q main && git merge -q feat && git checkout -q feat")
         self.assertIn("the spike 'spike-parser' ended unclear", self.needs_it(ok=False))
+        p.run("ledger", "import", "--kind", "fix", "--ref", "U1", "assume it for now")
         self.needs_it("| ID | Unknown | Affects | Class | Answer |\n|---|---|---|---|---|\n"
                       "| U1 | Does it stream (spike-parser)? | B-01 | assume | Yes; tripwire: memory over 1 GB |\n")
 
@@ -283,7 +293,7 @@ class Spikes(Case):
     def test_a_spike_changes_no_product_code_and_has_a_limit(self) -> None:
         p = self.p
         spike(p)
-        self.assertIn("m1-answers", (p.tmp / "specmaker/roadmap.md").read_text())         # its row came with it
+        self.assertIn("m1-answers", (p.tmp / "docs/design/roadmap.md").read_text())         # its row came with it
         answered(p)
         p.write("src/x.py", "x = 1\n")
         commit(p)
@@ -292,7 +302,7 @@ class Spikes(Case):
         p.sh("git rm -q src/x.py && git commit -qm back")
         verify_sprint(p, cid="spike-parser")
         told = max((p.change("spike-parser") / "reviews/instructions").glob("sprint-01-*.md"), key=lambda x: x.stat().st_mtime_ns)
-        self.assertIn("- specmaker/roadmap.md\n", told.read_text())
+        self.assertIn("- docs/design/roadmap.md\n", told.read_text())
         f = p.record("spike-parser")
         good = f.read_text()
         f.write_text(good.replace("Result: streams", "Result: maybe"))

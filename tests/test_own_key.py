@@ -106,7 +106,7 @@ class OwnKey(unittest.TestCase):
         named = ["approvers", "add", "--name", "Alex", "--key", f"{self.key}.pub", "--principal"]
         forked.run([*named, "new@example.com"], self.p.tmp, self.env)
         forked.run(["approvers", "end", "--principal", "alex@example.com", "--date", "2026-01-01"], self.p.tmp, self.env)
-        self.assertNotIn("signing key", dialogue(self.p, self.env, "init", answers=[])[1])
+        self.assertNotIn("signing key", dialogue(self.p, self.env, "init", "--repository", "none yet", answers=[])[1])
         self.assertIn("already present", forked.run([*named, "new@example.com"], self.p.tmp, self.env).stdout)
         self.assertIn("isn't registered again", forked.run([*named, "alex@example.com"], self.p.tmp, self.env).stderr)
 
@@ -124,7 +124,7 @@ class OwnKey(unittest.TestCase):
 
     def other_list(self) -> Path:
         self.p.sh("mkdir -p specmaker")
-        forked.run(["init"], self.p.tmp, self.env)
+        forked.run(["init", "--repository", "none yet"], self.p.tmp, self.env)
         forked.run(["approvers", "add", "--principal", "a@example.com", "--name", "A", "--key", str(self.ssh / "work_sketch.pub")], self.p.tmp, self.env)
         return self.list
 
@@ -195,21 +195,21 @@ class OwnKey(unittest.TestCase):
         self.assertFalse(self.list.exists())
 
     def test_init_offers_it_last(self) -> None:
-        code, out = dialogue(self.p, self.env, "init", answers=[("Set up your signing key now?", "y"), *WHO, *NEW])
+        code, out = dialogue(self.p, self.env, "init", "--repository", "none yet", answers=[("Set up your signing key now?", "y"), *WHO, *NEW])
         self.assertEqual(code, 0, out)
         self.assertLess(out.index("workspace ready"), out.index("Set up your signing key"))
         self.assertEqual(len(parse_signers(self.list)), 1)
-        self.assertNotIn("signing key now", dialogue(self.p, self.env, "init", answers=[])[1])
+        self.assertNotIn("signing key now", dialogue(self.p, self.env, "init", "--repository", "none yet", answers=[])[1])
 
     def test_your_first_change_shows_what_init_prints(self) -> None:
         """docs/first-change.md is the first thing a newcomer compares with the screen."""
         self.env["SPECMAKER_ALLOWED_SIGNERS"] = str(self.home / ".config/specmaker/allowed_signers")
         self.p.sh("git config user.name 'Alex Chen' && git config user.email alex@example.com")
         out = dialogue(self.p, self.env, "init", "--tools", "claude",
-                       answers=[("[y/N]", "y"), ("signing key now?", "y"), ("[Alex Chen]", ""), ("[alex@example.com]", ""), *NEW])[1]
+                       answers=[("none yet", "https://git.example.com/acme/my-project.git"), ("[y/N]", "y"), ("signing key now?", "y"), ("[Alex Chen]", ""), ("[alex@example.com]", ""), *NEW])[1]
         shown = [ln.rstrip() for ln in out.replace(str(self.home), "~").replace(str(self.p.tmp.resolve()), "~/my-project").splitlines()]
         page = (Path(__file__).resolve().parent.parent / "docs/first-change.md").read_text()
-        blocks = [b for b in re.findall(r"```text\n(.*?)```", page, re.DOTALL) if b.startswith(("created", "Your decisions"))]
+        blocks = [b for b in re.findall(r"```text\n(.*?)```", page, re.DOTALL) if b.startswith(("URL of", "Your decisions"))]
         self.assertEqual(len(blocks), 2)
         for b in blocks:
             rest = iter(shown)
@@ -218,18 +218,18 @@ class OwnKey(unittest.TestCase):
     def test_init_offers_it_to_a_second_person(self) -> None:
         other = Path(f"{self.other_key(WORDS, 'colleague')}.pub")
         forked.run(["approvers", "add", "--principal", "kim@example.com", "--name", "Kim", "--key", str(other)], self.p.tmp, self.env)
-        code, out = dialogue(self.p, self.env, "init", answers=[("Set up your signing key now?", "y"), *WHO, *NEW])
+        code, out = dialogue(self.p, self.env, "init", "--repository", "none yet", answers=[("Set up your signing key now?", "y"), *WHO, *NEW])
         self.assertEqual(code, 0, out)
         self.assertEqual([a.id for a in parse_signers(self.list)], ["kim@example.com", "alex@example.com"])
 
     def test_init_takes_no_for_an_answer(self) -> None:
-        code, out = dialogue(self.p, self.env, "init", answers=[("Set up your signing key now?", "n")])
+        code, out = dialogue(self.p, self.env, "init", "--repository", "none yet", answers=[("Set up your signing key now?", "n")])
         self.assertEqual(code, 0, out)
         self.assertIn("specmaker approvers add", out)
         self.assertFalse(self.ssh.exists())
-        code, out = dialogue(self.p, self.env, "init", answers=[("Set up your signing key now?", "\x03")])
+        code, out = dialogue(self.p, self.env, "init", "--repository", "none yet", answers=[("Set up your signing key now?", "\x03")])
         self.assertEqual((code, "Traceback" in out), (0, False), out)
-        self.assertIn("next: each approver", forked.run(["init"], self.p.tmp, self.env).stdout)     # and without a terminal
+        self.assertIn("next: each approver", forked.run(["init", "--repository", "none yet"], self.p.tmp, self.env).stdout)     # and without a terminal
 
 
 if __name__ == "__main__":

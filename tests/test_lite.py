@@ -30,6 +30,7 @@ CID = "session-expiry"
 C = f"specmaker/changes/{CID}"
 SECTIONS = {8: CHANGES}
 
+BACKLOG, TICKED = (x.replace("Build, D1", "Build") for x in (BACKLOG, TICKED))        # a lite record without a decision
 
 def to_scrum(p: Project) -> None:
     start(p)
@@ -74,12 +75,14 @@ class Lite(unittest.TestCase):
         self.assertFalse((p.change() / "approvals").exists())
         commit(p)
         p.run("sprint-start", CID, "1")
-        built(p)
+        built(p, backlog=TICKED)
         out = p.run("ask", CID, "sprint", "1").stdout
         for text in ("and with it the design", "agreed in chat on", "added AUTH-01", "New dependencies or services: none", "sprint 1: S1 (M",
                      "a person reads the code of S1 (M)"):
             self.assertIn(text, out)
-        sign(p, "sprint", "1")
+        said = sign(p, "sprint", "1").stdout
+        self.assertIn("1 design file(s) are locked", said)
+        self.assertIn("docs/design/ shows this design now", said)
         s = json.loads((p.change() / "approvals/001-sprint.json").read_text())
         self.assertEqual((list(s["design"]["lock"]), s["sprint"]["n"]), (["record"], 1))
         self.assertIn("reviews/design-r1-accreditation.md", s["files"])
@@ -94,7 +97,7 @@ class Lite(unittest.TestCase):
     def test_what_needs_the_full_track(self) -> None:
         p = self.p
         two = BACKLOG.replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | More | S2 | 2 |").replace(
-            "\n## Sprint Plan", "\n#### S2 - As a user, I want x\n- **Design**: Build\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
+            "\n## Sprint Plan", "\n#### S2 - As a user, I want x\n- **Design**: Build\n- **Priority**: Must\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
         self.p.write(f"{C}/backlog.md", two)
         self.assertIn("more than one sprint", self.refused("phase", CID, "sprint", "--agreed", "yes"))
         p.write(f"{C}/backlog.md", BACKLOG)
@@ -139,6 +142,7 @@ class Lite(unittest.TestCase):
     def test_weaker_items_and_early_code_are_accepted_by_name(self) -> None:
         p = self.p
         record(p, sections={8: CHANGES.replace("30 minutes after", "60 minutes after")})
+        p.run("ledger", CID, "--kind", "fix", "--ref", "AUTH-01, AUTH-01.1", "the user wants it so")
         reviews(p, mark="weaker")
         p.write("src/session.py", "early = 1\n")
         commit(p)
@@ -151,7 +155,7 @@ class Lite(unittest.TestCase):
         self.assertIn(": keep it]", said)
         commit(p)
         p.run("sprint-start", CID, "1")
-        built(p)
+        built(p, backlog=TICKED)
         self.assertIn("accepted as weaker: AUTH-01 - an hour is fine", p.run("ask", CID, "sprint", "1").stdout)
 
     def test_the_agreement_cannot_be_edited(self) -> None:
@@ -170,7 +174,7 @@ class Lite(unittest.TestCase):
         p = ready(agreed)
         self.addCleanup(p.cleanup)
         p.run("sprint-start", CID, "1")
-        built(p)
+        built(p, backlog=TICKED)
         sign(p, "sprint", "1", reject="wrong", wrong="design")
         p.run("amend", CID, "--reason", "20")
         record(p, sections={8: CHANGES.replace("30 minutes after", "20 minutes after")})
@@ -188,7 +192,7 @@ class Lite(unittest.TestCase):
         p = ready(agreed)
         self.addCleanup(p.cleanup)
         p.run("sprint-start", CID, "1")
-        built(p)
+        built(p, backlog=TICKED)
         sign(p, "sprint", "1")
         p.run("cr", "add", CID, "--title", "t", "--by", "PM")
         sign(p, "request", "CR-001", "--outcome", "amend", "--reason", "r")
@@ -202,7 +206,7 @@ class Lite(unittest.TestCase):
         commit(p)
         p.run("audit", "--allow-unsigned")
         p.run("sprint-start", CID, "1")
-        built(p)
+        built(p, backlog=TICKED)
         sign(p, "sprint", "1")
         p.run("audit", "--allow-unsigned")
 

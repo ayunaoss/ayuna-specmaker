@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import re
+from functools import cache
 from pathlib import Path
 
+from .markdown import scan
 from .util import TEMPLATES, die, read
 
 GUIDES = Path(__file__).resolve().parent / "guides"
 FORMS = {"probe-template": "probe.md", "backlog-template": "backlog.md", "retro-template": "retro.md", "retro-lite-template": "retro-lite.md",
-         "ci-github": "ci-github.yml"}
+         "ci": "ci.sh"}
 
 
 def topics() -> dict[str, list[str]]:
@@ -29,3 +32,10 @@ def guide(name: str) -> str:
 
 def listing() -> str:
     return "\n".join(f"{kind}: {', '.join(names)}" for kind, names in topics().items())
+
+
+@cache
+def rules_of(lens: str) -> tuple[int, ...]:
+    """The numbers of the rules in the guide of a reviewer, which a finding names as `rule:<reviewer>-<n>`."""
+    texts = [read(f) for f in (GUIDES / "reviewers" / f"{x}.md" for x in (lens, f"{lens}-spike")) if f.is_file()]
+    return tuple(int(m[1]) for text in texts for x in scan(text) if not x.kind and (m := re.match(r"(\d+)\.\s", x.text)))

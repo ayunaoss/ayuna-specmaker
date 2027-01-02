@@ -3,21 +3,20 @@ everything that names the feature follows its newest attempt (design 3.6)."""
 
 from __future__ import annotations
 
-import json
 import re
 from typing import NamedTuple
 
-from ..util import STATE_FILE, read
+from .archived import archived_changes
+from .building import only_designed
 from .header import FINISHED
 from .oldrecords import load_old, old_status
 from .workspace import Workspace
 
-ARCHIVE_DIR_RE = re.compile(r"\d{4}-\d{2}-\d{2}-(.+)")
-
 
 class Attempt(NamedTuple):
     id: str
-    state: str              # active, archived, dropped, or old: a record that was never built, from a former workspace
+    state: str              # active, archived, designed (its design is finished, and nothing built it yet), dropped, or old: a record that was
+                            # never built, from a former workspace
     folder: str = ""        # in the archive
     phase: str = ""
 
@@ -27,25 +26,6 @@ class Attempt(NamedTuple):
         return int(m.group(1)) if m else 1
 
 
-def archived_changes(ws: Workspace) -> list[tuple[str, str, dict]]:
-    """(change ID, folder, state) of all archived changes. The ID comes from change.json, because a folder may have
-    been renamed; an unreadable one falls back to the folder's name."""
-    out = []
-    for d in sorted(ws.archive.iterdir()) if ws.archive.is_dir() else []:
-        if not (d / STATE_FILE).is_file():
-            continue
-        try:
-            state = json.loads(read(d / STATE_FILE))
-        except (OSError, ValueError):
-            state = None
-        state = state if isinstance(state, dict) else {}
-        cid, m = state.get("id"), ARCHIVE_DIR_RE.fullmatch(d.name)
-        cid = cid if isinstance(cid, str) and cid else m.group(1) if m else ""
-        if cid:
-            out.append((cid, d.name, state))
-    return out
-
-
 def attempts(ws: Workspace) -> dict[str, list[Attempt]]:
     """Feature -> its attempts, the newest last."""
     out: dict[str, list[Attempt]] = {}
@@ -53,9 +33,10 @@ def attempts(ws: Workspace) -> dict[str, list[Attempt]]:
         status = old_status(e)
         state = "archived" if status in FINISHED else "dropped" if e.get("dropped") or status == "Dropped" else "old"
         out.setdefault(str(e.get("feature") or cid), []).append(Attempt(cid, state))
+    waiting = only_designed(ws)
     for cid, folder, state in archived_changes(ws):
         out.setdefault(state.get("attempt_of") or cid, []).append(
-            Attempt(cid, "dropped" if state.get("dropped") else "archived", folder))
+            Attempt(cid, "dropped" if state.get("dropped") else "designed" if cid in waiting else "archived", folder))
     for cid in ws.change_ids():
         c = ws.change(cid)
         out.setdefault(c.feature, []).append(Attempt(cid, "active", phase=c.phase))

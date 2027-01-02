@@ -1,6 +1,6 @@
 # Changes to review: idle-session-timeout, round 2
 
-- Version: 31023af5b77f265a
+- Version: 1880dcacd81e1ddf
 
 Copy this table into your report under `## Changes`. Mark each item `same`, `stronger` or `weaker`, with a reason. Weaker: it promises, protects or checks less than any text shown for it below.
 
@@ -8,8 +8,8 @@ Copy this table into your report under `## Changes`. Mark each item `same`, `str
 |---|---|---|
 | SESS-02 | | |
 | SESS-02.1 | | |
-| areas/identity/session.md#session | | |
-| areas/identity/session.md#sessionstore | | |
+| notes-api/identity/session.md#session | | |
+| notes-api/identity/session.md#sessionstore | | |
 
 ## SESS-02 (changed)
 
@@ -18,6 +18,8 @@ Copy this table into your report under `## Changes`. Mark each item `same`, `str
     ### Requirement: [SESS-02] Session validity
     
     The system SHALL accept a session token until the user signs out.
+    
+    <!-- code:src/notes/session.py:27 -->
 
 **This version:**
 
@@ -42,7 +44,7 @@ Copy this table into your report under `## Changes`. Mark each item `same`, `str
     - **THEN** the request is accepted as that user
     - **AND** the idle period starts again from this request
 
-## areas/identity/session.md#session (changed)
+## notes-api/identity/session.md#session (changed)
 
 **The master now:**
 
@@ -66,7 +68,7 @@ Copy this table into your report under `## Changes`. Mark each item `same`, `str
     | `created_at` | datetime (UTC, aware) | Time of sign-in; never changes |
     | `last_seen` | datetime (UTC, aware) | Time of the last successful `validate()` |
 
-## areas/identity/session.md#sessionstore (changed)
+## notes-api/identity/session.md#sessionstore (changed)
 
 **The master now:**
 

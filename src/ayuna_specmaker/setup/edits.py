@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import NamedTuple
 
-from ..model.workspace import Workspace
+from ..model.workspace import Workspace, setting_line
 from ..util import read
 
 
@@ -153,3 +153,22 @@ def write(ws: Workspace, e: Edit) -> str:
         (e.path / "SKILL.md").write_text(e.copy, encoding="utf-8")
         return f"created {name} as a copy, because this system refused the link"
     return f"created {name} -> {e.link}"
+
+
+def put(text: str, heading: str, label: str, value: str) -> str:
+    """project.md with this setting, which a new one gets under `## <heading>`."""
+    entry = f"- {label}: {value}".rstrip()
+    # a line inside a comment is no setting, so only the first one outside counts
+    spans = [m.span() for m in re.finditer(r"<!--.*?-->", text, re.DOTALL)]
+
+    def first(pattern: str) -> re.Match | None:
+        return next((m for m in re.finditer(pattern, text) if not any(a <= m.start() < b for a, b in spans)), None)
+
+    if hit := first(setting_line(label)):
+        return text[:hit.start()] + entry + text[hit.end():]
+    if m := first(rf"(?m)^## {heading}[ \t]*$"):
+        end = next((x.start() for x in re.finditer(r"(?m)^## ", text) if x.start() > m.end() and not any(a <= x.start() < b for a, b in spans)), len(text))
+        lines = [x for x in re.finditer(r"(?m)^[-*] .*$", text) if m.end() < x.start() < end and not any(a <= x.start() < b for a, b in spans)]
+        at = lines[-1].end() if lines else m.end()
+        return text[:at] + ("\n" if lines else "\n\n") + entry + (text[at:] or "\n")
+    return text.rstrip() + f"\n\n## {heading}\n\n{entry}\n"

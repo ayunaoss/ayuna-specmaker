@@ -39,7 +39,7 @@ COSTLY = ("### D1: Keep it in the cookie store\n- Why: x\n- Decided by: Ravi\n- 
 
 
 def key_decision(names: str) -> str:
-    return f"\n## Page: README.md\n\n## Key decisions\n\n### Sessions\nChange: added\n\nKept in the cookie store ({names}).\n"
+    return f"\n## Page: index.md\n\n## Key decisions\n\n### Sessions\nChange: added\n\nKept in the cookie store ({names}).\n"
 ROW = "| AUTH-01 | G1 | Sessions never end | None found in the code | Kept |\n"
 
 
@@ -115,11 +115,13 @@ class FullRecord(RecordCase):
     def test_six_topics_are_answered(self) -> None:
         for line in CHANGES.split("\n\n")[0].splitlines():
             topic = line[2:].split(":")[0]
+            if topic == "Structure":
+                continue                    # the block of the component answers it
             self.refused({8: CHANGES.replace(line + "\n", "").replace(line, "")}, f"section 8 doesn't answer '{topic.lower()}'")
         self.refused({8: CHANGES.replace("N/A: nothing new", "N/A", 1)}, "'cross-cutting: N/A' needs the reason")
         self.refused({8: "- Colours: N/A: none\n" + CHANGES}, "'colours' is no topic")
         self.fine({8: CHANGES.replace("- Data: N/A: the session keeps its fields\n", "")
-                   + "\n## Page: areas/identity/session.md\n\n## Data\n\n### Session\nChange: added\n\nHas `last_seen`.\n"})
+                   + "\n## Page: app/identity/session.md\n\n## Data\n\n### Session\nChange: added\n\nHas `last_seen`.\n"})
 
     def test_blocks_are_read_in_two_places(self) -> None:
         for text, says in (("see [the code](../src/x.py)", "relative link"), ("![d](d.png)", "relative link"),
@@ -131,22 +133,24 @@ class FullRecord(RecordCase):
 
     def test_blocks_fit_the_pages(self) -> None:
         page = "\n## Page: {0}\n\n## {1}\n\n### X\nChange: added\n\nText.\n"
-        for where, group, says in (("notes.md", "Overview", "is no page of the master"), ("areas/A_B.md", "Data", "is no page of the master"),
+        for where, group, says in (("notes.md", "Overview", "is no page of the master"), ("app/A_B.md", "Data", "is no page of the master"),
                                    ("decisions/x.md", "Data", "is no page of the master"),
                                    ("../README.md", "Overview", "is no page of the master"),
-                                   ("README.md", "Requirements", "is no group of README.md"),
-                                   ("areas/identity/session.md", "Requirements", "requirements, and only they"),
-                                   ("areas/identity/token.md", "Data", "needs the block 'Purpose'")):
+                                   ("index.md", "Requirements", "is no group of index.md"),
+                                   ("decisions/index.md", "Overview", "no component is called"),
+                                   ("app/contracts/api.md", "Data", "is no page of the master"),
+                                   ("app/identity/session.md", "Requirements", "requirements, and only they"),
+                                   ("app/identity/token.md", "Data", "needs the block 'Purpose'")):
             self.refused({8: CHANGES + page.format(where, group)}, says)
-        self.refused({8: CHANGES + page.format("README.md", "Structure") * 2}, "is changed twice")
+        self.refused({8: CHANGES + page.format("index.md", "Structure") * 2}, "is changed twice")
         self.refused({8: CHANGES.replace("Change: added\n", "", 1)}, "needs the line 'Change: added'")
-        self.refused({8: CHANGES + page.format("README.md", "Structure").replace("Text.", "")}, "has no text")
+        self.refused({8: CHANGES + page.format("index.md", "Structure").replace("Text.", "")}, "has no text")
 
     def test_links_of_the_other_sections_stay_inside_the_design(self) -> None:
         for target, says in (("../../../src/x.py", "leaves docs/design/"), ("/etc/x", "leaves docs/design/"),
-                             ("../areas/nope.md", "leads to no page"), ("x.md", "leads to no page")):
+                             ("../app/nope.md", "leads to no page"), ("x.md", "leads to no page")):
             self.refused({2: f"Touches [this]({target}).\n"}, says)
-        self.fine({2: "Touches [the master](../README.md#x), [itself](session-expiry.md) and [a site](https://example.com).\n"})
+        self.fine({2: "Touches [the master](../index.md#x), [itself](session-expiry.md) and [a site](https://example.com).\n"})
 
     def test_form(self) -> None:
         self.refused({2: "x\n\n## Notes\nx\n"}, "'## Notes' is no section of a record")
@@ -154,7 +158,7 @@ class FullRecord(RecordCase):
         self.refused({5: FULL[5] + "\n```text\nnever closed\n"}, "never closed")
         out = self.errors({2: "word " * (WORDS[2] + 1) + "\n", 7: FULL[7].replace("One phase.", "TBD")})
         self.assertIn(f"section 2 has {WORDS[2] + 1} words (limit {WORDS[2]})", out)
-        self.assertIn("looks like an unresolved placeholder: TBD", out)
+        self.assertIn("(section 7) leaves something open: 'TBD'", out)
 
     def test_only_the_script_writes_the_header(self) -> None:
         f = self.p.record()
@@ -173,7 +177,7 @@ class FullRecord(RecordCase):
         def rows() -> dict[str, str]:
             return read_head(f.read_text())[1]
         self.assertEqual(rows(), {"Status": "Draft", "Kind": "code", "Feature": "session-expiry"})
-        p.write("specmaker/roadmap.md", roadmap(milestone("m1-login", row("session-expiry"))))
+        p.write("docs/design/roadmap.md", roadmap(milestone("m1-login", row("session-expiry"))))
         p.run("phase", "session-expiry", "accredit")
         reviews(p)
         body = f.read_text().split("## 1.")[1]
@@ -238,7 +242,7 @@ class LiteRecord(RecordCase):
             self.refused({**good, n: ""}, "section 6 lists no decision" if n == 6 else f"section {n} ({SECTIONS[n]}) is empty")
         blank = parse_record((PACKAGE / "templates/record-lite.md").read_text())
         self.refused({**good, 6: blank.text(6)}, "section 6 lists no decision")                    # as the template has it
-        self.refused({**good, 8: good[8].replace("- Structure: N/A: nothing moves\n", "")}, "doesn't answer 'structure'")
+        self.refused({**good, 8: good[8].replace("- Interfaces: N/A: no contract changes\n", "")}, "doesn't answer 'interfaces'")
         self.fine({**good, 6: "### D1: x\n- Why: y\n- Decided by: Ravi\n- Costly to reverse: no\n\n" + NAMED_LINES})
         self.refused({**good, 6: "### D1: x\n- Why: y\n- Decided by: Ravi\n\n" + NAMED_LINES}, "D1 needs '- Costly to reverse: ...'")
         self.refused({**good, 6: "### D1: x\n- Why: y\n- Decided by: Ravi\n- Costly to reverse: maybe\n\n" + NAMED_LINES}, "must say yes or no")
@@ -276,18 +280,18 @@ class Pages(unittest.TestCase):
         page = ("# a/b\n\n## Overview\n\n### Purpose\n\nText.\n\n```text\n### Not a block\n## Data\n```\n\n"
                 "Known difference: the limit is 20, not 30\n\nKnown difference: no log\n\nLast changed by [x](../../decisions/x.md)\n\n"
                 "## Data\n\n### Table\n\n| a | b |\n|---|---|\n| 1 | 2 |\n")
-        got, odd = read_page("areas/a/b.md", page)
+        got, odd = read_page("app/a/b.md", page)
         self.assertEqual(odd, [])
         self.assertEqual([(b.key, b.known, b.by) for b in got.blocks],
                          [("purpose", ("the limit is 20, not 30", "no log"), "x"), ("table", (), "")])
-        self.assertEqual(write_page("areas/a/b.md", got), page)
+        self.assertEqual(write_page("app/a/b.md", got), page)
 
     def test_what_would_be_lost_is_reported(self) -> None:
         good = "# a\n\n## Overview\n\n### Purpose\n\nText.\n"
         for bad, says in ((good.replace("# a\n", ""), "must start with a '# ' title"), (good + "\n## Other\n\n### X\n\ny\n", "no group"),
                           (good + "\n## Overview\n\n### X\n\ny\n", "out of order or here twice"),
                           (good + "\n### purpose\n\ny\n", "twice"), (good.replace("### P", "Loose.\n\n### P"), "in no block")):
-            self.assertIn(says, str(read_page("areas/a.md", bad)[1]), bad)
+            self.assertIn(says, str(read_page("app/a.md", bad)[1]), bad)
 
     def test_header_cells(self) -> None:
         rows = {"Status": "Draft", "Reason": "a | b\nc"}
@@ -310,11 +314,11 @@ class MasterLint(unittest.TestCase):
         page.write_text(good.replace("Behaviour of a,", "See [b](b.md). Behaviour of a,"))
         self.assertIn("leads to no page or record", lint())
         page.write_text(good)
-        p.write("docs/design/areas/b.md", good.replace("# a", "# b", 1))
+        p.write("docs/design/app/b.md", good.replace("# a", "# b", 1))
         out = lint()
         self.assertIn("[A-01] is defined more than once", out)
-        self.assertIn("the list of pages at its end is not up to date", out)
-        (p.tmp / "docs/design/areas/b.md").unlink()
+        self.assertIn("the list at its end is not up to date", out)
+        (p.tmp / "docs/design/app/b.md").unlink()
         p.write("docs/design/decisions/stray.md", write_head("Stray", {"Status": "Built"}) + "## 1. Why\n\nx\n")
         self.assertIn("belongs to no change of this workspace", lint())
         self.assertIn("FAIL  design", p.run("doctor", ok=False).stdout)
@@ -330,7 +334,7 @@ class MasterLint(unittest.TestCase):
         p.run("new", "back", "--track", "lite")
         record(p, "back", {8: NO_TOPICS + on_page("a", requirement("A-01"))})
         self.assertIn("[A-01] was removed by trim, and its ID is never used again", p.run("check", "back", "record", ok=False).stdout)
-        self.assertEqual(json.loads(p.run("design", "--json").stdout)["a"][0]["id"], "A-02")
+        self.assertEqual(json.loads(p.run("design", "--json").stdout)["app/a"][0]["id"], "A-02")
 
 
 if __name__ == "__main__":

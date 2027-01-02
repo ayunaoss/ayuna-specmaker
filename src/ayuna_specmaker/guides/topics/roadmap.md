@@ -2,9 +2,9 @@
 
 A milestone is the **epic**, and each feature is one change (`guide sizing`). A roadmap is needed
 when an idea takes several changes, or when one change needs another. Without
-`specmaker/roadmap.md` nothing on this page applies. It works with or without a system map.
+`docs/design/roadmap.md` nothing on this page applies.
 
-## The file: `specmaker/roadmap.md`
+## The file: `docs/design/roadmap.md`
 
 ```markdown
 # Roadmap
@@ -39,7 +39,7 @@ stays in ideate until it is signed:
 
 1. The ideate conversation, impact first. Fill sections 1 to 5 of the record: what all
    features share. Section 3 has a row for each feature too.
-2. Write the features into `specmaker/roadmap.md`. `roadmap --lint` checks the file.
+2. Write the features into `docs/design/roadmap.md`. `roadmap --lint` checks the file.
 3. The challenger reviews both (`guide challenge`).
 4. `ask <id> design`: the user sees the features, their order and the total number of
    sprints, and signs. A rejection stays in ideate.
@@ -61,15 +61,16 @@ the rows of other open changes. Dropping it leaves its rows in force: a `roadmap
 them out. A row that no signature covers can't be started, and a design with more sprints than its row
 is refused: raise the row, and `sign` shows it.
 
-- A design may be drafted at any time, but it is approved only when everything it needs is
-  archived on main, and not dropped.
+- A design is approved only when everything it needs is signed and not dropped, and each spike is archived on
+  main. Its sprints start only when all of it is archived on main.
+- A feature can be designed and built in two changes (`guide building`).
 - A lite change needs a row only if it needs another change, or another needs it.
 - A row keeps its feature id: after `new <id> --again`, the newest attempt counts, with
   the kind that it had.
 
 ## Progress
 
-`roadmap` (`--json` for tools) shows each feature as planned, active, archived or dropped. A
+`roadmap` (`--json` for tools) shows each feature as planned, active, designed (signed and waiting for its `build` change), archived or dropped. A
 milestone is done when all its features are archived; the first open one is current. A
 dropped feature holds its milestone open: start it again, or take the row out. It warns
 when work runs ahead of an open milestone, and when an active change is in none.

@@ -6,15 +6,16 @@ import hashlib
 import re
 
 from ..util import Report, read, sha256
-from .record import WHERE, body_digest, record_path
+from .record import WHERE, body_digest, record_file
+from .state import CODE
 from .workspace import Change
 
-BUILDS = ("code", "spike")             # the kinds that have a plan and a sprint
+BUILDS = (*CODE, "spike")             # the kinds that have a plan and a sprint
 
 
 def design_digests(change: Change) -> dict[str, str]:
     """Name -> fingerprint. The header isn't part of it: the script writes that."""
-    f = record_path(change.ws, change.id)
+    f = record_file(change)
     out = {WHERE: body_digest(read(f), change.kind == "spike")} if f.is_file() else {}
     files = sorted(change.p("probes").glob("*.md"))      # the answers the reviewers relied on, not the probe code
     files += sorted(x for x in change.p("contracts").rglob("*") if x.is_file())

@@ -1,19 +1,20 @@
 # Verifier review - sprint 2
 - Target: sprint 2 (S2); docs/design/decisions/idle-session-timeout.md
-- Code: 931cb3040e85e55d
+- Code: 7ebbec3945d7de7e
 - Mode: VERIFY | Model: (reviewer model) | Isolation: full
 - Verdict: PASS-WITH-NOTES
 
 | Scenario | Implemented at | Test | Test is meaningful | Result |
 |---|---|---|---|---|
-| SESS-03.1 | src/notes/session.py:validate (lifetime check first) | test_absolute_lifetime_ends_active_session__SESS_03_1 | yes: stays active (never idle 30 min), crosses 12 h, asserts reason | pass |
+| SESS-03.1 | code:src/notes/session.py:44 (lifetime check first) | test_absolute_lifetime_ends_active_session__SESS_03_1 | yes: stays active (never idle 30 min), crosses 12 h, asserts reason | passed |
 
 ## Design conformance
 
 | Design says | Source | Built at | Result |
 |---|---|---|---|
-| 12 hours, inclusive, `session_lifetime_exceeded` | doc:decisions/idle-session-timeout.md SESS-03.1 | code:src/notes/session.py:validate | match |
-| the lifetime is checked before the idle limit | doc:decisions/idle-session-timeout.md #8 Validating a token | code:src/notes/session.py:validate | match |
+| 12 hours, inclusive, `session_lifetime_exceeded` | doc:decisions/idle-session-timeout.md SESS-03.1 | code:src/notes/session.py:50 | match |
+| the lifetime is checked before the idle limit | doc:decisions/idle-session-timeout.md, notes-api/identity/session#Validating a token | code:src/notes/session.py:50 | match |
+| `validate` raises with this reason | doc:decisions/idle-session-timeout.md, notes-api/identity/session Interfaces | code:src/notes/session.py:52 | match |
 
 ## Findings
 ### G1 [Major] Sprint 1 nit still open: SESS-02.3's AND step is untested

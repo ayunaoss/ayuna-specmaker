@@ -30,8 +30,8 @@ from support import (
     write_area,
 )
 
+from ayuna_specmaker.model.building import load_record
 from ayuna_specmaker.model.master import Known, apply_changes, load_master
-from ayuna_specmaker.model.record import load_record
 from ayuna_specmaker.model.workspace import Workspace
 
 SETTLED = "| Status | Settled |"
@@ -80,10 +80,13 @@ class Archive(Case):
     def test_only_the_named_blocks_change(self) -> None:
         p = self.p
         before = self.page.read_text()
+        self.assertNotIn("decisions/", before)
         docs_to_retro(p, "one", NO_TOPICS + on_page("identity/session", requirement("AUTH-01", "Works", "modified"), requirement("AUTH-02")))
+        signed = self.page.read_text()
+        self.assertEqual(signed.count("Last changed by [one](../../decisions/one.md)"), 2)         # it describes what is built
         out = p.run("archive", "one", "--dry-run").stdout
-        self.assertIn("modified areas/identity/session.md: Requirement: [AUTH-01] Works", out)
-        self.assertEqual(self.page.read_text(), before)
+        self.assertIn("modified app/identity/session.md: Requirement: [AUTH-01] Works", out)
+        self.assertEqual(self.page.read_text(), signed)
         p.run("archive", "one")
         text = self.page.read_text()
         self.assertEqual(text.split("### Requirement")[0], before.split("### Requirement")[0])
@@ -101,31 +104,34 @@ class Archive(Case):
         p.sh("git checkout -qb both")
         change = NO_TOPICS + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))
         docs_to_retro(p, "one", change)
-        docs_to_retro(p, "two", change)
+        docs_to_retro(p, "two", change.replace("idle sessions", "old sessions"))         # on top of what `one` signed
         docs_to_retro(p, "three", NO_TOPICS + on_page("identity/session", requirement("AUTH-03")))
-        p.run("archive", "one")
-        out = p.run("archive", "two", ok=False).stdout
-        self.assertIn("base drift: 'AUTH-01' on areas/identity/session.md changed since the design was approved", out)
+        out = p.run("archive", "one", ok=False).stdout
+        self.assertIn("base drift: 'AUTH-01' on app/identity/session.md changed since the design was approved", out)
+        p.run("archive", "two")
         p.run("archive", "three")                                            # another block of the page: no drift
 
     def test_a_page_goes_with_its_last_block(self) -> None:
         p = self.p
         gone = "Change: removed\n\nReason: unused\n\nMigration: none\n"
-        docs_to_retro(p, "end", NO_TOPICS + "## Page: areas/identity/session.md\n\n## Overview\n\n### Purpose\n" + gone
+        write_area(p, "identity/other", "OTH")
+        commit(p)
+        docs_to_retro(p, "end", NO_TOPICS + "## Page: app/identity/session.md\n\n## Overview\n\n### Purpose\n" + gone
                            + "\n## Requirements\n\n### Requirement: [AUTH-01] Works\n" + gone)
         p.run("archive", "end")
         self.assertFalse(self.page.exists())
-        self.assertNotIn("areas/identity", (p.tmp / "docs/design/README.md").read_text())
+        listed = (p.tmp / "docs/design/app/index.md").read_text()
+        self.assertEqual(("(identity/session.md)" in listed, "- [identity/other](identity/other.md)" in listed), (False, True))
         p.run("design", "--lint")
 
     def test_what_archive_would_refuse_is_refused_before_approval(self) -> None:
         p = self.p
         p.run("new", "x", "--track", "lite")
         two = "### Session\nChange: added\n\nText.\n\n### session\nChange: added\n\nText.\n"
-        record(p, "x", {8: NO_TOPICS + "## Page: areas/identity/session.md\n\n## Data\n\n" + two})
+        record(p, "x", {8: NO_TOPICS + "## Page: app/identity/session.md\n\n## Data\n\n" + two})
         p.run("set", "x", "skip_specs", "true")
         self.assertIn("is changed twice", p.run("check", "x", "record", ok=False).stdout)
-        gone = "## Page: areas/identity/session.md\n\n## Overview\n\n### Purpose\nChange: removed\n\nReason: x\n\nMigration: none\n"
+        gone = "## Page: app/identity/session.md\n\n## Overview\n\n### Purpose\nChange: removed\n\nReason: x\n\nMigration: none\n"
         record(p, "x", {8: NO_TOPICS + gone})
         self.assertIn("so its 'Purpose' can't be removed", p.run("check", "x", "record", ok=False).stdout)
 
@@ -152,14 +158,15 @@ class Archive(Case):
 
     def test_an_accepted_departure_is_shown_in_the_master(self) -> None:
         p = self.p
-        docs_to_retro(p, "one", ADD_REQUIREMENT)
+        p.run("new", "one", "--track", "lite", "--kind", "docs")
+        record(p, "one", {8: ADD_REQUIREMENT})
         ws = Workspace(p.tmp / "specmaker")
-        known = [Known("areas/identity/session.md", "AUTH-04", "sessions end\nafter 40 minutes"), Known("", "", "no log is kept")]
+        known = [Known("app/identity/session.md", "AUTH-04", "sessions end\nafter 40 minutes"), Known("", "", "no log is kept")]
         after, _, problems = apply_changes(ws, load_master(ws).pages, load_record(ws.change("one")).changes, "one", known)
         self.assertEqual(problems, [])
-        block = next(b for b in after["areas/identity/session.md"].blocks if b.key == "AUTH-04")
+        block = next(b for b in after["app/identity/session.md"].blocks if b.key == "AUTH-04")
         self.assertEqual(block.known, ("sessions end after 40 minutes",))
-        last = after["README.md"].blocks[-1]
+        last = after["index.md"].blocks[-1]
         self.assertEqual((last.group, last.title, last.known), ("Not covered yet", "Known differences", ("no log is kept",)))
 
 
@@ -341,11 +348,11 @@ class StartingAgain(Case):
         shutil.rmtree(p.tmp / "specmaker")
         (p.tmp / "AGENTS.md").unlink(missing_ok=True)
         p.write("docs/design/overview.md", "# Ours\n")
-        p.write("docs/design/areas/pay.md", "# Pay\n\nWe pay.\n")
+        p.write("docs/design/app/pay.md", "# Pay\n\nWe pay.\n")
         p.write("docs/design/.pages", "x\n")
         out = p.run("init", ok=False).stderr
         self.assertIn("docs/design/overview.md: no page or record", out)
-        self.assertRegex(out, r"docs/design/areas/pay\.md line \d+: ")
+        self.assertRegex(out, r"docs/design/app/pay\.md line \d+: ")
         self.assertNotIn(".pages", out)
         self.assertFalse((p.tmp / "specmaker").exists() or (p.tmp / "AGENTS.md").exists())
 

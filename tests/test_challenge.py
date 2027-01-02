@@ -90,7 +90,7 @@ class Impact(Case):
         p.write("src/session.py", "x = 0\n")
         commit(p)
         p.sh("git checkout -q feat && git merge -q main")
-        changes = {8: CHANGES.split("## Page: areas")[0] + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))}
+        changes = {8: CHANGES.split("## Page: app/")[0] + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))}
         good = "Changes AUTH-01 and `src/session.py`.\n\n### Must keep working\n- `test_sign_in`\n"
         design(p, {**changes, 2: good})
         self.assertNotIn("section 2", self.out("check", CID, "record"))
@@ -110,7 +110,7 @@ class Impact(Case):
         p = self.p
         page = write_area(p, "identity/session", "AUTH")
         page.write_text(page.read_text().replace("- **THEN** it works\n", "- **THEN** it works\n\nKnown difference: the limit is 20, not 30\n"))
-        changes = {8: CHANGES.split("## Page: areas")[0] + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))}
+        changes = {8: CHANGES.split("## Page: app/")[0] + on_page("identity/session", requirement("AUTH-01", "Works", "modified"))}
         said = "Changes AUTH-01 in `src/` and `tests/`.\n{}\n### Must keep working\n- none: new tests come\n"
         design(p, {**changes, 2: said.format("")})
         self.assertIn("has a known difference in the master", self.out("check", CID, "record", ok=False))
@@ -164,7 +164,7 @@ class Challenged(Case):
     def round(self, findings: str = "None above a Nit.", mark: str = "same") -> int:
         n = reviews(self.p)
         v = json.loads((self.p.change() / f"reviews/design-r{n}.json").read_text())
-        self.p.write(f"{C}/reviews/accredit-r{n}-challenger.md", report(v["fingerprint"], tuple(v["changed"]), mark, findings))
+        self.p.write(f"{C}/reviews/accredit-r{n}-challenger.md", report(v["fingerprint"], tuple(v["changed"]), mark, findings, name=f"accredit-r{n}-challenger", folder=self.p.change() / "reviews"))
         return n
 
     def test_ideate_ends_when_each_challenge_is_settled(self) -> None:
@@ -173,9 +173,9 @@ class Challenged(Case):
         self.assertIn("no review was prepared", self.out("phase", CID, "propose", ok=False))
         out = p.run("check", CID, "design", "--prepare-review").stdout
         self.assertEqual(re.findall(r"-> reviews/(\S+)", out), ["accredit-r1-challenger.md"])
-        self.round("### G1 [Blocker] Not needed\n- Evidence: record#3")
+        self.round("### G1 [Blocker] Not needed\n- Evidence: doc:record#3\n- Breaks: G1")
         self.assertIn("a challenge is a Major at most", self.out("phase", CID, "propose", ok=False))
-        self.round("### G1 [Major] Not needed\n- Evidence: record#3")
+        self.round("### G1 [Major] Not needed\n- Evidence: doc:record#3\n- Breaks: G1")
         self.assertIn("accredit-r1-challenger#G1 is open", self.out("phase", CID, "propose", ok=False))
         p.run("ledger", CID, "--kind", "kept", "--ref", "accredit-r1-challenger#G1", "Dana wants it")
         p.run("phase", CID, "propose")
@@ -263,15 +263,15 @@ class Challenged(Case):
                 two = FULL[1].replace("- G1:", "- G2: it is fast\n- G1:")
                 rows = CHALLENGE + "| G2 | G2 | It is slow | None found in the code | {} |\n| AUTH-01 | G1 | It lasts | None found in the code | Kept |\n\nContradictions: none\n"
                 record(p, sections={1: two, 3: rows.format("Open"), 6: "", 7: "", 8: ""})
-                self.round("### G1 [Major] Nobody asked for speed\n- Evidence: record#1")
+                self.round("### G1 [Major] Nobody asked for speed\n- Evidence: doc:record#1\n- Breaks: rule:challenger-1")
                 dropped = {3: rows.format("Dropped: Dana doesn't need it")}
                 record(p, sections={1: two, **dropped, 6: "", 7: "", 8: ""})
                 self.assertIn("section 3 says that G2 is dropped, and section 1", self.out("check", CID, "design", "--prepare-review", ok=False))
                 record(p, sections={1: two, 3: rows.format("Kept: Dana wants it"), 6: "", 7: "", 8: ""})             # an outcome alone is no edit
                 self.assertIn("round 1", p.run("check", CID, "design", "--prepare-review").stdout)
                 record(p, sections={**dropped, 6: "", 7: "", 8: ""})
-                if decided:
-                    p.run("ledger", CID, "--kind", "decision", "--ref", "G2", "Dana doesn't need speed")
+                self.assertIn("only the user changes what the design promises", self.out("check", CID, "design", "--prepare-review", ok=False))
+                p.run("ledger", CID, "--kind", "decision" if decided else "fix", "--ref", "G2", "Dana doesn't need speed")
                 self.round(mark="weaker")
                 p.run("phase", CID, "propose")
                 record(p, sections=dropped)
@@ -320,8 +320,8 @@ class Order(Case):
         self.assertEqual(story_order(b, 1), ["S3", "S1", "S2"])
 
 
-REDIS = "| redis | redis.io, official | none | BSD-3-Clause | one package | 8.0.1 | 2026-01-02 with osv-scanner |\n"
-HEAD = "| Dependency | Source | Known weaknesses | Licence | Reach | Pinning | Checked on |\n|---|---|---|---|---|---|---|\n"
+REDIS = "| redis | redis.io, official | none | 2025-12-01 | valkey: no gain | BSD-3-Clause | one package | 8.0.1 | 2026-01-02 with osv-scanner |\n"
+HEAD = "| Dependency | Source | Known weaknesses | Maintenance | Compared with | Licence | Reach | Pinning | Checked on |\n|---|---|---|---|---|---|---|---|---|\n"
 
 
 class Security(Case):
@@ -330,22 +330,47 @@ class Security(Case):
         p = self.p
         design(p)
         changes = CHANGES.replace("- Technology and deployment: N/A: nothing new\n", "").replace(
-            "## Page: areas", "## Page: README.md\n\n## Technology and deployment\n\n### Redis\nChange: added\n\nRedis 8.0.\n\n## Page: areas", 1)
+            "## Page: app/", "## Page: index.md\n\n## Technology and deployment\n\n### Redis\nChange: added\n\nRedis 8.0.\n\n## Page: app/", 1)
         said = FULL[6].replace("services: none", "services: redis 8.0")
         for table, says in (("", "lists redis without its security check"), (HEAD + REDIS.replace("BSD-3-Clause", ""), "doesn't say: Licence"),
                             (HEAD + REDIS.replace("2026-01-02 with", "last week with"), "needs its date"),
+                            (HEAD + REDIS.replace("2025-12-01", "active"), "needs the date of its last release"),
+                            (HEAD + REDIS.replace("valkey: no gain", ""), "doesn't say: Compared with"),
+                            (HEAD + REDIS.replace("BSD-3-Clause", "SSPL-1.0"), "'SSPL-1.0' is no permissive licence"),
                             (HEAD + REDIS + REDIS.replace("| redis |", "| kafka |"), "checks kafka, which the line")):
             with self.subTest(says):
                 record(p, sections={6: said + "\n" + table, 8: changes})
                 self.assertIn(says, self.out("check", CID, "record", ok=False))
+        record(p, sections={6: said + "\n" + HEAD + REDIS.replace("BSD-3-Clause", "SSPL-1.0, because the team runs it already"), 8: changes})
+        self.assertIn("record: PASS", self.out("check", CID, "record"))
         record(p, sections={6: said + "\n" + HEAD + REDIS, 8: changes})
         self.assertIn("record: PASS", self.out("check", CID, "record"))
         p.run("phase", CID, "accredit")
         self.assertIn("accredit-r2-security.md", p.run("check", CID, "design", "--prepare-review").stdout)
         reviews(p)
         p.run("phase", CID, "scrum")
-        p.write(f"{C}/backlog.md", BACKLOG)
+        p.write(f"{C}/backlog.md", BACKLOG.replace("Build, D1", "Build, D1, index.md#redis"))
         self.assertIn("security check of redis; Source: redis.io, official", self.out("ask", CID, "design", ok=True))
+
+
+class Licences(unittest.TestCase):
+    def test_which_licences_come_first(self) -> None:
+        from ayuna_specmaker.checks.dependencies import PERMISSIVE_RE
+        for yes in ("MIT", "`MIT`", "BSD-3-Clause", "3-clause BSD", "Apache-2.0", "Apache License 2.0", "ISC", "PSF-2.0", "Apache-2.0 OR MIT"):
+            self.assertTrue(PERMISSIVE_RE.search(yes), yes)
+        for no in ("GPL-3.0", "LGPL-2.1", "AGPL-3.0-only", "SSPL-1.0", "BUSL-1.1", "MPL-2.0", "proprietary", "unknown", "permitted"):
+            self.assertFalse(PERMISSIVE_RE.search(no), no)
+
+    def test_a_signed_design_keeps_the_columns_of_1_0(self) -> None:
+        from ayuna_specmaker.checks.dependencies import check_dependencies
+        from ayuna_specmaker.model.record import parse_record
+        from ayuna_specmaker.util import Report
+        old = "| Dependency | Source | Known weaknesses | Licence | Reach | Pinning | Checked on |\n|---|---|---|---|---|---|---|\n"
+        text = "## 6. Decisions\n\nNew dependencies or services: redis 8.0\n\n" + old + "| redis | redis.io | none | SSPL | one package | 8.0.1 | 2026-01-02 |\n"
+        for signed in (True, False):
+            rep = Report()
+            check_dependencies(parse_record(text), rep, signed)
+            self.assertEqual(bool(rep.errors), not signed, rep.errors)
 
 
 class Scanner(Case):
@@ -388,10 +413,10 @@ class Scanner(Case):
 class EarlyIgnores(Case):
     def test_a_line_from_before_the_sprint_is_accepted_too(self) -> None:
         p = self.p
+        approved(p)
         p.write(".scanner-ignore", "CVE-2026-9 # until March\n")
         commit(p)
-        approved(p)
-        p.run("sprint-start", CID, "1")
+        p.run("sprint-start", CID, "1", "--accept", "early-code:all", "until March")
         built(p)
         out = self.out("ask", CID, "sprint", "1", ok=False)
         self.assertIn("--accept 'security:.scanner-ignore: CVE-2026-9 # until March'", out)

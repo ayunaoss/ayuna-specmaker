@@ -19,6 +19,7 @@ from support import (
     on_page,
     requirement,
     start,
+    write_area,
 )
 
 ROADMAP = roadmap(milestone("m1-identity", row("sso-login"), row("role-model"), goal="users sign in with SSO and have roles."),
@@ -36,7 +37,7 @@ class Roadmap(unittest.TestCase):
         self.p.cleanup()
 
     def lint(self, text: str, ok: bool = True) -> str:
-        self.p.write("specmaker/roadmap.md", text)
+        self.p.write("docs/design/roadmap.md", text)
         return self.p.run("roadmap", "--lint", ok=ok).stdout
 
     def archived(self, cid: str, day: str = "2026-01-01") -> None:
@@ -87,7 +88,7 @@ class Roadmap(unittest.TestCase):
 
     def test_the_order_is_worked_out(self) -> None:
         """Needs first, then priority, then risk, then position (acceptance A20)."""
-        self.p.write("specmaker/roadmap.md", roadmap(milestone(
+        self.p.write("docs/design/roadmap.md", roadmap(milestone(
             "m1", row("late", priority="Could"), row("risky", priority="Should", risk="High"), row("calm", priority="Should"),
             row("needy", needs="base"), row("base", priority="Could"), row("first"))))
         out = self.p.run("roadmap").stdout
@@ -121,7 +122,7 @@ class Roadmap(unittest.TestCase):
         self.assertIn("is open (role-model planned); if work there was dropped, take it out of the roadmap",
                       p.run("roadmap").stdout)
         # replanning: removing it finishes m1, and m2 becomes current
-        p.write("specmaker/roadmap.md", ROADMAP.replace(row("role-model"), ""))
+        p.write("docs/design/roadmap.md", ROADMAP.replace(row("role-model"), ""))
         out = p.run("roadmap").stdout
         self.assertIn("m1-identity  done  1/1 archived", out)
         self.assertIn("m2-storage  CURRENT", out)
@@ -152,6 +153,7 @@ class Roadmap(unittest.TestCase):
         p = self.p
         planned(p, "the-plan", roadmap(milestone("m1-docs", row("first-doc"), row("second-doc"))))
         p.sh("git checkout -qb both")
+        write_area(p, "docs/zero", "ZERO")
         for cid, cap, prefix in (("first-doc", "docs/one", "ONE"), ("second-doc", "docs/two", "TWO")):
             docs_to_retro(p, cid, NO_TOPICS + on_page(cap, requirement(f"{prefix}-01"), new=True))
         out = p.run("archive", "first-doc").stdout

@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 
 from .markdown import scan, text_lines
-from .model.record import NAMES, OF_KIND, parse_record, record_path, split_record
+from .model.record import NAMES, OF_KIND, parse_record, record_file, split_record
 from .model.roadmap import HEADER, ROADMAP_FILE, living_roadmap, roadmap_progress
 from .model.workspace import Change, Workspace
 from .rows import own_row, plan_now, signed_plan
@@ -18,8 +18,9 @@ ASIDE = "aside.md"
 
 def template(kind: str, track: str) -> str:
     """The body of a new record."""
-    name = "spike" if kind == "spike" else track
-    parts = raw_sections(split_record(read(TEMPLATES / f"record-{name}.md"))[1])
+    def of(name: str) -> dict[int, str]:
+        return raw_sections(split_record(read(TEMPLATES / f"record-{name}.md"))[1])
+    parts = of(kind) if kind in ("spike", "build") else of(track) | (of(kind) if kind == "design" else {})
     return "".join(text for n, text in parts.items() if n in OF_KIND[kind])
 
 
@@ -27,7 +28,7 @@ def raw_sections(body: str) -> dict[int, str]:
     """Number -> the section word for word, with its heading."""
     lines, at = text_lines(body), dict[int, int]()
     for x in scan(body):
-        if not x.kind and 8 not in at and (m := re.match(r"##\s+(?:(\d)\.\s+)?(\S.*?)\s*$", x.seen)):
+        if x.shape.level == 2 and 8 not in at and (m := re.fullmatch(r"(?:(\d)\.\s+)?(\S.*)", x.shape.title)):
             n = next((k for k, name in NAMES.items() if name.lower() == m[2].lower()), 0)
             if n and n not in at:
                 at[n] = x.no - 1
@@ -38,7 +39,7 @@ def raw_sections(body: str) -> dict[int, str]:
 def reshape(c: Change, kind: str, track: str) -> list[str]:
     """Gives the record the sections of another kind. What it has no place for goes to aside.md in the change folder,
     where the features that follow can use it. Returns the names of what was set aside."""
-    f = record_path(c.ws, c.id)
+    f = record_file(c)
     head, body = split_record(read(f))
     old, new = raw_sections(body), raw_sections(template(kind, track))
     seen = parse_record(body)
@@ -63,7 +64,7 @@ def add_spike_row(c: Change) -> str:
     """A spike's row comes with it, and the roadmap too if there is none. Returns what was done."""
     if own_row(c):
         return ""
-    f, what = c.ws.root / ROADMAP_FILE, re.sub(r"(?i)^spike\W*", "", c.state["title"]).replace("|", "\\|")
+    f, what = c.ws.design / ROADMAP_FILE, re.sub(r"(?i)^spike\W*", "", c.state["title"]).replace("|", "\\|")
     row = f"| {c.feature} | Spike: {what} | Must | none | | High | 1 |\n"
     ms = roadmap_progress(c.ws, living_roadmap(c.ws)[0])
     current = next((m for m in ms if m["current"]), None)
@@ -80,11 +81,11 @@ def _insert(text: str, milestone: str, row: str) -> str:
     """After the last row of the milestone's table, or in a new table under its text."""
     lines, inside, last, end = text_lines(text), False, 0, 0
     for x in scan(text):
-        if not x.kind and x.seen.startswith("## "):
-            inside = bool(re.match(rf"##\s+Milestone:\s*`?{re.escape(milestone)}`?\s*$", x.seen))
+        if x.shape.level == 2:
+            inside = bool(re.fullmatch(rf"Milestone:\s*`?{re.escape(milestone)}`?", x.shape.title))
         if inside:
             end = x.no if x.seen.strip() else end
-            last = x.no if not x.kind and x.seen.strip().startswith("|") else last
+            last = x.no if x.shape.cells else last
     at = last or end
     if not lines[at - 1].endswith("\n"):
         lines[at - 1] += "\n"

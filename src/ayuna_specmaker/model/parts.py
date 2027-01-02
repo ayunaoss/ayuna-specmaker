@@ -7,7 +7,7 @@ import re
 from typing import NamedTuple
 
 from ..files import SCENARIO_ID_RE
-from ..util import TABLE_RULE_RE, table_cells
+from ..markdown import scan
 from .record import LINES, Record, named_items, named_line
 
 KEEP = "must keep working"
@@ -17,18 +17,22 @@ UNCLEAR = "unclear"
 
 def table(text: str, *first: str) -> list[list[str]]:
     """The rows of the first table whose first column has one of these names; each row has as many cells as the header."""
-    rows: list[list[str]] = []
-    width = 0
-    for ln in text.splitlines():
-        if not ln.strip().startswith("|"):
-            if width:
+    return [list(r.values()) for r in named_rows(text, *first)]
+
+
+def named_rows(text: str, *first: str) -> list[dict[str, str]]:
+    """The same, with the name of its column for each cell. A name that is there twice gets a number."""
+    rows: list[dict[str, str]] = []
+    names: list[str] = []
+    for x in scan(text):
+        cells = [*x.shape.cells]
+        if not cells:
+            if names:
                 break
-            continue
-        cells = [x.replace("\\|", "|") for x in table_cells(ln)]
-        if width and not TABLE_RULE_RE.fullmatch(ln.strip()):
-            rows.append((cells + [""] * width)[:width])
-        elif cells[0].strip("*_` ").lower() in first:
-            width = len(cells)
+        elif names and not x.shape.rule:
+            rows.append(dict(zip(names, cells + [""] * len(names), strict=False)))
+        elif not names and plain(cells[0]).lower() in first:
+            names = [name if name not in cells[:k] else f"{name} {k + 1}" for k, name in enumerate(cells)]
     return rows
 
 
@@ -42,14 +46,12 @@ def regression_checks(record: Record) -> tuple[list[str], list[str]]:
     """(scenario IDs and exact names of tests that must pass at every sign-off, entries that can't be read)."""
     names: list[str] = []
     odd: list[str] = []
-    for ln in (record.field(2, KEEP, seen=True) or "").splitlines():
-        if not (m := re.match(r"\s*[-*]\s+(\S.*)$", ln)):
-            continue
-        said = re.match(r"`([^`]+)`", m[1]) or re.match(rf"\**({SCENARIO_ID_RE.pattern})", m[1])
+    for entry in (x.shape.entry for x in scan(record.field(2, KEEP, seen=True) or "") if x.shape.entry):
+        said = re.match(r"`([^`]+)`", entry) or re.match(rf"\**({SCENARIO_ID_RE.pattern})", entry)
         if said:
             names.append(said[1].strip())
-        elif not NONE_RE.match(m[1]):
-            odd.append(m[1])
+        elif not NONE_RE.match(entry):
+            odd.append(entry)
     return list(dict.fromkeys(names)), odd
 
 
@@ -59,8 +61,8 @@ def is_scenario(name: str) -> bool:
 
 def settled_differences(record: Record) -> dict[str, str]:
     """Text of a known difference in the master -> resolved or stays, from section 2."""
-    found = re.findall(r"(?im)^\s*[-*]\s+Known difference:\s*(\S.*?)\s*:\s*\**(resolved|stays)\**\s*\.?\s*$", record.seen(2))
-    return {" ".join(text.split()): mark.lower() for text, mark in found}
+    found = (re.fullmatch(r"Known difference:\s*(\S.*?)\s*:\s*\**(resolved|stays)\**\s*\.?", x.shape.entry, re.IGNORECASE) for x in scan(record.seen(2)))
+    return {" ".join(m[1].split()): m[2].lower() for m in found if m}
 
 
 # ---- section 3
@@ -87,16 +89,16 @@ def challenges(record: Record) -> list[Challenge]:
 def without_outcomes(text: str) -> str:
     """Section 3 without the last column: filling in an outcome is no edit (design 5.1)."""
     out, inside = [], False
-    for ln in text.split("\n"):
-        cells = table_cells(ln) if ln.strip().startswith("|") else []
+    for x in scan(text):
+        cells = x.shape.cells
         inside = bool(cells) and (inside or plain(cells[0]).lower() in CHALLENGE_HEADS)
-        out.append("| " + " | ".join(cells[:4]) + " |" if inside else ln)
+        out.append("| " + " | ".join(c.replace("|", "\\|") for c in cells[:4]) + " |" if inside else x.text)
     return "\n".join(out)
 
 
 # ---- section 6
 
-DEPENDENCY_COLUMNS = ("Dependency", "Source", "Known weaknesses", "Licence", "Reach", "Pinning", "Checked on")
+DEPENDENCY_COLUMNS = ("Dependency", "Source", "Known weaknesses", "Maintenance", "Compared with", "Licence", "Reach", "Pinning", "Checked on")
 
 
 def new_dependencies(record: Record) -> list[str]:
@@ -117,8 +119,11 @@ def new_dependencies(record: Record) -> list[str]:
     return [re.split(r"[\s`]", x)[0] if re.search(r"\s\W*v?\d", x) else x for x in names]
 
 
-def dependency_checks(record: Record) -> list[list[str]]:
-    return table(record.seen(6), "dependency", "dependency or service", "service")
+def dependency_checks(record: Record) -> list[dict[str, str]]:
+    """Column -> cell. A record from before 1.1 has two columns less."""
+    known = {x.lower(): x for x in DEPENDENCY_COLUMNS}
+    rows = named_rows(record.seen(6), "dependency", "dependency or service", "service")
+    return [{DEPENDENCY_COLUMNS[0] if k == 0 else known.get(plain(name).lower(), name): cell for k, (name, cell) in enumerate(r.items())} for r in rows]
 
 
 # ---- a spike

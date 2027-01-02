@@ -283,8 +283,9 @@ class Design(Case):
         amend(p, CHANGES.replace("30 minutes after", "90 minutes after"), "weaker", "--blocker")
         self.assertIn("marks 'AUTH-01' as weaker", p.run("phase", CID, "sprint", "--agreed", "ok", ok=False).stdout)
         record(p, sections={8: CHANGES.replace("a session", "any session")})     # an edit doesn't restore it
+        p.run("ledger", CID, "--kind", "fix", "--ref", "AUTH-01, AUTH-01.1", "the user wants it so")
         reviews(p)
-        p.run("phase", CID, "sprint", "--agreed", '[weaker "AUTH-02" because "no"] ok')
+        p.run("phase", CID, "sprint", "--agreed", '[weaker "AUTH-02" because "no"] ok', "--accept", "weaker:AUTH-01", "fine")
         commit(p)
         p.run("sprint-start", CID, "1")
         built(p)
@@ -298,6 +299,7 @@ class Design(Case):
         to_scrum(p)
         for minutes in ("60", "90"):
             record(p, sections={8: CHANGES.replace("30 minutes", f"{minutes} minutes")})
+            p.run("ledger", CID, "--kind", "fix", "--ref", "AUTH-01, AUTH-01.1", "the user wants it so")
             reviews(p, mark="weaker")
         p.write(f"{C}/backlog.md", BACKLOG)
         commit(p)
@@ -355,7 +357,7 @@ class Design(Case):
         commit(p)
         p.sh("git checkout -qb feat")
         p.run("new", CID, "--track", "lite")
-        page = "\n## Page: areas/identity/base.md\n\n"
+        page = "\n## Page: app/identity/base.md\n\n"
         record(p, sections={8: CHANGES + page + "## Interfaces\n\n### `GET /x`\nChange: modified\n\nAnswers.\n"
                             "\n## Flows and errors\n\n### Sign in | out: slow\nChange: modified\n\nNever locks.\n"})
         p.run("phase", CID, "accredit")
@@ -369,16 +371,16 @@ class Design(Case):
         p.write(f"{C}/backlog.md", BACKLOG)
         commit(p)
         out = p.run("phase", CID, "sprint", "--agreed", "ok", ok=False).stdout
-        names = [x for x in ("AUTH-01", "AUTH-01.1", "AUTH-01.2", "areas/identity/base.md#get /x",
-                             "areas/identity/base.md#sign in | out: slow") if f'"weaker:{x}"' in out]
-        self.assertIn("areas/identity/base.md#get /x", names, out)
-        self.assertIn("areas/identity/base.md#sign in | out: slow", names, out)
+        names = [x for x in ("AUTH-01", "AUTH-01.1", "AUTH-01.2", "app/identity/base.md#get /x",
+                             "app/identity/base.md#sign in | out: slow") if f'"weaker:{x}"' in out]
+        self.assertIn("app/identity/base.md#get /x", names, out)
+        self.assertIn("app/identity/base.md#sign in | out: slow", names, out)
         accept = [a for x in names for a in ("--accept", f"weaker:{x}", 'fine [see "chat"] with me: yes')]
         p.run("phase", CID, "sprint", "--agreed", "ok", *accept)
         commit(p)
         p.run("sprint-start", CID, "1")
         built(p)
-        self.assertIn('accepted as weaker: areas/identity/base.md#sign in | out: slow - fine [see "chat"] with me: yes',
+        self.assertIn('accepted as weaker: app/identity/base.md#sign in | out: slow - fine [see "chat"] with me: yes',
                       p.run("ask", CID, "sprint", "1").stdout)
         sign(p, "sprint", "1")
         said = json.loads((p.change() / "approvals/001-sprint.json").read_text())["accepted"]

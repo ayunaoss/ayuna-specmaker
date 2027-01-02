@@ -18,18 +18,21 @@ from ..git.compare import Code
 from ..git.states import Files, NoComparison, Repo
 from ..instructions import prompt, write_instructions
 from ..model.parts import is_scenario
+from ..model.seen import remember, taken_back
 from ..model.workspace import Change, Workspace, append_ledger
+from ..ready import check_ready
 from ..sizing import MAX_ATTEMPTS, pause_finished, stop_message
 from ..specs import delta_scenarios
 from ..spikes import spike_mark
 from ..steps import plan
 from ..util import die, now, read, write_text
-from .attempt import finished_stories, note_stop, refuse_if_stopped
+from .attempt import count_verifier, finished_stories, note_stop, refuse_if_stopped
 
 
 def cmd_gates(a: argparse.Namespace) -> int:
     ws = Workspace.locate(a.root)
     c = ws.change(a.id)
+    remember(c)
     s = c.state["sprints"].get(str(a.n))
     if not s or s["status"] != "active":
         die(f"sprint {a.n} is not active: `sprint-start {c.id} {a.n}`")
@@ -40,7 +43,9 @@ def cmd_gates(a: argparse.Namespace) -> int:
         print(f"note: {note}")
     if not todo and c.kind != "spike":
         die("no gates apply: add '## Quality Gates' entries to project.md like: - test: `npm test -- ...` -> `build/results.xml`, "
-            "or '- Gates:' to the components in docs/design/components.md")
+            "and those of a component under '### <component>' there")
+    if gone := taken_back(c, f"{c.run_name(a.n)}-verification"):
+        die("; ".join(gone), code=1)
     refuse_if_stopped(c, s, "gates")
     pause_finished(s, finished_stories(c))
     repo = open_repo(ws)
@@ -49,6 +54,9 @@ def cmd_gates(a: argparse.Namespace) -> int:
         own = sprint_code(c, repo, s, disk)
     except NoComparison as e:
         die(f"Git can't tell what this sprint changed: {e}")
+    count_verifier(c, s, a.n, code_mark(c, own))
+    c.save()                            # the gates can take long, and may be interrupted
+    s = c.state["sprints"][str(a.n)]
     rec = _run(c, a.n, repo, disk, fingerprint(own), todo, notes, a.timeout)
     c.log("gates", f"sprint {a.n}: {'PASS' if rec['passed'] else 'FAIL'}")
     stop = note_gate_streaks(c, s, rec["results"])
@@ -103,6 +111,7 @@ def _hand_over(c: Change, n: int, sprint: dict, repo: Repo, code: Code) -> int:
     covers = sorted({sc for sid in sprint["stories"] if sid in b.stories for sc in b.stories[sid].covers})
     print(f"trace: {write_trace(c, n, covers)}")
     rep = check_sprint(c, n, repo, code, verifier=False)
+    rep.extend(check_ready(c, repo, files=code))
     print(rep.render(f"sprint {n}"))
     if not rep.ok:
         print("correct this first, so that the verifier doesn't spend its time on it; then run `gates` again")

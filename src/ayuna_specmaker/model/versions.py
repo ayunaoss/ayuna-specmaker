@@ -9,19 +9,21 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from ..approvals.statement import approved
+from ..markdown import scan, text_lines
 from ..rows import plan_now, row_text, rows_to_sign, signed_plan
 from ..specs import parse_requirement
 from ..unknowns import parse_unknowns
-from ..util import die, digest, read, write_text
+from ..util import die, digest, read
 from .blocks import Block, capability
+from .building import before, load_record
 from .design_files import design_digests
 from .ledger import agreements
-from .master import find, load_master
+from .master import find
 from .parts import KEEP, regression_checks, without_outcomes
-from .record import DECISION_RE, NAMES, WHERE, body_digest, decisions, load_record, record_path
+from .record import DECISION_RE, NAMES, WHERE, body_digest, decisions, record_file
 from .state import Strict, first_problem
 from .workspace import Change
 
@@ -42,6 +44,12 @@ class Version(Strict):
     items: Items
     master: Items                       # what the master says of the blocks that are modified or removed
     changed: dict[str, str]             # listed item -> "added", "changed" or "gone"
+    rules: int = 1                      # 2: a Blocker or Major must say what it breaks and, in a re-review, where it comes from
+    before: list[int] = Field(default_factory=list)              # the earlier rounds of this count
+    recent: list[str] = Field(default_factory=list)              # items that changed since the last ordinary round, or for a wording edit since the last one
+    guarded: list[str] = Field(default_factory=list)             # items that only the user changes, once the design was reviewed
+    ledger: int = 0                     # how many entries the ledger had
+    restarts: int = 0                   # how often the user had sent the design back: each time starts a new count
 
 
 def stage_of(c: Change) -> str:
@@ -64,15 +72,20 @@ def signed_items(c: Change) -> Items:
 
 def fingerprint(c: Change) -> str:
     """Of what reviewers are given. Filling in an outcome of the challenge is no edit."""
-    f, seen = record_path(c.ws, c.id), dict(design_digests(c))
+    f, seen = record_file(c), dict(design_digests(c))
     if f.is_file():
         seen[WHERE] = body_digest(_plain_challenge(read(f)), c.kind == "spike")
     return digest({**seen, **row_items(c)})[:16]
 
 
 def _plain_challenge(text: str) -> str:
-    m = re.search(r"(?ms)^## 3\..*?(?=^## )", text)
-    return text[:m.start()] + without_outcomes(m[0]) + text[m.end():] if m else text
+    heads = [x for x in scan(text) if x.shape.level == 2]
+    at = next((k for k, x in enumerate(heads[:-1]) if x.shape.title.startswith("3.")), None)
+    if at is None:
+        return text
+    lines = text_lines(text)
+    a, b = heads[at].no - 1, heads[at + 1].no - 1
+    return "".join([*lines[:a], without_outcomes("".join(lines[a:b])), "\n" if b > a else "", *lines[b:]])
 
 
 def items(c: Change) -> Items:
@@ -82,7 +95,7 @@ def items(c: Change) -> Items:
     record, out = load_record(c), Items()
     for n in (*range(1, 8), 9):
         for name, text in record.fields(n).items():
-            if not (n == 6 and DECISION_RE.match(f"### {name.upper()}")):
+            if not (n == 6 and DECISION_RE.fullmatch(name.upper())):
                 out[f"{n}/{name}" if name else f"{n}/{NAMES[n].lower()}"] = without_outcomes(text) if n == 3 else text
     for d in decisions(record):
         out[d.id] = d.text
@@ -90,7 +103,7 @@ def items(c: Change) -> Items:
         out[u.id] = f"{u.question} | {u.affects} | {u.cls} | {u.answer}"
     for name, text in out.items():          # the rows of the register are items of their own
         if name.startswith("4/"):
-            out[name] = "\n".join(ln for ln in text.splitlines() if not re.match(r"\s*\|\s*[`*]*U\d+\b", ln))
+            out[name] = "\n".join(x.text for x in scan(text) if not (x.shape.cells and re.match(r"[`*]*U\d+\b", x.shape.cells[0])))
     if KEEP_ITEM in out:
         out[KEEP_ITEM] = "\n".join(ln for ln in out[KEEP_ITEM].splitlines() if not any(k in ln for k in regression_checks(record)[0]))
     out |= {f"keeps working: {name}": name for name in regression_checks(record)[0]}
@@ -115,7 +128,7 @@ def block_items(page: str, b: Block) -> Items:
 
 
 def master_items(c: Change) -> Items:
-    pages, out = load_master(c.ws).pages, signed_items(c)
+    pages, out = before(c).pages, signed_items(c)
     if stage_of(c) == "answer":
         return out
     for page, b in load_record(c).changes:
@@ -181,63 +194,13 @@ def firsts_since(before: list[Version], settled: Version | None, stage: str) -> 
 
 
 def of_this_count(c: Change, found: list[Version]) -> list[Version]:
-    """The rounds since the last amendment. Rounds about the wording only count apart."""
+    """The rounds since the last signature, amendment, or time that the user sent the design back."""
     if not found:
         return []
     last, out = found[-1], []
     for v in reversed(found):
-        if (v.amendments, v.wording_only, v.stage) != (last.amendments, last.wording_only, last.stage):
+        if (v.amendments, v.restarts, v.stage) != (last.amendments, last.restarts, last.stage):
             break
         out.insert(0, v)
     settled = settled_version(c, found)
     return [v for v in out if not settled or v.round > settled.round or v is last]
-
-
-def keep_version(c: Change, wording_only: bool) -> tuple[Version, bool]:
-    """The version to review now, and whether it is a new round. A round that nobody reported on yet is replaced."""
-    found, mark = versions(c), fingerprint(c)
-    last = found[-1] if found else None
-    rounds = len(c.state["amendments"])
-    if last and (last.fingerprint, last.amendments, last.wording_only, last.stage) == (mark, rounds, wording_only, stage_of(c)):
-        return last, False
-    if last and not any(f for who in ("accredit", "ideate") for f in c.p("reviews").glob(f"{who}-r{last.round}-*.md")):
-        found.pop()
-        n = last.round
-    else:
-        n = last.round + 1 if last else 1
-    v = Version(round=n, stage=stage_of(c), amendments=rounds, wording_only=wording_only, fingerprint=mark, items=items(c), master=master_items(c),
-                changed=list_changes(c, wording_only, found))
-    c.p("reviews").mkdir(exist_ok=True)
-    write_text(version_file(c, n), v.model_dump_json(indent=2) + "\n")
-    write_text(changes_file(c, n), changes_text(c, v, found, len(of_this_count(c, [*found, v]))))
-    return v, True
-
-
-def changes_file(c: Change, n: int) -> Path:
-    return c.p(f"reviews/design-r{n}-changes.md")
-
-
-def changes_text(c: Change, v: Version, before: list[Version], count: int) -> str:
-    """What the reviewers get beside the design."""
-    out = [f"# Changes to review: {c.id}, round {v.round}", "", f"- Version: {v.fingerprint}", ""]
-    if count > 3:
-        out += ["Two rounds of re-review are over. Report only the marks below, and defects that the last edit caused.", ""]
-    if not v.changed:
-        return "\n".join([*out, "No earlier version and no text of the master to compare with: there is nothing to mark.", ""])
-    out += [("Copy this table into your report under `## Changes`. Mark each item `same`, `stronger` or `weaker`, with a reason. "
-            "Weaker: it promises, protects or checks less than any text shown for it below."), "", "| Item | Mark | Reason |",
-            "|---|---|---|", *(f"| {name.replace('|', PIPE)} | | |" for name in v.changed), ""]
-    settled = settled_version(c, before)
-    first = firsts_since(before, settled, v.stage)
-    for name, how in v.changed.items():
-        out += [f"## {name} ({how})", ""]
-        old: dict[str, str] = {}
-        for title, text in ((f"round {settled.round}, approved" if settled else "", settled.items.get(name) if settled else None),
-                            *((f"round {x.round}, first reviewed", x.items.get(name)) for x in first),
-                            ("the master now", v.master.get(name))):
-            if text and text != v.items.get(name) and text not in old.values():
-                old[title] = text
-        for title, text in (*old.items(), ("this version", v.items.get(name, "(not there any more)"))):
-            out += [f"**{title[0].upper() + title[1:]}:**", "", *(f"    {ln}" for ln in text.splitlines()), ""]
-    return "\n".join(out)
-

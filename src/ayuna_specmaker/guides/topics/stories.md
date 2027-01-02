@@ -18,6 +18,8 @@
   exception, and say which stories they enable.
 - **Estimable:** the team can size it. If it can't, an unknown is hiding: settle it first.
 - **Small:** L or less.
+- **Traceable:** `Design` names each decision, requirement or block it builds. Everything that
+  section 8 adds or changes has a story.
 - **Testable:** its `Covers` scenarios are its acceptance tests.
 
 ## Splitting a story that is too large
@@ -57,6 +59,8 @@ scenario.
   harder each one is.
 
 ## Priority (MoSCoW)
+
+Every story has one.
 
 - **Must:** the change fails its goals without it.
 - **Should:** important, with a workaround available.

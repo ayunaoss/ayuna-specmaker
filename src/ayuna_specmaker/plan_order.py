@@ -63,7 +63,7 @@ def _check_tasks(s, rep: Report) -> None:
 def _warn_shared(b, rep: Report) -> None:
     """Two stories that change the same file, and neither comes after the other."""
     live = [s for s in b.stories.values() if not wont(s)]
-    after = {s.id: _all_needs(b, s.id) for s in live}
+    after = {s.id: all_needs(b, s.id) for s in live}
     for k, one in enumerate(live):
         for other in live[k + 1:]:
             if other.id in after[one.id] or one.id in after[other.id]:
@@ -73,7 +73,7 @@ def _warn_shared(b, rep: Report) -> None:
                 rep.warn("backlog.md", f"{one.id} and {other.id} both change {', '.join(both[:3])}: say under **Depends** which one goes first")
 
 
-def _all_needs(b, sid: str) -> set[str]:
+def all_needs(b, sid: str) -> set[str]:
     out, todo = set[str](), list(b.stories[sid].depends)
     while todo:
         if (x := todo.pop()) in b.stories and x not in out:
@@ -85,7 +85,7 @@ def _all_needs(b, sid: str) -> set[str]:
 def story_order(b, n: int) -> list[str]:
     """How the stories of a sprint are built: needs first, then priority, then position in the Sprint Plan."""
     ids = [x for x in b.plan.get(n, []) if x in b.stories]
-    waits = {x: _all_needs(b, x) & set(ids) - {x} for x in ids}
+    waits = {x: all_needs(b, x) & set(ids) - {x} for x in ids}
     rank = {x: (RANK.get(b.stories[x].fields.get("priority", "").lower(), len(RANK)), k) for k, x in enumerate(ids)}
     ready, out = [(rank[x], x) for x in ids if not waits[x]], list[str]()
     heapq.heapify(ready)

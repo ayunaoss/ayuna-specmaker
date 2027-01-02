@@ -10,7 +10,6 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import NamedTuple
 
-from ..model.workspace import MASTER_PAGE_RE
 from .history import arrivals, changed_by, some_files
 from .states import Content, Files, NoComparison, Repo
 
@@ -37,8 +36,8 @@ class Signed(NamedTuple):
 
 
 def is_code(repo: Repo, path: str) -> bool:
-    """Everything except the workspace and the pages of the master design."""
-    return not path.startswith(repo.ws.folder + "/") and not MASTER_PAGE_RE.fullmatch(path)
+    """Everything except the workspace, the master design and the website."""
+    return not path.startswith(repo.ws.folder + "/") and not repo.ws.no_code(path)
 
 
 def differ(repo: Repo, a: Files | Code, b: Files | Code) -> list[str]:

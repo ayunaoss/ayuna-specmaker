@@ -11,13 +11,16 @@ from .checks.record import check_record
 from .checks.reviews import check_reviews
 from .documents import check_boundary_paths
 from .model.backlog import parse_backlog
+from .model.state import CODE, DESIGNS, NO_PLAN
 from .model.versions import stage_of
 from .model.workspace import Change
 from .needs import check_row, unapproved
 from .requests import check_signed_plan
+from .rework import signed_works
 from .specs import check_removals
 from .spikes import check_answer
 from .system.check import check_system
+from .targets import check_targets
 from .unknowns import check_unknowns
 from .util import PHASES, Report, read
 
@@ -27,9 +30,12 @@ OPEN = ("parked", "amend", "applying")      # requests that still wait for somet
 def design_report(change: Change) -> Report:
     """The whole design, as it must be before it is approved."""
     rep = check_record(change, strict=True)
-    rep.extend(check_unknowns(change, strict=True))
+    if change.kind == "build":
+        rep.extend(check_targets(change, signed_works(change.ws)))
+    else:
+        rep.extend(check_unknowns(change, strict=True))
     rep.extend(check_row(change))
-    if change.kind in ("code", "docs"):
+    if change.kind in (*CODE, *NO_PLAN):
         rep.extend(check_boundary_paths(change))
         rep.extend(check_system(change))
     if change.phase in ("propose", "accredit"):       # later `check_lite` says it, with what the plan shows
@@ -50,7 +56,7 @@ def review_report(change: Change) -> Report:
             rep.extend(check_lite_early(change))
         return rep
     rep = check_record(change)
-    if change.kind != "code":
+    if change.kind not in DESIGNS:
         rep.err("review", f"a {change.kind} change is reviewed as a whole, after `phase {change.id} propose`")
     rep.extend(check_unknowns(change, strict=False))
     return rep
@@ -58,7 +64,7 @@ def review_report(change: Change) -> Report:
 
 def gate(change: Change, target: str) -> Report:
     """May the change enter this phase?"""
-    rep, cur, docs = Report(), change.phase, change.kind == "docs"
+    rep, cur, docs = Report(), change.phase, change.kind in NO_PLAN
     order = PHASES.index
     if target == "archived":
         rep.err("phase", "use `archive` to archive a change")
@@ -78,7 +84,7 @@ def gate(change: Change, target: str) -> Report:
     if target == "propose":
         rep.extend(check_record(change))
         rep.extend(check_unknowns(change, strict=False))
-        if change.kind == "code":
+        if change.kind in DESIGNS:
             rep.extend(check_challenger(change))
     elif target == "accredit":
         rep.extend(design_report(change))
@@ -101,7 +107,7 @@ def _all_done(change: Change) -> Report:
     for cid, r in sorted(change.state["requests"].items()):
         if r["status"] in OPEN:
             rep.err("requests", f"{cid} is still '{r['status']}'; decide or apply it before retro")
-    if change.kind == "docs":
+    if change.kind in NO_PLAN:
         return rep
     brep, b = check_backlog(change)
     rep.errors += brep.errors      # a missing or broken backlog cannot show that the planned work is done

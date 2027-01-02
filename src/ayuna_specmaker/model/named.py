@@ -5,15 +5,17 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
+from ..system.contracts import change_contracts, contract_paths
+from ..system.drafts import contract_of, draft_files
 from ..util import ID_RE, read
-from .blocks import COMPONENTS, README, Block, area_page, groups_of
-from .master import load_master
-from .record import REF_RE, Record, decisions, load_record, parse_record, record_path
+from .blocks import CONTRACTS, IMPLEMENTATIONS, INDEX, NAME, Block, component_page, groups_of
+from .building import before, load_record
+from .record import REF_RE, Record, decisions, parse_record, record_path
+from .shown import on_disk
 from .workspace import Change
 
-FORMS = "D2, <change>/D1, EXP-01, EXP-01.2, a page and its group (billing/export Data), a block (billing/export#export file), or Build"
+FORMS = "D2, <change>/D1, EXP-01, EXP-01.2, a page and its group (billing/export Data), a block (billing/export#export file), a contract (billing/api), or Build"
 ITEM_RE = re.compile(rf"({ID_RE})(\.\d{{1,3}})?")
-PAGES = {"readme": README, "components": COMPONENTS}
 
 
 class Part(NamedTuple):
@@ -46,7 +48,21 @@ def find_part(change: Change, name: str) -> Part | None:
         return _decision(parse_record(read(f)), m[2], name) if f.is_file() else None
     if m := ITEM_RE.fullmatch(name):
         return _requirement(change, record, m[1], name)
-    return _of_page(change, record, name)
+    return _contract(change, name) or _of_page(change, record, name)
+
+
+def _contract(change: Change, name: str) -> Part | None:
+    """`<component>/<contract>`: where it is, how it changes, and its interface files, those of this change first."""
+    m, decls, _ = change_contracts(change)
+    if name not in (paths := contract_paths(m)):
+        return None
+    signed = (on_disk(change.ws) if change.kind == "build" else before(change)).files
+    def of(files: dict[str, str]) -> dict[str, str]:
+        return {p: text for p, text in files.items() if "/".join(contract_of(p)) == name}
+    files = of({p: read(f) for p, f in draft_files(change.p(CONTRACTS)).items()}) or of({p.replace(f"/{CONTRACTS}/", "/", 1): text for p, text in signed.items()})
+    kind, why = decls.get(name, ("", None))
+    return Part(f"Contract {name}" + (f" ({kind})" if kind else ""), "\n\n".join([
+        f"Path: {paths[name]}" + (f"\nThis change: {kind}" + (f" ({why})" if why else "") if kind else ""), *(f"{p}:\n\n{text.rstrip()}" for p, text in files.items())]))
 
 
 def _decision(record: Record, did: str, name: str) -> Part | None:
@@ -56,7 +72,7 @@ def _decision(record: Record, did: str, name: str) -> Part | None:
 
 def _requirement(change: Change, record: Record, rid: str, name: str) -> Part | None:
     mine = next(((page, b) for page, b in record.changes if b.group == "Requirements" and b.key == rid), None)
-    old = next(((page, b) for page, p in load_master(change.ws).pages.items() for b in p.blocks if b.group == "Requirements" and b.key == rid), None)
+    old = next(((page, b) for page, p in before(change).pages.items() for b in p.blocks if b.group == "Requirements" and b.key == rid), None)
     found = mine or old
     if not found or (name != rid and not re.search(rf"\[{re.escape(name)}\]", found[1].text)):
         return None
@@ -65,16 +81,16 @@ def _requirement(change: Change, record: Record, rid: str, name: str) -> Part | 
 
 
 def _of_page(change: Change, record: Record, name: str) -> Part | None:
-    """`<page> <Group>` or `<page>#<block>`; a page is a capability, or README or components."""
+    """`<page> <Group>` or `<page>#<block>`; a page is a capability such as lib-a/parsing, a component, index or implementations."""
     m = re.fullmatch(r"([\w./-]+)(?:#(.+)|\s+(\S.*))", name)
     if not m:
         return None
-    short = m[1].removesuffix(".md").removeprefix("areas/")
-    page = PAGES.get(short.lower()) or area_page(short)
+    short = m[1].removesuffix(".md")
+    page = component_page(short) if re.fullmatch(NAME, short) and f"{short}.md" not in (INDEX, IMPLEMENTATIONS) else f"{short}.md"
     if groups_of(page) is None:
         return None
     blocks: dict[str, Block] = {}
-    living = load_master(change.ws).pages.get(page)
+    living = before(change).pages.get(page)
     for b in [*(living.blocks if living else ()), *(b for p, b in record.changes if p == page)]:
         blocks[b.key] = b
     want = " ".join((m[2] or m[3]).strip("`").lower().split())

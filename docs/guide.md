@@ -25,7 +25,7 @@ flowchart TB
 - **Fresh eyes.** Reviewers, which are other agents that never saw your conversation, look for what is missing.
 - **You decide.** Your signature opens the build and closes each sprint; for a small change, one at the end is
   enough. An agent can't produce it.
-- **One master design.** `docs/design/` always says how the system works now, and each change
+- **One master design.** `docs/design/` always says how you agreed the system works, marks what isn't built yet, and each change
   leaves a record of why.
 
 ## Set up
@@ -89,7 +89,8 @@ on where this one stopped. You can run it too, and `specmaker status` shows the 
 ## How much process?
 
 A typo needs no design, and a new payment system does. So there are three **tracks**: skip, lite and full. The agent
-recommends one, and you can overrule it.
+recommends one, and you can overrule it, except that lite is refused for what is too large or too risky for it, such as a
+change of the login.
 
 ```mermaid
 flowchart TD
@@ -113,8 +114,13 @@ Some work isn't a code change. The **kind** says so:
 |---|---|---|
 | `code` | A change of behaviour | Code and an updated master design |
 | `docs` | Describing code that exists | Pages of the master design |
+| `design` | Settling the whole design before anyone builds | A signed design, marked as not built yet |
+| `build` | Building what a `design` change settled | Code |
 | `roadmap` | An idea with several features | A signed order of features |
 | `spike` | A question that needs real work | An answer, and no product code |
+
+You don't have to name the kind: say what you want, and the agent picks one. More about the two that belong together:
+[design first, build later](reference/system-map.md#design-first-build-later).
 
 ## From idea to archive
 
@@ -141,7 +147,11 @@ flowchart TB
 | **accredit** | Reviewers with an empty context read the design, and mark each change as same, stronger or weaker | Decide on what they found |
 | **scrum** | Stories, tasks with exact files, and a sprint plan | **Sign** the design and the plan together |
 | **sprint** | Tests first, then code, inside the agreed files. Gates and a fresh verifier | Read the code of larger stories. **Sign** |
-| **retro** | Lessons go into `project.md`, and the master design is updated | Agree to the lessons |
+| **retro** | Lessons go into `project.md`, and the design is marked as built | Agree to the lessons |
+
+**Reviews end by themselves.** The agent corrects what is clearly wrong, and you see those corrections together before you
+sign. What would change a goal, a requirement or a decision comes to you as one list, with a recommendation for each. After three
+rounds the agent stops and asks how to go on: [findings and rounds](reference/reviews.md#handle-findings).
 
 Details: [the six phases](reference/phases.md).
 
@@ -172,6 +182,7 @@ specmaker sign add-sso
 - **It shows everything that matters:** what changes in the design, open findings, gaps in the tests, files
   outside the plan. What you accept anyway is named, with your reason.
 - **Reject** when something is wrong. That is normal, and nothing is lost. You say whether it is the design, the plan or the code.
+- **The design is in `docs/design/` at once,** marked as not built yet, so everybody can read what is coming.
 - **From then on it is locked.** A later edit of the design or of signed code is reported.
 
 What a signature covers, and why it can't be faked: [decisions and signatures](reference/signing.md).
@@ -196,13 +207,17 @@ flowchart TD
 | Code must go back | The agent asks for a `rewind`. You sign, and a backup branch keeps everything |
 | The idea is dropped | The agent asks for a `drop`. The record stays, with the reason |
 
+**When other parts are affected:** if a new design could make finished components wrong, you see a table of them before you sign, each
+with *rework* or *not affected* and the reason. Until that rework is done, nothing that needs such a component can be built.
+Details: [rework](reference/system-map.md#rework-when-a-design-changes-and-the-code-is-there-already).
+
 Details: [deviations and change requests](reference/requests.md).
 
 ## Work as a team
 
 - **One branch for each change,** and a pull request as usual.
 - **CI runs `specmaker audit`** on each pull request. It fails when a decision isn't signed, or when
-  code differs from what was signed. `specmaker guide ci-github` prints a ready-made workflow.
+  code differs from what was signed. [One line in your pipeline](reference/ci-and-audit.md#run-the-check-on-any-git-host) runs it on any Git host.
 - **Protect the branch.** Without that, a push to main bypasses every check.
 
 ```mermaid
@@ -235,7 +250,7 @@ For looking up. In daily work you type `sign`, and sometimes `status`.
 |---|---|
 | `next [<id>]` | The next step, with its guide. `--done` reports finished tasks |
 | `guide [<topic>]` | One guide, or the list |
-| `new`, `set`, `phase` | Start a change, change a setting of it, go to the next phase |
+| `new`, `set`, `phase` | Start a change, change a setting of it, go to the next phase, or back when you send a design back |
 | `check` | Check the record, the design, the backlog or a sprint, and prepare a review |
 | `ask` | Leave a decision for you |
 | `impact` | What a change touches. `--confirm` records your answer |
@@ -245,7 +260,8 @@ For looking up. In daily work you type `sign`, and sometimes `status`.
 | `trace` | Which test proves which scenario |
 | `design`, `roadmap` | Look into the master design and the order of the features |
 | `export` | The backlog for Jira, GitHub or Azure DevOps |
-| `archive` | Update the master design and close the change |
+| `archive` | Mark the design as built and close the change |
+| `complete` | Record what another repository has built ([several repositories](reference/repositories.md)) |
 
 Each option, with examples: [commands](reference/commands.md). `specmaker <command> -h` works too.
 
@@ -257,7 +273,7 @@ Seven settings in `specmaker/project.md`, and good defaults for all of them:
 |---|---|---|
 | `Default preset` | `standard`: 5 reviewers | Your changes are riskier (`deep`: 7) or smaller (`quick`: 2) |
 | `Reviewer model`, `Reviewer agent` | Not set | You want reviews by another model |
-| `Mode` | `guided` | `autopilot` goes from phase to phase by itself, and stops only for your decisions |
+| `Mode` | `guided` | `autopilot` goes from phase to phase and from sprint to sprint by itself, starts reviews without asking, and stops only for your decisions |
 | `Human gates` | `signed` | `unsigned` is for trials: nothing then proves who decided |
 | `Sprint capacity` | 8 points | You can review more, or less, in a sprint |
 | `Main branch` | Found by itself | A command or CI says that it can't find it |
@@ -265,18 +281,26 @@ Seven settings in `specmaker/project.md`, and good defaults for all of them:
 ## Your files
 
 ```text
-docs/design/              the master design: how the system is now
-  areas/, components.md   its pages
+docs/index.md             the start page of your design website; its text is yours
+docs/design/              the master design: as signed, with a mark on what isn't built yet
+  index.md                the overall design
+  <component>/            a folder for each part of your system: what it is and what it does
+  roadmap.md              features and their order (optional)
+  implementations.md      where the parts are built, if that isn't one folder for each (optional)
   decisions/<id>.md       one record for each change: why
 specmaker/
   project.md              your stack, rules, gates and settings
-  roadmap.md              features and their order (optional)
   changes/<id>/           changes in flight: plan, reviews, evidence, signatures
   archive/                finished changes
 ```
 
-Commit both folders. `docs/design/` stays complete without specmaker. To read it as a website, run
-`specmaker init --site`, then the command it prints.
+Commit all of them. `docs/design/` stays complete without specmaker. To read it as a website, run
+`uvx zensical@0.1.8 serve` in your project ([the website](reference/setup.md#the-website)).
+
+A *component* is one part of your system: an application, a library, a tool or a script. If your project is one program, it
+has one component ([components](reference/system-map.md)). Each normally has one folder of code. If yours don't, for example
+because the same library exists in Python and in JavaScript, see [several places](reference/system-map.md#when-a-component-isnt-simply-one-folder).
+If your parts lie in several repositories, see [one design, several repositories](reference/repositories.md).
 
 ## Update and remove
 

@@ -8,20 +8,31 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
+from ..approvals.progress import state_of, unfinished
 from ..approvals.statement import approved, content, signed_code
 from ..documents import boundary_paths
-from ..files import path_named
+from ..files import TEXTS, path_named
 from ..git.compare import Signed, differ, in_order, latest, not_on, unsigned_in_pull_request
 from ..git.history import blobs
 from ..git.states import Files
+from ..model.blocks import IMPLEMENTATIONS
+from ..model.completions import FOLDER
+from ..model.master import page_files
 from ..model.roadmap import ROADMAP_FILE
-from ..model.workspace import MASTER_PAGE_RE, Change, Workspace, active_sprint, decided, read_state
+from ..model.shown import FILE
+from ..model.workspace import MASTER_PAGE_RE, SITE_FILES, Change, Workspace, active_sprint, decided, read_state
+from ..rework import signed_works
 from ..rows import uncovered
+from ..setup.site import without_marked
+from ..system.guarded import guarded_edits, with_gates
+from ..system.map import place_of
+from ..system.page import living_system
 from ..util import STATE_FILE, Report, read
 from .pages import check_old_list, check_pages_written
 from .project import Project, change_folder, named
 
-LISTED = ("project.md", ROADMAP_FILE)          # no statement covers the first, and signatures cover the second
+# no statement covers these, and a person should see what was edited
+LISTED = ("project.md", *SITE_FILES)
 
 
 class Before(NamedTuple):
@@ -31,9 +42,15 @@ class Before(NamedTuple):
     ws: Workspace
     states: dict[str, tuple[str, dict]]         # change ID -> (its folder, its state)
 
+    def folder(self, c: Change) -> Path | None:
+        return self.ws.root / self.states[c.id][0] if c.id in self.states else None
+
 
 def check_pull_request(p: Project, base: str, rep: Report) -> list[Change]:
     """Returns the changes that the pull request touches."""
+    if p.repo.is_ancestor("HEAD", base):
+        rep.err("--base", "there is nothing to check: this commit is on the target branch already. Check out the pull request, and name the branch that it goes to")
+        return []
     with tempfile.TemporaryDirectory(prefix="specmaker-") as d:
         before = _before(p, p.repo.files(p.repo.meets(base)), Path(d))
         touched = _touched(p, before)
@@ -43,8 +60,9 @@ def check_pull_request(p: Project, base: str, rep: Report) -> list[Change]:
             if n := active_sprint(c):
                 rep.err(c.id, f"sprint {n} is not signed yet; use a draft pull request until it is")
         check_old_list(p, before.ws, rep)
-        alone = not touched and not differ(p.repo, p.repo.files("HEAD"), before.files)
-        check_pages_written(p, before.ws, _archived_now(p, before), alone, rep)      # writes into the copy, so it comes last
+        _check_guarded(p, before, touched, rep)
+        if not p.ws.linked:             # there the copy of the design is compared with the design project
+            check_pages_written(p, before.ws, touched, before.folder, _archived_now(p, before), rep)      # writes into the copy, so it comes last
         _list_settings(p, before, rep)
     return touched
 
@@ -52,8 +70,8 @@ def check_pull_request(p: Project, base: str, rep: Report) -> list[Change]:
 def _before(p: Project, files: Files, folder: Path) -> Before:
     """Writes what later steps read of the base into a folder that looks like the project."""
     root = p.ws.folder
-    wanted = {f: x for f, x in files.items() if x.mode != "120000" and (MASTER_PAGE_RE.fullmatch(f) or (
-        f.startswith(root + "/") and (f.count("/") == 1 or f.endswith("/" + STATE_FILE))))}
+    wanted = {f: x for f, x in files.items() if x.mode != "120000" and (f in SITE_FILES or MASTER_PAGE_RE.fullmatch(f) or (
+        f.startswith(root + "/") and (f.count("/") == 1 or f.startswith((f"{root}/design/", f"{root}/completions/")) or f.endswith(("/" + STATE_FILE, "/" + FILE)))))}
     data = blobs(p.repo, [x.id for x in wanted.values()])
     top = folder / p.ws.project.name
     for f, x in wanted.items():
@@ -85,6 +103,10 @@ def _check_kept(p: Project, before: Before, rep: Report) -> None:
     for f, x in sorted(before.files.items()):
         if "/approvals/" in f and change_folder(p.ws, f) and (f.rsplit("/", 1)[-1], x.id) not in now:
             rep.err(f, "was changed or lost, and a statement on main never changes: restore it from Git")
+    here = p.repo.files("HEAD")
+    for f, x in sorted(before.files.items()):
+        if f.startswith(f"{p.ws.folder}/{FOLDER}/") and here.get(f) != x:
+            rep.err(f, "was changed or lost, and what another project reported stays as it is: restore it from Git")
     _check_grown(p, before, rep)
     ids = {c.id for c in p.changes}
     for cid, (_, state) in sorted(before.states.items()):
@@ -155,6 +177,15 @@ def _check_no_change(p: Project, changed: list[str], rep: Report) -> None:
             for f in (f for f in changed if path_named(f, allowed)):
                 rep.err(f, f"belongs to the change '{c.id}', which is approved and still open: change it there")
                 held.add(f)
+    found, m = signed_works(p.ws), living_system(p.ws, gates=False)[0]
+    for f in (f for f in changed if f not in held):
+        place = place_of(f, m) if m else None
+        waits = {x: why[0] for x in (place.covers if place else ()) if (why := unfinished(found, x))}
+        if not waits or f.endswith(TEXTS):
+            continue
+        held.add(f)
+        new = all(not state_of(found, x).built for x in waits)          # one that is in use can need a small correction before its next design is built
+        (rep.err if new else rep.warn)(f, f"belongs to {' and '.join(waits)}, and no change is there that builds it: {next(iter(waits.values()))}")
     if rest := [f for f in changed if f not in held]:
         rep.warn("code", f"{len(rest)} file(s) changed without a change: {named(rest)}")
 
@@ -167,14 +198,27 @@ def _archived_now(p: Project, before: Before) -> list[Change]:
                    and not before.states.get(c.id, ("",))[0].startswith("archive/")), key=when)
 
 
+def _check_guarded(p: Project, before: Before, touched: list[Change], rep: Report) -> None:
+    """Shared paths and the gates of components are edited alone, so that no work weakens what checks it."""
+    was, now = (with_gates(set(page_files(ws)), read(f) if (f := ws.design / IMPLEMENTATIONS).is_file() else "") for ws in (before.ws, p.ws))
+    old, new = (read(f) if (f := ws.root / "project.md").is_file() else "" for ws in (before.ws, p.ws))
+    edits = guarded_edits(old, new, was & now)
+    if edits and (touched or differ(p.repo, p.repo.files("HEAD"), before.files)):
+        rep.err("project.md", f"{', '.join(edits)}: edited beside other work; that goes into a pull request of its own")
+
+
 def _list_settings(p: Project, before: Before, rep: Report) -> None:
-    for name in LISTED:
-        old, new = before.ws.root / name, p.ws.root / name
-        was, now = (read(f).splitlines() if f.is_file() else [] for f in (old, new))
-        if not old.is_file() and new.is_file() and name != ROADMAP_FILE:
+    """What no signature covers. Signatures cover the rows of the roadmap, so of that only the others are listed."""
+    def lines(ws: Workspace, name: str) -> list[str] | None:
+        f = (ws.project if name in SITE_FILES else ws.root) / name
+        text = f.read_bytes().decode("utf-8", "replace") if f.is_file() else None
+        return None if text is None else (without_marked(name, text) if name in SITE_FILES else text).splitlines()
+    for name in LISTED[:1] if p.ws.linked else LISTED:
+        was, now = lines(before.ws, name), lines(p.ws, name)
+        if was is None and now is not None:
             rep.warn(name, "is new; no statement covers it")
-        elif was != now:
-            lines = uncovered(p.ws) if name == ROADMAP_FILE else [
-                x for x in difflib.unified_diff(was, now, lineterm="", n=0) if x[:1] in "+-" and x[:3] not in ("+++", "---") and x[1:].strip()]
-            if lines or name != ROADMAP_FILE:
-                rep.warn(name, "was edited, and no statement covers it: " + " | ".join(lines))
+        elif edits := [x for x in difflib.unified_diff(was or [], now or [], lineterm="", n=0) if x[:1] in "+-" and x[:3] not in ("+++", "---") and x[1:].strip()]:
+            rep.warn(name, "was edited, and no statement covers it: " + " | ".join(edits))
+    old, new = (read(f) if (f := ws.design / ROADMAP_FILE).is_file() else "" for ws in (before.ws, p.ws))
+    if old != new and not p.ws.linked and (rows := uncovered(p.ws)):
+        rep.warn(ROADMAP_FILE, "was edited, and no statement covers it: " + " | ".join(rows))

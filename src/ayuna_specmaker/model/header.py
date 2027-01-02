@@ -6,7 +6,8 @@ import re
 from functools import lru_cache
 
 from ..util import read, write_text
-from .record import decisions, parse_record, record_ids, record_path, split_record
+from .record import decisions, parse_record, record_file, record_ids, record_path, split_record
+from .state import CODE
 from .workspace import Change, Workspace
 
 DRAFT, AMENDED, AGREED, APPROVED, DROPPED = "Draft", "Draft, amended", "Agreed", "Approved", "Dropped"
@@ -51,7 +52,7 @@ def status_of(change: Change) -> str:
     if st.get("dropped"):
         return DROPPED
     if change.phase == "archived":
-        return "Built" if st["kind"] == "code" else "Settled"
+        return "Built" if st["kind"] in CODE else "Settled"
     if st["approval"]:
         return APPROVED if st["approval"]["status"] == "approved" else AGREED
     return AMENDED if st.get("amendments") else DRAFT
@@ -91,6 +92,6 @@ def superseded(ws: Workspace, cid: str, also: str | None = None) -> str:
 
 def refresh_head(change: Change) -> None:
     """Writes the header again after something it shows has changed. What people sign stays as it is."""
-    f = record_path(change.ws, change.id)
+    f = record_file(change)
     if f.is_file():
         write_text(f, build_head(change) + split_record(read(f))[1])

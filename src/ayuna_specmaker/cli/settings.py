@@ -10,6 +10,7 @@ from ..kinds import TRACK_OF, add_spike_row, reshape
 from ..model.header import refresh_head
 from ..model.record import OF_KIND
 from ..model.roadmap import ROADMAP_FILE, epic_of
+from ..model.state import DESIGNS
 from ..model.workspace import Change, Workspace
 from ..rows import signed_plan, uncovered
 from ..sizing import DEFAULT_APPETITE
@@ -48,15 +49,17 @@ def _set_kind(c: Change, value: str) -> None:
     _before_approval(c, "kind")
     if value == c.kind:
         die(f"it is {value} already")
+    if "build" in (value, c.kind):
+        die("a `build` change has a build file instead of a record, so no other kind becomes one, and it becomes no other: start a new change")
     track = TRACK_OF.get(value, c.track)
     if track == "lite" and chain(c):
         die("a change with signed decisions stays on the full track, and a spike is lite")
     was, aside = c.kind, reshape(c, value, track)
-    c.state.update(kind=value, **({"ideate_done": False} if value == "code" else {}))      # no challenger has seen it as code
+    c.state.update(kind=value, **({"ideate_done": False} if value in DESIGNS and was not in DESIGNS else {}))      # no challenger has seen it as code or a design
     if track != c.track:
         _switch_track(c, track)
-    # a full code change begins with the challenger, whatever it was before
-    to = "ideate" if value == "roadmap" or (value == "code" and track == "full") else "propose" if c.phase in ("accredit", "scrum") else c.phase
+    # a full design begins with the challenger, unless it had one as another kind
+    to = "ideate" if value == "roadmap" or (value in DESIGNS and was not in DESIGNS and track == "full") else "propose" if c.phase in ("accredit", "scrum") else c.phase
     if to != c.phase:
         c.log("phase", f"{c.phase} -> {to} (kind {value})")
         c.state.update(phase=to, **({"ideate_done": False} if to == "ideate" else {}))
@@ -128,7 +131,6 @@ def _switch_track(c: Change, value: str) -> None:
         print(f"{c.id}: phase {c.phase} -> {to}, because the {value} track "
               + ("opens with sections 1 to 5" if to == "ideate" else "has no ideate phase"))
         c.state["phase"] = to
-    c.state["ideate_first"] = False
 
 
 SETTERS = {"title": _set_title, "track": _set_track, "kind": _set_kind, "preset": _set_preset, "appetite": _set_appetite,

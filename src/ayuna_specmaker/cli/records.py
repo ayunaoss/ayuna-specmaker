@@ -6,8 +6,10 @@ import argparse
 import csv
 import io
 import json
+import re
 import sys
 
+from ..checks.findings import contest_problem
 from ..evidence.trace import trace_matrix
 from ..files import scan_refs
 from ..model.backlog import parse_backlog
@@ -25,7 +27,12 @@ def cmd_ledger(a: argparse.Namespace) -> int:
     if not a.text:
         print(read(f) if f.is_file() else "ledger is empty")
         return 0
-    print(append_ledger(c, a.kind, " ".join(a.text).strip(), a.ref) + " recorded")
+    text = " ".join(a.text).strip()
+    if a.kind == "decision" and re.match(r"\W*assum", text, re.IGNORECASE):
+        die("an assumption isn't decided in the ledger: put it into section 4 of the record as an unknown of class `assume` with its tripwire, or ask the user")
+    if a.kind == "contested" and (why := contest_problem(c, a.ref, text)):
+        die(why)
+    print(append_ledger(c, a.kind, text, a.ref) + " recorded")
     return 0
 
 
@@ -98,7 +105,7 @@ def cmd_trace(a: argparse.Namespace) -> int:
 
 def _master_trace(ws: Workspace, capability: str | None) -> tuple[str, list[str]]:
     """Which tests name the scenarios of the master: a sign of drift."""
-    scen = {sid: (cap, title) for cap, r in load_living(ws).values() for sid, title, _ in r.scenarios
+    scen = {sid: (cap, title) for cap, r in load_living(ws).values() if r.built for sid, title, _ in r.scenarios
             if not capability or cap == capability or cap.startswith(capability + "/")}
     refs = scan_refs(ws, sorted(scen))
     missing = [s for s in sorted(scen) if not refs[s]["tests"]]
@@ -109,7 +116,7 @@ def _master_trace(ws: Workspace, capability: str | None) -> tuple[str, list[str]
 
 def cmd_roadmap(a: argparse.Namespace) -> int:
     ws = Workspace.locate(a.root)
-    if not (ws.root / ROADMAP_FILE).is_file():
+    if not (ws.design / ROADMAP_FILE).is_file():
         print(f"no roadmap ({ROADMAP_FILE}); `guide roadmap` shows how to add one")
         return 0
     rep = check_roadmap(ws)

@@ -23,7 +23,7 @@ session. Never reuse a reviewer session. Its whole prompt is:
 Read specmaker/changes/<id>/reviews/instructions/<file>.md and do exactly what it says.
 ```
 
-Pass **nothing else**: no chat history, no reasoning, no earlier findings, no opinion of the
+Pass **nothing else**: no chat history, no reasoning, no earlier findings (the file names those that the reviewer needs), no opinion of the
 design. Never edit an instruction file: `sign` renders it again and compares.
 
 | Harness | Tool | Agent |
@@ -60,8 +60,8 @@ start` and send the probe prompt it prints, verbatim, to one fresh subagent.
 Then run
 `doctor --isolation check`. `none` (the probe saw the canary, so it
 sees this conversation): it is not a fresh-context reviewer; use the fallback below.
-`partial` (it sees `AGENTS.md` or similar) or `full`: continue, and write the
-result in each report header.
+`partial` (it sees `AGENTS.md` or similar) or `full`: continue. Each reviewer says in its report
+how fresh it is (`Isolation:`). The script refuses `none`, and one that is left out.
 
 ### Model diversity
 

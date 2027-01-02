@@ -5,10 +5,13 @@ from __future__ import annotations
 import re
 
 from .files import path_named
-from .markdown import outline
-from .model.record import WHERE, load_record
+from .markdown import Line, placed
+from .model.building import load_record
+from .model.record import WHERE
+from .model.state import CODE
 from .model.workspace import Change
-from .util import TABLE_RULE_RE, Report, has_content, table_cells
+from .shape import Shape
+from .util import Report, has_content
 
 BOUNDARY = "file boundary"
 
@@ -132,25 +135,26 @@ class _Entries:
         if (intro.rstrip("*_ ").endswith(":") or BOLD_LINE_RE.fullmatch(intro)) and NOT_CHANGED_RE.search(intro):
             self.bad.append((intro, "lists files that are not changed"))
 
-    def line(self, ln: str, fenced: bool, above_rule: bool) -> None:
+    def line(self, x: Line) -> None:
+        ln, shape = x.seen, x.shape
         st = ln.strip()
-        m = re.match(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$", ln)
         if not st:
             self.joining = self.paragraph = False
-        elif fenced:
+        elif x.kind:
             if not re.match(r"(?:[-*+]\s+)?[`~]{3,}", st):
                 self.introduced()
                 self.entries.append((st, False))
             self.joining, self.intro = False, ""
-        elif st.startswith("|"):
+        elif shape.cells:
             self.introduced()
             self.joining, self.intro = False, ""
-            self._row(st, above_rule)
-        elif m:
+            if not shape.rule:
+                self._row(st, shape)
+        elif shape.marker and shape.entry:
             self.introduced()
             self.intro = ""
-            self._item(len(m.group(1).expandtabs(4)), m.group(2))
-        elif st.startswith("#") or BOLD_LINE_RE.fullmatch(st):
+            self._item(shape.indent, shape.entry)
+        elif shape.level or st.startswith("#") or BOLD_LINE_RE.fullmatch(st):
             self.joining = self.paragraph = False
             self.intro = ""
             if NOT_CHANGED_RE.search(st):
@@ -165,16 +169,16 @@ class _Entries:
                 self.prose.append(st)
             self.paragraph = True
 
-    def _row(self, st: str, above_rule: bool) -> None:
-        cells = table_cells(st)
-        if above_rule or (self.column is None and not self.entries and any(re.fullmatch(r"\W*(?:paths?|files?)\W*", x, re.IGNORECASE) for x in cells)):
+    def _row(self, st: str, shape: Shape) -> None:
+        cells = shape.cells
+        if shape.head or (self.column is None and not self.entries and any(re.fullmatch(r"\W*(?:paths?|files?)\W*", x, re.IGNORECASE) for x in cells)):
             exact = [n for n, x in enumerate(cells) if re.fullmatch(r"\W*(?:file )?(?:paths?|files?|file ?names?)\W*", x, re.IGNORECASE)]
             near = [n for n, x in enumerate(cells) if re.search(r"\b(?:paths?|files?)\b", x, re.IGNORECASE)]
             self.column = (exact or near or [0])[0]
             self.action = next((n for n, x in enumerate(cells) if CMD_RE.fullmatch(x)), None)
             if NOT_CHANGED_RE.search(cells[self.column]):
                 self.bad.append((st, "lists files that are not changed"))
-        elif not TABLE_RULE_RE.fullmatch(st) and any(cells):
+        elif any(cells):
             at, action = self.column or 0, self.action
             what = cells[action] if action is not None and action < len(cells) else ""
             if not CHANGE_RE.match(what) and (what or any(LEFT_ALONE_RE.match(x) for n, x in enumerate(cells) if n != at)):
@@ -195,11 +199,9 @@ def read_boundary(change: Change) -> tuple[list[str], list[tuple[str, str]]]:
 
     A table's Path (or File) column, list entries, or, when there is neither, lines of prose in the same form.
     Prose beside a table or list explains it, and may name files that are not to be touched."""
-    lines = [(ln, fenced) for ln, fenced, _ in outline(load_record(change).field(7, BOUNDARY) or "")]
     found = _Entries()
-    for k, (ln, fenced) in enumerate(lines):
-        below = lines[k + 1][0] if k + 1 < len(lines) else ""
-        found.line(ln, fenced, bool(TABLE_RULE_RE.fullmatch(below.strip()) and "|" in below))
+    for x, _ in placed(load_record(change).field(7, BOUNDARY) or ""):
+        found.line(x)
     bad, out = found.bad, list[str]()
     for text, nested in found.entries if found.entries or bad else [(x, False) for x in found.prose]:
         label = text.rstrip("*_ ")
@@ -215,6 +217,9 @@ def read_boundary(change: Change) -> tuple[list[str], list[tuple[str, str]]]:
     return [x for x in map(tidy_path, out) if x.lower() not in NO_PATH], bad
 
 
+WILD_RE = re.compile(r"[*?]")
+
+
 def boundary_paths(change: Change) -> list[str]:
     return read_boundary(change)[0]
 
@@ -222,7 +227,7 @@ def boundary_paths(change: Change) -> list[str]:
 def check_boundary_paths(change: Change) -> Report:
     """The File boundary is what the plan and the sprint are held to, so it must name files, not folders."""
     rep = Report()
-    if change.kind != "code":
+    if change.kind not in CODE:
         return rep
     if not has_content(load_record(change).field(7, BOUNDARY) or ""):
         return rep   # missing or empty: check_record reports it
@@ -238,7 +243,21 @@ def check_boundary_paths(change: Change) -> Report:
         if p.endswith("/") or p.split("/")[-1] in ("*", "**") or folder:       # link or a submodule as one entry
             rep.err(WHERE, f"File boundary names the folder '{p}', which would allow any file in it; list exact "
                     f"files (a pattern such as '{p.rstrip('/*') or 'gen'}/*.gen.go' only for generated output)")
+        elif why := wide_pattern(p):
+            rep.err(WHERE, f"File boundary has the pattern '{p}', {why}; list exact files (a pattern such as 'src/gen/*.gen.go' only for generated output)")
     return rep
+
+
+def wide_pattern(p: str) -> str:
+    """Why a pattern says too little about which files it means, or "". Without a fixed folder nobody can tell whose files they are."""
+    if not WILD_RE.search(p):
+        return ""
+    *folders, name = p.split("/")
+    if "**" in p:
+        return "which crosses folders"
+    if not folders or WILD_RE.search(folders[0]):
+        return "which names no folder"
+    return "which allows any file in its folder" if not re.search(r"\w", re.sub(r"\.\w+$|\.\*$", "", name)) and not re.search(r"\.\w+\.\w+$", name) else ""
 
 
 def outside_boundary(change: Change, paths: list[str]) -> list[str]:

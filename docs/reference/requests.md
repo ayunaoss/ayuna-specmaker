@@ -143,8 +143,11 @@ The agent then works through the usual phases:
 3. Re-plan the affected stories (`specmaker impact idle-session-timeout` shows what changed).
 4. `ask design`, and you sign. On lite, you say yes in chat again.
 
-The approval compares the requirements with the ones that were approved before, and reopens
-each signed sprint whose stories cover a changed one. A reopened sprint runs again **before**
+The approval compares the design with the one that was approved before, and reopens
+each signed sprint with a story that covers a changed requirement, names a changed decision, page block or contract in its
+line `Design`, or depends on a story that opens again. `ask` lists these sprints before you sign. If a story is
+right as it is, the agent can say so with a reason in the table of section 2, and you see that row too; a changed
+requirement always opens it. A reopened sprint runs again **before**
 any later one, with fresh gates, a new verifier round and a new signature. Its files are
 named after the run, such as `sprint-02-run2-gates.json`; the signed ones never change.
 
@@ -182,7 +185,7 @@ Choose an order:
 | other-change | ... | Must | idle-session-timeout | Changes the same requirement | Low | 1 |
 ```
 
-The design of `other-change` is then approved only when `idle-session-timeout` is archived. If it
+The design of `other-change` is then approved only when that of `idle-session-timeout` is signed. If it
 was approved before, `sprint-start` and `archive` refuse it because of **base drift**: the block it
 modifies changed underneath it. The agent then records that as a change
 request (`cr add`), you decide it as `amend`, and the agent runs `amend --cr`, updates section 8

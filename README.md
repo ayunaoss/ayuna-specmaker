@@ -92,10 +92,10 @@ or uses your hardware key. Teammates run `specmaker approvers add` for theirs. `
 | [The guide](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/guide.md) | Everything for daily work, in 15 minutes |
 | [Walkthrough: lite](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/walkthrough-lite.md) | A small change from request to archive, with real output |
 | [Walkthrough: full](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/walkthrough-full.md) | A feature with open questions: a probe, a spike, an unknown that nobody listed |
-| [Use cases](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and two longer stories |
+| [Use cases](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/use-cases/index.md) | Existing code, urgent fixes, big ideas, change requests, teams, audits, and three longer stories |
 | [Reference](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/index.md) | One page for each topic, every command and option, and troubleshooting |
-| [Design](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/design.md) | The full design of 1.0: decisions, rules and trials, the principles, and the problem behind each decision |
-| [From 0.5 to 1.0](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/from-0.5.md) | For projects on an older version |
+| [Design](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/design.md) | The full design: decisions, rules and trials, the principles, and the problem behind each decision |
+| [From 0.5 to 1.0](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/from-0.5.md) | For projects on 0.5 or older |
 | [examples/acme-notes](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes) | The example project, with every file of a full change |
 
 The same pages as a website: `uvx zensical@0.1.8 serve` in this folder.
@@ -106,7 +106,7 @@ A change goes through up to six phases. The names are only labels: the agent lea
 
 ```mermaid
 flowchart LR
-  I[ideate<br/>why · impact · approach] --> P[propose<br/>decisions · build plan · changes to the design] --> A[accredit<br/>fresh-eyes review] --> S[scrum<br/>stories · tasks · sprint plan<br/>+ you approve] --> SP[sprint ×N<br/>build · verify<br/>+ you sign] --> R[retro<br/>learn · update the master · archive]
+  I[ideate<br/>why · impact · approach] --> P[propose<br/>decisions · build plan · changes to the design] --> A[accredit<br/>fresh-eyes review] --> S[scrum<br/>stories · tasks · sprint plan<br/>+ you approve] --> SP[sprint ×N<br/>build · verify<br/>+ you sign] --> R[retro<br/>learn · archive]
 ```
 
 | Phase | What happens | You get |
@@ -116,7 +116,7 @@ flowchart LR
 | **accredit** | Reviewers who don't know your conversation read it, and mark every change as same, stronger or weaker | Their reports, and a decision on each finding |
 | **scrum** | The work is cut into small stories, with the exact files of each | A plan. You approve it together with the design, which is then *locked*: a later edit is noticed |
 | **sprint** | Tests first, then code, only in the agreed files. Your quality gates run, and a fresh *verifier* compares code and design | Proof that each scenario works, and your signature |
-| **retro** | A look back at what helped and what hurt | New rules in `project.md`, and an up-to-date design |
+| **retro** | A look back at what helped and what hurt | New rules in `project.md`, and a design that is marked as built |
 
 The skill holds the safety rules and decides how much process a
 change deserves: **skip, lite or full** (see
@@ -142,11 +142,13 @@ flowchart TB
 
 - **Fresh-context review.** The agent that wrote the design never reviews it.
   Reviewers start with an empty context and see only the files, so they find
-  the gaps the author cannot see. Every finding cites evidence, and a decision
-  ledger stops settled points from coming back.
+  the gaps the author cannot see. Every finding cites evidence and names what it
+  breaks, and a decision ledger stops settled points from coming back.
+- **Reviews end.** The agent corrects what is clear and shows you all of it together. Everything else
+  comes to you as one list. After three rounds, or three failed checks of the code, it stops and asks.
 - **One master design, one record per change.** `docs/design/` says how the
-  system is now; each change's record says why it became so. A change proposes
-  the exact new text, you approve it, and `archive` copies it in and checks the
+  system is meant to be, and marks what isn't built yet; each change's record says why it became so. A change proposes
+  the exact new text, you sign it, and the signature copies it in and checks the
   result. Requirements keep stable IDs. The folder is ordinary documentation
   and stays complete without specmaker.
 - **Impact first, and everything earns its place.** Before anything is designed, you
@@ -165,7 +167,8 @@ flowchart TB
 - **Built as approved.** Tasks may name only the files the design lists, the
   verifier compares design and code in both directions, and a departure from
   the design stops the sprint until it is fixed or a person accepts it by name. One
-  approach is chosen, once, and new dependencies pass a security check first.
+  approach is chosen, once, and new dependencies pass a security check first. Of several libraries that would do, the agent recommends the one with the best
+  security record that is well maintained, with a permissive licence first.
 - **Evidence, not ticked boxes.** The script runs the quality gates and
   binds them to the exact code, keeps each sprint inside its file boundary, and reads in the
   test results that every scenario passed. A fresh verifier checks the design against
@@ -184,10 +187,14 @@ flowchart TB
   sprints are frozen except for blockers. A person triages them in batches;
   an accepted one goes through impact analysis, an amendment and
   re-approval, and reopens only the sprints it affects.
+- **No hidden rework.** When a design changes, you see every finished component that it could make wrong before you
+  sign. A component is built only when everything it needs is complete and up to date.
 - **Process sized to the change.** Skip, lite or full tracks, and review cost
   presets.
-- **Room to grow.** An optional system map of libraries, applications and
-  tools that changes keep in step with the code.
+- **Room to grow.** Each library, application, tool and script has its own folder in the
+  design, which changes keep in step with the code.
+- **A website of your design.** `docs/` shows the overall design, each component in the order it is built, and every
+  decision. You read it locally; nothing is published.
 
 [docs/design.md](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/design.md) explains the principles and the reason behind
 each decision.
@@ -199,11 +206,13 @@ uv tool upgrade ayuna-specmaker    # the command
 specmaker update                   # the skill, the block and the rules in your project
 ```
 
-An update doesn't touch your design, changes or approvals. **Coming from 0.5.0 or older,
+An update doesn't touch your design, changes or approvals. **Coming from 1.0,** `update` moves each page of your design into the folder
+of its component, once, word for word, and you sign for it ([how](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/setup.md#from-10-to-11)).
+**Coming from 0.5.0 or older,
 first finish your open changes with that version:** this one can't read them.
 [From 0.5 to 1.0](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/from-0.5.md) has the steps.
 
-**Tested tools:** specmaker 1.0 is tested with Claude Code and OpenCode. Codex and Antigravity are set up
+**Tested tools:** version 1.1 was tried on a real change with Claude Code and with OpenCode, from the idea to the archive. Codex and Antigravity are set up
 as their documentation describes, but not tested yet.
 
 ## Uninstall
@@ -213,7 +222,7 @@ specmaker uninstall                    # in the project, first
 uv tool uninstall ayuna-specmaker      # the command
 ```
 
-`docs/design/` and `specmaker/` stay: they are your project's record. What else stays is in
+`docs/`, `zensical.toml` and `specmaker/` stay: they are your project's record. What else stays is in
 [setup](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/setup.md#uninstall).
 
 ## Limits
@@ -224,6 +233,7 @@ What `audit` can't prove:
 |---|---|
 | A push straight to main bypasses CI | Protect the branch ([CI and audit](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/ci-and-audit.md)) |
 | Results of reviews, tests and gates are self-reported | Run your tests and gates in CI too |
+| A script can't tell whether a reviewer's answer is true, only that there is one and that it points to something real | Read what `sign` shows you, and the code of larger stories ([what no script can prove](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/design.md#86-what-no-script-can-prove)) |
 | A squash keeps only the final content of several statements, and a statement that was never merged can be deleted | Merge each signed sprint on its own |
 
 ## Repository layout
@@ -232,7 +242,7 @@ What `audit` can't prove:
 src/ayuna_specmaker/    the command: checks, lock, gates, test evidence, master design, signed decisions
   skill/SKILL.md        the one skill that `init` writes into a project
   guides/               phases, topics and reviewers: what `next`, `guide` and the instruction files print
-  templates/            the record, the backlog, the sprint file, the retro and the CI workflow
+  templates/            the record, the backlog, the sprint file, the retro and the script for CI
 examples/acme-notes/    worked example project
 docs/                   guide, walkthroughs, use cases, reference, design
 zensical.toml           the same documents as a website
@@ -246,10 +256,14 @@ LICENSE                 MIT
 ## What lives in your project
 
 ```text
-docs/design/                  the master design; its pages are written only by archive
-  README.md                   overview, structure, key decisions, list of pages
-  areas/<capability>.md       requirements, data, interfaces and flows of one capability
-  components.md               optional system map: libraries, applications, tools, scripts
+zensical.toml                 settings of the website; yours
+docs/index.md                 its start page; yours, except the table of components
+docs/design/                  the master design; its pages change only when you sign
+  index.md                    overview, structure, key decisions, list of components
+  roadmap.md                  milestones and features in their order (optional)
+  implementations.md          where the parts are built, if that isn't one folder each (optional)
+  <component>/index.md        what one part of the system is: kind, path, needs, contracts
+  <component>/<capability>.md requirements, data, interfaces and flows of one thing it does
   decisions/<change-id>.md    one record per change: why, impact, decisions, plan
 specmaker/
   project.md                  charter: stack, conventions, quality gates, review policy, approvers
@@ -257,7 +271,9 @@ specmaker/
   archive/YYYY-MM-DD-<id>/    finished changes
 ```
 
-Commit both with your code.
+Commit all of it with your code. If the code lies in other repositories than the design, each of those has a locked copy of its part in
+`specmaker/design/`, and the design has their signed reports in `specmaker/completions/`
+([several repositories](https://github.com/ayunaoss/ayuna-specmaker/blob/main/docs/reference/repositories.md)).
 
 ## Development
 
@@ -283,8 +299,8 @@ They also check that the worked example still passes every check.
 
 ### Release
 
-1. Set the new version in `pyproject.toml` and in the CI workflow that specmaker hands out (`templates/ci-github.yml`, shown in
-    `docs/reference/ci-and-audit.md`). Run `uv lock` and
+1. Set the new version in `pyproject.toml`, in the script for CI (`templates/ci.sh`), and in the pipelines of
+    `docs/reference/ci-and-audit.md`. Run `uv lock` and
     `uv run python tests/make_example.py`, which writes the example project again. Bring it all to `main`.
 2. Tag that commit, such as `git tag -a v1.0.2 -m "..."`, and push the tag.
 3. The workflow [`release.yml`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/.github/workflows/release.yml) tests the tag, builds the package, and publishes it to

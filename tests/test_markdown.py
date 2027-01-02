@@ -14,14 +14,26 @@ import support
 from ayuna_specmaker.approvals.mode import project_mode
 from ayuna_specmaker.checks.reviews import project_preset
 from ayuna_specmaker.evidence.gates import quality_gates
-from ayuna_specmaker.markdown import outline, scan, sections, strip_comments, unclosed
+from ayuna_specmaker.markdown import outline, rows, scan, sections, strip_comments, unclosed
 from ayuna_specmaker.model.backlog import parse_backlog
-from ayuna_specmaker.model.blocks import COMPONENTS, Block, read_page
+from ayuna_specmaker.model.blocks import Block, read_page
 from ayuna_specmaker.model.roadmap import parse_roadmap
 from ayuna_specmaker.model.workspace import Workspace, project_setting
 from ayuna_specmaker.setup.line import LINE, record, recorded_line, recorded_tools
 from ayuna_specmaker.specs import parse_requirement
-from ayuna_specmaker.system.page import build_map, read_component
+from ayuna_specmaker.system.page import read_component
+
+
+class Shapes(unittest.TestCase):
+    """Headings, rows and list entries come from the parser."""
+
+    def test_rows(self) -> None:
+        text = "| A | B |\n|---|---|\n| a \\| b | `c` |\n\n```\n| x | y |\n|---|---|\n| 1 | 2 |\n```\n<!--\n| A | B |\n|---|---|\n| 3 | 4 |\n-->\n"
+        self.assertEqual([tuple(r.cells) for r in rows(text)], [("A", "B"), ("a | b", "`c`")])
+
+    def test_entries_and_headings(self) -> None:
+        got = [(x.shape.level, x.shape.title, x.shape.entry) for x in scan("## One ##\n\n- a\n    - b\n\n    ## code\n\n`## no`\n")]
+        self.assertEqual([g for g in got if any(g)], [(2, "One", ""), (0, "", "a"), (0, "", "b")])
 
 
 class Reading(unittest.TestCase):
@@ -154,13 +166,13 @@ class Reading(unittest.TestCase):
         note = "- <!-- owner: core,\nask before editing -->\n\n"
         block = "### Requirement: [A-0{0}] r\n\nIt MUST do {0}.\n\n"
         area = "# a\n\n## Requirements\n\n" + block.format(1) + note + block.format(2)
-        page, odd = read_page("areas/a.md", area)
+        page, odd = read_page("app/a.md", area)
         self.assertEqual([b.key for b in page.blocks], ["A-01", "A-02"])
         self.assertIn("never closed", str(odd))                       # an error, whatever the change touches
-        text = "# Components\n\n## Components\n\n### Component: a\n- Kind: tool\n- Path: a\n" + note \
+        text = "# a\n\n## Component\n\n### Component: a\n- Kind: tool\n- Path: a\n" + note \
                + "### Component: b\n- Kind: tool\n- Path: b\n"
-        page, odd = read_page(COMPONENTS, text)
-        self.assertEqual(list(build_map(page, COMPONENTS, focus={"b"})[0].comps), ["a", "b"])
+        page, odd = read_page("a/index.md", text)
+        self.assertEqual([b.key for b in page.blocks], ["a", "b"])
         self.assertIn("never closed", str(odd))
 
     def test_quality_gates_are_never_lost_silently(self) -> None:

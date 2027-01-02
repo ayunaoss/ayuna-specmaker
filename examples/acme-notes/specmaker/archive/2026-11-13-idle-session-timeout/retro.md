@@ -22,6 +22,7 @@ from 2026-11-17.
 | Longest wait from passing gates to a signature | 0.6 hours |
 | Review rounds of the design | 2 |
 | Findings: Blocker / Major / Nit | 0 / 3 / 3 |
+| Findings of a re-review that were there before | 0 |
 | Items accepted as weaker | 0 |
 | Amendments | 0 |
 | Deviations recorded | 1 |
@@ -59,10 +60,10 @@ from 2026-11-17.
 
 ## Changes to the Master
 
-- README.md: added Time
-- README.md: added Sessions live on the server
-- areas/identity/session.md: modified Requirement: [SESS-02] Session validity
-- areas/identity/session.md: added Requirement: [SESS-03] Absolute session lifetime
-- areas/identity/session.md: modified Session
-- areas/identity/session.md: modified SessionStore
-- areas/identity/session.md: added Validating a token
+- index.md: added Time
+- index.md: added Sessions live on the server
+- notes-api/identity/session.md: modified Requirement: [SESS-02] Session validity
+- notes-api/identity/session.md: added Requirement: [SESS-03] Absolute session lifetime
+- notes-api/identity/session.md: modified Session
+- notes-api/identity/session.md: modified SessionStore
+- notes-api/identity/session.md: added Validating a token

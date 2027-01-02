@@ -7,15 +7,16 @@ from __future__ import annotations
 
 import re
 
-from ..markdown import strip_comments
-from ..model.record import WHERE, decisions, load_record
+from ..markdown import scan
+from ..model.building import load_record
+from ..model.record import WHERE, decisions
 from ..model.workspace import Change
 from ..util import Report
-from .delta import component_changes, effective_system
+from .delta import component_changes, effective_system, living_before
+from .drafts import replaced
 from .map import SystemMap, inside, path_problem
-from .page import living_system
 
-CONTRACT_DECL_RE = re.compile(r"^\s*[-*]\s+[*_`]*([a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*)[*_`]*\s*:[*_`]*\s*(.*?)\s*$")
+CONTRACT_DECL_RE = re.compile(r"[*_`]*([a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*)[*_`]*\s*:[*_`]*\s*(.*)")
 CONTRACT_KIND_RE = re.compile(r"^[*_`]*(compatible|breaking)[*_`]*(?![\w-])(.*)$", re.IGNORECASE)
 DECISION_REF_RE = re.compile(r"\(\s*(D\d+)\s*\)")
 
@@ -26,11 +27,9 @@ def contract_paths(m: SystemMap | None) -> dict[str, str]:
 
 
 def contract_users(m: SystemMap, key: str) -> list[str]:
-    """Components that use a contract: those listing it under Uses, and, for a library, its code dependents."""
+    """Components that use a contract: those listing it under Uses, and those that depend on its owner."""
     owner = key.split("/")[0]
-    out = {c.name for c in m.comps.values() if key in c.uses}
-    if owner in m.comps and m.comps[owner].kind == "library":
-        out |= {c.name for c in m.comps.values() if owner in c.depends}
+    out = {c.name for c in m.comps.values() if key in c.uses or owner in c.depends}
     return sorted(out - {owner})
 
 
@@ -50,8 +49,8 @@ def contract_decls(change: Change, known: set) -> tuple[dict[str, tuple[str, str
     A bullet that names no known contract and no kind is ordinary prose and is ignored."""
     rep = Report()
     out: dict[str, tuple[str, str | None]] = {}
-    for ln in strip_comments(load_record(change).field(7, "contracts") or "").splitlines():
-        m = CONTRACT_DECL_RE.match(ln)
+    for x in scan(load_record(change).field(7, "contracts") or ""):
+        m = CONTRACT_DECL_RE.fullmatch(x.shape.entry)
         if not m:
             continue
         key, rest = m.group(1), m.group(2)
@@ -73,7 +72,7 @@ def contract_decls(change: Change, known: set) -> tuple[dict[str, tuple[str, str
 
 def delta_contract_changes(change: Change, m: SystemMap) -> set:
     """Contracts of the master that the change moves or removes."""
-    living_m = living_system(change.ws)[0]
+    living_m = living_before(change)[0]
     if not living_m:
         return set()
     names = {b.key for b in component_changes(change)}
@@ -86,7 +85,7 @@ def change_contracts(change: Change) -> tuple[SystemMap | None, dict[str, tuple[
     m = effective_system(change)[0]
     if m is None:
         return None, {}, Report()
-    known = set(contract_paths(m)) | set(contract_paths(living_system(change.ws)[0]))
+    known = set(contract_paths(m)) | set(contract_paths(living_before(change)[0]))
     decls, rep = contract_decls(change, known)
     return m, decls, rep
 
@@ -95,6 +94,8 @@ def check_contracts(change: Change, m: SystemMap) -> Report:
     """Design rules: declarations name contracts, a breaking one names a decision of this change, and every
     contract that the change moves or removes is declared."""
     _, decls, rep = change_contracts(change)
+    if change.kind == "build":          # the designs that it builds declared them, and name their decisions
+        return rep
     known = {d.id for d in decisions(load_record(change))}
     for key, (kind, why) in sorted(decls.items()):
         if kind == "breaking" and not why:
@@ -104,13 +105,16 @@ def check_contracts(change: Change, m: SystemMap) -> Report:
     for key in sorted(delta_contract_changes(change, m) - set(decls)):
         rep.err(WHERE, f"section 8 moves or removes contract '{key}': declare it under Contracts in "
                 f"section 7 as '- {key}: compatible' or 'breaking (D<n>)'")
+    for key in sorted(replaced(change) & set(contract_paths(m)) - set(decls)):
+        rep.err(WHERE, f"the draft in contracts/ changes the signed contract '{key}': declare it under Contracts in "
+                f"section 7 as '- {key}: compatible' or 'breaking (D<n>)'")
     return rep
 
 
 def undeclared_contracts(change: Change, files: list[str]) -> list[str]:
     """Existing contracts that `files` touch and the record does not declare. A contract this
     change adds has no users yet, so it needs no declaration."""
-    living_m = living_system(change.ws)[0]
+    living_m = living_before(change)[0]
     if living_m is None:
         return []
     _, decls, _ = change_contracts(change)
@@ -123,7 +127,7 @@ def breaking_users(change: Change) -> dict[str, list[str]]:
     m, decls, _ = change_contracts(change)
     if m is None:
         return {}
-    living_m = living_system(change.ws)[0]
+    living_m = living_before(change)[0]
     out = {}
     for key, (kind, _) in decls.items():
         if kind != "breaking":

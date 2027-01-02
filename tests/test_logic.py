@@ -42,7 +42,7 @@ class AuditRegressions(unittest.TestCase):
     def tearDown(self) -> None:
         self.p.cleanup()
 
-    PAGE = "docs/design/areas/identity/session.md"
+    PAGE = "docs/design/app/identity/session.md"
 
     def living(self) -> Path:
         """A page of the master with two requirements, a code example and a group after them."""
@@ -63,12 +63,12 @@ class AuditRegressions(unittest.TestCase):
         before = page.read_text()
         docs_to_retro(p, "add-idle", self.ADD)
         p.run("archive", "add-idle")
-        text = page.read_text()
+        text = page.read_text().replace("\n<!-- code:specmaker/project.md:1 -->\n", "")
         self.assertIn("```text\n## not a heading\ntoken: abc\n```", text)
         added = requirement(change="") + "\nLast changed by [add-idle](../../decisions/add-idle.md)\n\n"
         self.assertEqual(text.replace(added, ""), before)               # last in its group, and nothing else moved
         self.assertLess(text.index("[AUTH-04]"), text.index("## Data"))
-        reqs = json.loads(p.run("design", "--json").stdout)["identity/session"]
+        reqs = json.loads(p.run("design", "--json").stdout)["app/identity/session"]
         self.assertEqual([r["id"] for r in reqs], ["AUTH-02", "AUTH-03", "AUTH-04"])
 
     def test_failed_archive_writes_nothing(self) -> None:
@@ -89,11 +89,12 @@ class AuditRegressions(unittest.TestCase):
         page = self.living()
         docs_to_retro(p, "add-idle", self.ADD)
         import datetime
+        signed = page.read_text()
         p.write(f"specmaker/archive/{datetime.date.today().isoformat()}-add-idle/retro.md", RETRO)
         r = p.run("archive", "add-idle", ok=False)
         self.assertIn("already exists", r.stdout)
         self.assertEqual(p.state("add-idle")["phase"], "retro")
-        self.assertNotIn("AUTH-04", page.read_text())
+        self.assertEqual(page.read_text(), signed)
 
     def test_a_cycle_through_the_changed_component_is_found_first(self) -> None:
         graph = {"x": ["y"], "y": ["x"], "a": ["z"], "z": ["b", "?"], "b": ["b2", "a"], "b2": []}
@@ -112,6 +113,7 @@ class AuditRegressions(unittest.TestCase):
             #### S1 - one
             - **Covers**: AR-01.1
             - **Design**: Build
+            - **Priority**: Must
             - **Points**: 2
             - [ ] T1.1 do - files: a.py
             #### S2 - two
@@ -172,13 +174,13 @@ class LogicReview(unittest.TestCase):
         self.living()
         again = "\n".join(["## Overview", "", "### Purpose", "Change: added", "", "x" * 60, "", "## Requirements"])
         out = self.record_check(self.ADD.replace("## Requirements", again), ok=False)
-        self.assertIn("'Purpose' is in areas/identity/session.md already", out)
+        self.assertIn("'Purpose' is in app/identity/session.md already", out)
         billing = on_page("billing", requirement("BILL-01"), new=True)
         out = self.record_check(NO_TOPICS + billing.replace("Behaviour of billing, described", "Bills"), ok=False)
         self.assertIn("at least 50 characters", out)
         out = self.record_check(NO_TOPICS + on_page("billing", requirement("BILL-01")), ok=False)
-        self.assertIn("areas/billing.md is new: it needs the block 'Purpose'", out)
-        self.assertIn("is no page of the master", self.record_check(self.ADD.replace("areas/", "specs/"), ok=False))
+        self.assertIn("app/billing.md is new: it needs the block 'Purpose'", out)
+        self.assertIn("is no page of the master", self.record_check(self.ADD.replace("app/", "areas/"), ok=False))
         self.record_check(self.ADD, ok=True)
         p.run("set", "x", "skip_specs", "true")
         self.assertIn("skip_specs is set but section 8 changes requirements", p.run("check", "x", "record", ok=False).stdout)
@@ -192,8 +194,9 @@ class LogicReview(unittest.TestCase):
         p.run("design", "--lint")
         write_area(p, "identity/token", text=text.replace("# identity/session", "# identity/token", 1))
         self.assertIn("defined more than once", p.run("design", "--lint", ok=False).stdout)
-        rep = check_pages({"areas/a.md": "# a\n\n## Requirements\n\n### Requirement: [A-01] x\n\nNo normative word.\n"}, {})
+        rep = check_pages({"app/a.md": "# a\n\n## Requirements\n\n### Requirement: [A-01] x\n\nNo normative word.\n"}, {}, set())
         self.assertIn("SHALL or MUST", "\n".join(rep.errors))
+        self.assertIn("no app/index.md that describes the component 'app'", "\n".join(rep.errors))
 
     def test_removals_need_a_story_and_no_leftover_tests(self) -> None:
         p = self.p
@@ -219,10 +222,10 @@ class LogicReview(unittest.TestCase):
         record(p, "trim", {7: LITE[7].replace("`tests/test_session.py`", "`src/signout.py`"), 8: self.ADD + "\n" + self.REMOVED})
         self.assertIn("lite isn't enough, because it removes AUTH-03", p.run("phase", "trim", "accredit", ok=False).stdout)
         p.edit(lambda st: st.update(phase="scrum"), "trim")          # the backlog is what counts here
-        story = ("#### S1 - Idle sessions end\n- **Covers**: AUTH-04.1\n- **Design**: Build\n- **Design**: Build\n- **Points**: 2\n"
+        story = ("#### S1 - Idle sessions end\n- **Covers**: AUTH-04.1\n- **Design**: Build\n- **Design**: Build\n- **Priority**: Must\n- **Points**: 2\n"
                  "- [ ] T1.1 Expire idle sessions - files: src/session.py\n\n")
         plan = "## Sprint Plan\n\n| Sprint | Goal | Stories | Points |\n|---|---|---|---|\n| 1 | Trim | S1, S2 | 3 |\n"
-        remover = ("#### S2 - Remove sign-out\n- **Design**: Build\n- **Removes**: AUTH-03\n- **Points**: 1\n"
+        remover = ("#### S2 - Remove sign-out\n- **Design**: Build\n- **Priority**: Must\n- **Removes**: AUTH-03\n- **Points**: 1\n"
                    "- [ ] T2.1 Delete sign-out code and tests - files: src/signout.py\n\n")
         p.write("specmaker/changes/trim/backlog.md", "# Backlog: trim\n\n" + story
                 + remover.replace("**Removes**: AUTH-03", "**Covers**:") + plan)
@@ -242,7 +245,7 @@ class LogicReview(unittest.TestCase):
         original = page.read_text()
         c = workspace.Workspace(p.tmp / "specmaker").change("add-idle")
         p.write("specmaker/blocker", "a file where a folder is needed\n")
-        gone = p.write("docs/design/areas/gone.md", "x\n")
+        gone = p.write("docs/design/app/gone.md", "x\n")
         head = p.record("add-idle").read_text()
         plan = {page: "rewritten\n", gone: None, p.tmp / "specmaker/blocker/x.md": "x\n"}
         with self.assertRaises(SystemExit):
@@ -264,7 +267,7 @@ class LogicReview(unittest.TestCase):
         p.write("tests/test_signout.py", "# covers: AUTH-03.1\n")
         p.run("new", "split", "--track", "lite")
         p.run("set", "split", "kind", "docs")
-        record(p, "split", {8: self.REMOVE})
+        record(p, "split", {3: LITE[3].replace("| Kept |", "| Kept: no requirement, because one goes away |"), 8: self.REMOVE})
         out = p.run("check", "split", "record", ok=False).stdout
         self.assertIn("builds nothing", out)
         p.run("set", "split", "kind", "code")

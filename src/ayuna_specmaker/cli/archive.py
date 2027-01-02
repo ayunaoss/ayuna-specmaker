@@ -10,22 +10,27 @@ from ..approvals.statement import not_committed
 from ..approvals.verify import check_approvals
 from ..asks.common import PENDING
 from ..asks.drop import decided
-from ..asks.finish import Texts, finish, saved, taken
-from ..checks.changes import check_changes, open_departures, updated_master
+from ..asks.finish import finish, saved, taken
+from ..asks.showing import Texts, finished_texts
+from ..checks.changes import check_changes
 from ..checks.closing import check_unsigned, note_accepted
 from ..git.compare import differ
 from ..git.states import NoComparison, Repo
 from ..git.without import left_over
-from ..model.blocks import README
+from ..linked.current import seen
+from ..model.blocks import INDEX
+from ..model.building import load_record
 from ..model.header import read_head, superseded, write_head
 from ..model.master import load_master
 from ..model.oldrecords import drop_old, load_old, never_built
-from ..model.record import OF_KIND, decisions, load_record, record_path, split_record
+from ..model.record import OF_KIND, decisions, record_path, split_record
 from ..model.roadmap import ROADMAP_FILE, living_roadmap, milestone_of, roadmap_progress
 from ..model.workspace import Change, Workspace
 from ..needs import check_drift, check_needs, unapproved
 from ..phases import OPEN
+from ..ready import check_ready
 from ..retro import empty_retro_fields
+from ..rework import left_open
 from ..rows import own_row, uncovered
 from ..specs import check_removals
 from ..system.check import check_system
@@ -61,10 +66,14 @@ def cmd_archive(a: argparse.Namespace) -> int:
     if a.dry_run:
         print("dry run: nothing written" + (f"; this would complete milestone '{ms['name']}'" if completes else ""))
         return 0
-    before = saved(c)
+    before, rework = saved(c), (c.state["approval"] or {}).get("rework", [])
     note_accepted(c, accepted)
     finish(c, texts, dest, "archive", f"{len(log)} design block(s)", before)
     print(f"archived to {dest.relative_to(ws.project)}")
+    if ws.linked:
+        print(f"{seen(ws)}\nonce this is on main, a person or an agent in the project '{ws.design_project}' records it: `specmaker complete --from <a checkout of this project>`")
+    for x in left_open(rework):
+        print(f"rework stays open: {x}. Nothing that needs it can be built until a change builds it")
     if completes:
         print(f"milestone '{ms['name']}' complete")
     return 0
@@ -72,8 +81,8 @@ def cmd_archive(a: argparse.Namespace) -> int:
 
 def archive_problems(c: Change) -> Report:
     rep = check_changes(c) if 8 in OF_KIND[c.kind] else Report()
-    if not (c.ws.design / README).is_file():
-        rep.err(README, "is missing: restore it from Git")
+    if not (c.ws.design / INDEX).is_file():
+        rep.err(INDEX, "is missing: restore it from Git")
     rep.extend(check_approvals(c))
     rep.extend(check_removals(c))
     rep.extend(check_system(c, disk=True))
@@ -86,7 +95,8 @@ def archive_problems(c: Change) -> Report:
         if r["status"] in OPEN:
             rep.err("requests", f"{cid} is still '{r['status']}'; decide or apply it before archiving")
     try:
-        rep.extend(check_needs(c, Repo(c.ws)))
+        rep.extend(check_needs(c, repo := Repo(c.ws)))
+        rep.extend(check_ready(c, repo))
     except NoComparison as e:
         rep.err("needs", f"Git can't tell what is on main: {e}")
     rep.extend(check_drift(c))
@@ -97,13 +107,8 @@ def archive_problems(c: Change) -> Report:
 
 def master_update(c: Change) -> tuple[Texts, list[str]]:
     """The master and the headers after this change, checked but not written."""
-    ws = c.ws
-    pages, log, problems = updated_master(ws, load_record(c), c.id, open_departures(c))
-    if problems:
-        die("the updated master would not be right; nothing was written:\n  " + "\n  ".join(problems))
-    texts: Texts = {ws.design / p: t for p, t in pages.items()}
-    texts |= {f: write_head(title, rows) + split_record(read(f))[1] for f, title, rows in superseded_heads(c)}
-    return texts, log
+    texts, log = finished_texts(c)
+    return texts | {f: write_head(title, rows) + split_record(read(f))[1] for f, title, rows in superseded_heads(c)}, log
 
 
 def superseded_heads(c: Change) -> list[tuple[Path, str, dict[str, str]]]:

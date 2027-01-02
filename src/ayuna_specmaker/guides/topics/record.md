@@ -2,11 +2,11 @@
 
 There are two kinds of design document, both in `docs/design/`:
 
-| | Master: `README.md`, `components.md`, `areas/<capability>.md` | Record: `decisions/<change-id>.md` |
+| | Master: `index.md`, `<component>/index.md`, `<component>/<capability>.md` | Record: `decisions/<change-id>.md` |
 |---|---|---|
 | Answers | What is the design now? | Why, who, when, and what exactly was decided? |
-| Shows | Only what is built and archived | One change, from draft to built |
-| Written by | The script, at `archive` | You, with the user; its header by the script |
+| Shows | What is signed, and whether it is built yet | One change, from draft to built |
+| Written by | The script, when the design is signed | You, with the user; its header by the script |
 
 Never edit the master by hand. If something in it is wrong, a change corrects
 it. The folder is complete on its own: nothing in it links to a file outside
@@ -34,9 +34,9 @@ spaces.
   first time. When a change returns to ideate, its text stays.
 - On the lite track the record stays short: section 1 holds problem, goals and
   non-goals, section 5 a sentence or two, other fields only where they apply.
-- A docs-only change leaves out sections 5 and 7, and needs only `Contradictions:` in section 3. A `roadmap` change ends with section 5. A spike has its own template (`guide spikes`).
+- A docs-only change leaves out sections 5 and 7, and needs only `Contradictions:` in section 3. A `roadmap` change ends with section 5. A spike has its own template (`guide spikes`), and a `build` change a file of its own (`guide building`).
 - `check` warns when a section is over the word limit named in the template.
-- Links in sections 1 to 7 lead only to `README.md` and to records that
+- Links in sections 1 to 7 lead only to `index.md` and to records that
   were approved once. Name anything else in words: it can go away one day, and the record can't be changed then.
 
 **Decisions.** Others refer to one as `<change-id>/D1`. A decision that

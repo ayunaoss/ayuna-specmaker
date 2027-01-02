@@ -11,8 +11,14 @@ from pathlib import Path
 from ..util import DEFAULT_ROOT, STATE_FILE, die, now, read, today, write_text
 from .state import check_state, complete
 
-# the pages of docs/design/ that specmaker writes; any other file there is the project's own
-MASTER_PAGE_RE = re.compile(r"docs/design/(?:(?:README|components)\.md|areas/.+\.md|decisions/[^/]+\.md)")
+# the design: pages, signed contract files, records and the roadmap, also where 1.0 had them. Any other file in docs/design/ is the project's own
+MASTER_PAGE_RE = re.compile(r"docs/design/(?:(?:index|roadmap|implementations|README|components)\.md|decisions/[^/]+\.md|(?!decisions/)[a-z0-9-]+/(?:.+\.md|contracts/.+))")
+# the website: a person edits these files at any time, and the script keeps a marked part of each up to date
+SITE_FILES = ("docs/index.md", "zensical.toml")
+
+# a project that builds designs of another repository names both of them in its project.md, and holds a copy of what it needs of the design
+HERE = "here"                                                   # the project of the design itself, in `Project` of an implementation
+THIS_PROJECT, DESIGN_PROJECT, DESIGN_REPOSITORY, REPOSITORY = "This project", "Design project", "Design repository", "Repository"
 
 KEPT = {"approvals", ".agents", ".claude", ".codex"}            # `--out` never writes there
 REPORT_RE = re.compile(rb"# (?:specmaker audit:|Traceability:|Tests of the master design|Impact: )|\{\s*\"verdict\"")
@@ -22,10 +28,24 @@ class Workspace:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.project = root.parent
-        self.design = self.project / "docs" / "design"   # the master design and the records
+        self.copy = root / "design"                      # only in a linked project: what it took in, written by the script alone
+        self.link(*_projects(root / "project.md"))
         self.changes = root / "changes"
         self.archive = root / "archive"
         self.folder = root.relative_to(self.project).as_posix()     # as Git names it
+
+    def link(self, design_project: str, name: str) -> None:
+        self.design_project, self.name = design_project, name
+        self.design = self.copy / "pages" if self.linked else self.project / "docs" / "design"      # the master design and the records
+
+    @property
+    def linked(self) -> bool:
+        """Is the design in another repository?"""
+        return bool(self.design_project)
+
+    def no_code(self, path: str) -> bool:
+        """Files outside the workspace that no signature covers as code: the design and the website that shows it."""
+        return not self.linked and (path in SITE_FILES or bool(MASTER_PAGE_RE.fullmatch(path)))
 
     @classmethod
     def locate(cls, arg: str | None, must_exist: bool = True) -> Workspace:
@@ -87,6 +107,13 @@ def read_state(d: Path) -> tuple[dict, str]:
     return complete(state), ""
 
 
+def _projects(charter: Path) -> tuple[str, str]:
+    """(the design project that project.md names, or "", this project's name in the design). A file that is no text is named by other checks."""
+    text = without_comments(charter.read_bytes().decode("utf-8", "replace")) if charter.is_file() else ""
+    design, name = (_setting(text, x) or "" for x in (DESIGN_PROJECT, THIS_PROJECT))
+    return design, name if design else HERE
+
+
 class Change:
     def __init__(self, ws: Workspace, d: Path) -> None:
         self.ws = ws
@@ -94,6 +121,7 @@ class Change:
         self.state, problem = read_state(d)
         if problem:
             die(problem)
+        self.written: list[str] = []            # files outside its folder that a signature wrote just now
         self.id: str = self.state["id"]         # archived folders are named YYYY-MM-DD-<id>
 
     def save(self) -> None:
@@ -187,7 +215,11 @@ def project_setting(ws: Workspace, label: str) -> str | None:
     pm = ws.root / "project.md"
     if not pm.is_file():
         return None
-    m = re.search(setting_line(label), project_rules(ws))
+    return _setting(project_rules(ws), label)
+
+
+def _setting(text: str, label: str) -> str | None:
+    m = re.search(setting_line(label), text)
     return (m.group(1).strip(" \t\r*`") or None) if m else None
 
 

@@ -29,6 +29,10 @@ from ayuna_specmaker.util import VERSION
 ALL = "claude,opencode,codex,antigravity"
 
 
+# what stays when specmaker goes: the record, the design and the website
+RECORD = ("specmaker/", "docs/", "zensical.toml")
+
+
 class Case(unittest.TestCase):
     def setUp(self) -> None:
         self.p = Project()
@@ -39,6 +43,8 @@ class Case(unittest.TestCase):
                     "SPECMAKER_ALLOWED_SIGNERS": str(self.home / "none")}
 
     def run_(self, *args: str, say: str = "", ok: bool = True) -> str:
+        if args[0] in ("init", "update") and "--repository" not in args:
+            args = (*args, "--repository", self.p.repository)
         r = forked.run(list(args), self.p.tmp, self.env, say)
         self.assertEqual(r.returncode == 0, ok, r.stdout + r.stderr)
         return r.stdout + r.stderr
@@ -65,7 +71,7 @@ class Init(Case):
         self.assertIn('"command(specmaker sign)"', out)                      # Antigravity: only printed
         self.assertIn("What each tool and its sandbox need from you", out)
         self.assertIn("start `claude` once in this folder and accept that you trust it", out)
-        self.assertIn("- Version line: 1.0\n- Tools: claude, opencode, codex, antigravity\n", self.at("specmaker/project.md").read_text())
+        self.assertIn("- Version line: 1.1\n- Tools: claude, opencode, codex, antigravity\n", self.at("specmaker/project.md").read_text())
         before = self.files()
         self.assertNotIn("[y/N]", self.run_("init", say="y\n"))               # the recorded tools, and nothing to change
         self.assertEqual(self.files(), before)
@@ -94,25 +100,52 @@ class Init(Case):
 
     def test_without_tools_only_the_workspace(self) -> None:
         self.assertIn("no tool is set up", self.run_("init"))
-        self.assertEqual({f.split("/")[0] for f in self.files()}, {"specmaker", "docs"})
+        self.assertEqual({f.split("/")[0] for f in self.files()}, {"specmaker", "docs", "zensical.toml"})
         self.assertIn("emacs is unknown", self.run_("init", "--tools", "emacs", ok=False))
 
-    def test_the_website_is_an_extra_that_belongs_to_the_person(self) -> None:
+    def site(self) -> dict:
+        return tomllib.loads(self.at("zensical.toml").read_text())["project"]
+
+    def test_the_website_shows_the_design_and_the_rest_is_the_persons(self) -> None:
+        self.assertIn("uvx zensical@", self.run_("init"))
+        self.assertEqual((self.site()["docs_dir"], self.site()["site_name"], self.site()["theme"]["font"]), ("docs", self.p.tmp.name, False))
+        self.assertEqual(self.site()["nav"], [{"Home": "index.md"}, {"Design": ["design/index.md"]}])
+        self.assertIn("No component is designed yet.", self.at("docs/index.md").read_text())
+        before = self.files()
         self.assertNotIn("zensical", self.run_("init"))
-        out = self.run_("init", "--site")
-        self.assertIn("uvx zensical@", out)
-        site = tomllib.loads(self.at("zensical.toml").read_text())["project"]
-        self.assertEqual((site["docs_dir"], site["site_name"], site["theme"]["font"]), ("docs/design", f"{self.p.tmp.name}: design", False))
-        odd = self.at("a{design}\"b")
+        self.assertEqual(self.files(), before)
+        odd = self.at("a{nav}\"b")
         odd.mkdir()
-        text = plan_site(Workspace(odd / "specmaker")).edits[0].new
-        self.assertEqual(tomllib.loads(text)["project"]["site_name"], "a{design}\"b: design")
-        self.p.write("zensical.toml", "mine = 1\n")
-        self.assertIn("kept    zensical.toml", self.run_("init", "--site"))
-        self.assertEqual(self.at("zensical.toml").read_text(), "mine = 1\n")
+        text = next(e.new for e in plan_site(Workspace(odd / "specmaker")).edits if e.path.name == "zensical.toml")
+        self.assertEqual(tomllib.loads(text)["project"]["site_name"], "a{nav}\"b")
+
+    def test_a_website_that_is_there_gets_the_design_after_a_yes(self) -> None:
+        self.p.write("docs/index.md", "# Ours\n\nWelcome.\n")
+        mine = '[project]\nsite_name = "Ours"\nnav = [\n  { "Home" = "index.md" },\n  { "Help" = "help.md" }\n]\n\n[project.theme]\nfont = false\n'
+        self.p.write("zensical.toml", mine)
+        out = self.run_("init")                                                 # nobody answers
+        self.assertIn("not changed: docs/index.md", out)
+        self.assertEqual(self.at("zensical.toml").read_text(), mine)
+        self.run_("init", say="y\ny\n")
+        self.assertRegex(self.at("docs/index.md").read_text(), r"(?s)^# Ours\n\nWelcome\.\n\n<!-- specmaker:start -->.*<!-- specmaker:end -->\n$")
+        self.assertEqual(self.site()["nav"], [{"Home": "index.md"}, {"Help": "help.md"}, {"Design": ["design/index.md"]}])
+        self.assertEqual(self.site()["theme"], {"font": False})
+        for nav in ('["index.md"]', '[]', '[\n  "index.md" # first\n]'):        # the person's comments and layout stay
+            with self.subTest(nav):
+                self.p.write("zensical.toml", f"[project] # ours\nnav = {nav} # all\n")
+                self.run_("init", say="y\n")
+                self.assertEqual(self.site()["nav"], [*(["index.md"] if "index" in nav else []), {"Design": ["design/index.md"]}])
+                self.assertEqual([x in self.at("zensical.toml").read_text() for x in ("# ours", "# all", "# first")], [True, True, "first" in nav])
+
+    def test_a_website_that_no_program_can_extend(self) -> None:
+        for text in ("mine = 1\n", '[project]\nsite_name = "x"\n', '[project]\ndocs_dir = "pages"\nnav = ["index.md"]\n'):
+            with self.subTest(text):
+                self.p.write("zensical.toml", text)
+                self.assertIn('give it `docs_dir = "docs"` and these lines', self.run_("init"))
+                self.assertEqual(self.at("zensical.toml").read_text(), text)
         self.at("zensical.toml").unlink()
         self.at("zensical.toml").mkdir()
-        self.assertNotIn("uvx zensical@", self.run_("init", "--site"))
+        self.assertIn("zensical.toml is no file", self.run_("init"))
 
     def test_claude_md_gets_the_block_when_it_is_there(self) -> None:
         self.p.write("CLAUDE.md", "# Mine\n")
@@ -189,7 +222,7 @@ class Init(Case):
             shutil.rmtree(f) if f.is_dir() and not f.is_symlink() else f.unlink(missing_ok=True)
             f.symlink_to(f.name)
 
-        places = (".agents", ".agents/skills", ".claude/skills", LINK_AT, ".codex", "docs/design", "docs/design/README.md", "specmaker", "specmaker/project.md",
+        places = (".agents", ".agents/skills", ".claude/skills", LINK_AT, ".codex", "docs/design", "docs/design/index.md", "specmaker", "specmaker/project.md",
                   "specmaker/changes", "specmaker/archive", "specmaker/.gitattributes")
         for copied in (False, True):
             for name in places:
@@ -274,7 +307,7 @@ class Init(Case):
             with self.subTest(text=text):
                 once = record(text, ["claude"])
                 self.assertIn("## Specmaker\n\n- ", once)
-                self.assertEqual((once.count("- Version line: 1.0\n"), once.count("- Tools: claude\n")), (1, 1))
+                self.assertEqual((once.count("- Version line: 1.1\n"), once.count("- Tools: claude\n")), (1, 1))
                 self.assertEqual(record(once, ["claude"]), once)
                 self.assertNotIn("\n\n\n", once)
 
@@ -326,19 +359,19 @@ class Update(Case):
 
     def test_a_line_that_cant_be_written(self) -> None:
         f = self.at("specmaker/project.md")
-        f.write_text(f.read_text().replace("- Version line: 1.0\n", ""))
+        f.write_text(f.read_text().replace("- Version line: 1.1\n", ""))
         f.chmod(0o444)
         self.assertIn("project.md can't be written", self.run_("update", say="y\n"))
 
     def test_a_linked_project_file_stays_a_link(self) -> None:
         f = self.at("specmaker/project.md")
-        text = f.read_text().replace("- Version line: 1.0\n", "")
+        text = f.read_text().replace("- Version line: 1.1\n", "")
         f.unlink()
         self.at("shared.md").write_bytes(text.replace("\n", "\r\n").encode() + b"x\n")
         f.symlink_to("../shared.md")
         self.assertIn("line endings: CRLF and LF -> CRLF", self.run_("init", say="y\n"))
         self.assertTrue(f.is_symlink())
-        self.assertIn(b"- Version line: 1.0\r\n", self.at("shared.md").read_bytes())
+        self.assertIn(b"- Version line: 1.1\r\n", self.at("shared.md").read_bytes())
 
 
 class Uninstall(Case):
@@ -354,14 +387,14 @@ class Uninstall(Case):
                 self.assertIn("can't be removed", out)
                 self.assertFalse(self.at("AGENTS.md").exists())                  # the rest is done
                 self.run_("uninstall", say="y\n")
-                self.assertEqual([f for f in self.files() if not f.startswith(("specmaker/", "docs/"))], [])
+                self.assertEqual([f for f in self.files() if not f.startswith(RECORD)], [])
 
     def test_it_takes_out_exactly_what_init_wrote(self) -> None:
         self.p.write("AGENTS.md", "# Ours\n\nText.\n")
         self.p.write(CLAUDE_AT, '{\n  "permissions": {\n    "allow": [\n      "Bash(ls)"\n    ]\n  }\n}\n')
         self.p.write(OPENCODE_AT, '{\n  "theme": "x"\n}\n')
         self.p.write(".agents/skills/other/SKILL.md", "other\n")
-        self.p.write("zensical.toml", "x\n")
+        self.p.write("zensical.toml", "[project]\nnav = [\n  { \"Home\" = \"index.md\" }\n]\n")
         mine = self.files()
         self.run_("init", "--tools", ALL, say="y\n")
         out = self.run_("uninstall", say="y\n")
@@ -402,7 +435,7 @@ class Uninstall(Case):
         self.assertIn("specmaker next", self.at("CLAUDE.md").read_text())
         self.assertIn("up to date", self.run_("update"))
         self.run_("uninstall", say="y\n")
-        self.assertEqual({k: v for k, v in self.files().items() if not k.startswith(("specmaker/", "docs/"))}, before)
+        self.assertEqual({k: v for k, v in self.files().items() if not k.startswith(RECORD)}, before)
 
     def test_a_folder_that_is_a_link_stays(self) -> None:
         self.at("tools").mkdir()
@@ -426,7 +459,7 @@ class Uninstall(Case):
         self.run_("init", "--tools", ALL, say="y\n")
         self.at(SKILL_AT).write_text("mine\n")
         self.run_("uninstall", say="y\n")
-        self.assertEqual([f for f in self.files() if not f.startswith(("specmaker/", "docs/"))], [SKILL_AT])
+        self.assertEqual([f for f in self.files() if not f.startswith(RECORD)], [SKILL_AT])
 
     def test_no_answer_removes_nothing(self) -> None:
         self.run_("init", "--tools", ALL, say="y\n")
@@ -481,10 +514,10 @@ class Line(Case):
         self.p.run("audit", "--allow-unsigned")
 
     def test_moving_to_a_new_line(self) -> None:
-        """No older line than 1.0 exists yet, so this one is called 1.1 for the test."""
-        self.recorded("1.0")
+        """Of two lines with the same layout of the design: the next one is called 1.2 for the test."""
+        self.recorded("1.1")
         self.p.run("update", say="y\ny\n")
-        code = ("import sys; from ayuna_specmaker.setup import line; import ayuna_specmaker.cli.setup as s; line.LINE = s.LINE = '1.1'; "
+        code = ("import sys; from ayuna_specmaker.setup import line; import ayuna_specmaker.cli.update as s; line.LINE = s.LINE = '1.2'; "
                 "from ayuna_specmaker.cli.main import main; sys.exit(main(sys.argv[1:]))")
 
         def newer(*args: str, say: str = "") -> subprocess.CompletedProcess:
@@ -502,13 +535,13 @@ class Line(Case):
         self.at(SKILL_AT).chmod(0o444)
         r = newer("update", say="y\ny\n")                                                   # all of it can move, or nobody is asked
         self.assertEqual((r.returncode, "these can't" in r.stderr, "[y/N]" in r.stdout), (2, True, False))
-        self.assertIn("- Version line: 1.0", self.at("specmaker/project.md").read_text())
+        self.assertIn("- Version line: 1.1", self.at("specmaker/project.md").read_text())
         self.at(SKILL_AT).chmod(0o644)
         before = self.files()
         self.assertIn("nothing was changed", newer("update", say="n\n").stdout)            # both or nothing
         self.assertEqual(self.files(), before)
         self.assertEqual(newer("update", say="y\n").returncode, 0)
-        self.assertIn("- Version line: 1.1", self.at("specmaker/project.md").read_text())
+        self.assertIn("- Version line: 1.2", self.at("specmaker/project.md").read_text())
         self.assertEqual(self.at(SKILL_AT).read_bytes(), SKILL.read_bytes())                 # one answer for all
 
 
@@ -517,7 +550,7 @@ class Rules(unittest.TestCase):
         commands = set(next(a for a in build()._actions if a.dest == "cmd").choices)
         named = {c.split()[0] for c in (*rules.DENY, *rules.ASK, *rules.ALLOW)}
         self.assertEqual(named, commands)
-        self.assertEqual(len(commands), 27)
+        self.assertEqual(len(commands), 28)
         self.assertEqual({*rules.DENY}, {"sign", "approvers add", "init", "update", "uninstall"})
         self.assertNotIn("approvers", rules.ALLOW)
 

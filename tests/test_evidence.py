@@ -28,9 +28,9 @@ from support import (
 CID = "session-expiry"
 C = f"specmaker/changes/{CID}"
 TWO = BACKLOG.replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | More | S2 | 2 |").replace(
-    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Design**: Build\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
+    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Design**: Build\n- **Priority**: Must\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
 DEPARTS = VERIFIED.replace("| match |", "| differs |").replace(
-    "None above a Nit.", "### G1 [Major] Sessions end after 40 minutes\n- Block: areas/identity/session.md#AUTH-01\n").replace("PASS", "PASS-WITH-NOTES")
+    "None above a Nit.", "### G1 [Major] Sessions end after 40 minutes\n- Block: app/identity/session.md#AUTH-01\n").replace("PASS", "PASS-WITH-NOTES")
 
 
 def active(p: Project, backlog: str = BACKLOG) -> None:
@@ -130,18 +130,18 @@ class Departures(Base):
     def test_a_departure_stays_open_until_a_verifier_says_resolved(self) -> None:
         p = self.p
         self.build(1, DEPARTS.replace("#AUTH-01\n", "#AUTH-77\n"))
-        self.assertIn("names the block areas/identity/session.md#AUTH-77, which section 8 of the record doesn't change",
+        self.assertIn("names the block app/identity/session.md#AUTH-77, which section 8 of the record doesn't change",
                       self.refused("--accept", "finding:G1", "x"))
         self.build(1, DEPARTS)
         out = p.run("ask", CID, "sprint", "1", "--accept", "finding:G1", "agreed").stdout
-        self.assertIn("differs from the design: areas/identity/session.md AUTH-01: Sessions end after 40 minutes", out)
+        self.assertIn("differs from the design: app/identity/session.md AUTH-01: Sessions end after 40 minutes", out)
         sign(p, "sprint", "1", "--accept", "finding:G1", "agreed")
         self.assertEqual(len(self.said(2)["sprint"]["departures"]), 1)
 
         p.run("sprint-start", CID, "2")
         self.build(2, VERIFIED)
-        self.assertIn("must say under '## Earlier departures' whether each is open or resolved: areas/identity/session.md#AUTH-01", self.refused(n=2))
-        table = "\n## Earlier departures\n\n| Block | Now |\n|---|---|\n| areas/identity/session.md#AUTH-01 | {} |\n"
+        self.assertIn("must say under '## Earlier departures' whether each is open or resolved: app/identity/session.md#AUTH-01", self.refused(n=2))
+        table = "\n## Earlier departures\n\n| Block | Now |\n|---|---|\n| app/identity/session.md#AUTH-01 | {} |\n"
         for state, left in (("resolved", 0), ("open", 1)):
             verify_sprint(p, 2, text=VERIFIED.replace("\nVerdict: PASS", table.format(state) + "\nVerdict: PASS"))
             self.assertEqual("differs from the design" in p.run("ask", CID, "sprint", "2").stdout, bool(left), state)
@@ -150,7 +150,7 @@ class Departures(Base):
         p.write(f"{C}/retro.md", RETRO)
         commit(p)
         p.run("archive", CID)
-        page = (p.tmp / "docs/design/areas/identity/session.md").read_text()
+        page = (p.tmp / "docs/design/app/identity/session.md").read_text()
         self.assertIn("Sessions end after 40 minutes", page)
         p.run("design", "--lint")
         p.run("audit", "--allow-unsigned")

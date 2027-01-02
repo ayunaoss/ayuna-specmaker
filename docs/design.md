@@ -1,4 +1,4 @@
-# Specmaker 1.0: design
+# Specmaker 1.1: design
 
 > **TL;DR** Specmaker makes AI-assisted coding deterministic: what may be built,
 > in what order, which checks must pass and who approved it. Version 1.0 keeps one
@@ -12,6 +12,7 @@
 > project starts fresh (Part B).
 
 - Status: approved, 2026-12-28. Each stage needs its own approval
+- Changed for 1.1 on 2027-01-01: D28 to D30. Words such as "1.0" in the rest tell what came with that release, and hold for 1.1 too
 - "Today" and "as today" mean 0.5.0: tag `v0.5.0` plus commit `f75cdae`
 - New here? Part C has the principles and the problem behind each decision
 - "Probed" means tried in a throwaway model, not in specmaker's code
@@ -104,7 +105,7 @@ We go straight to 1.0. Until then the README lists these as known issues.
 | D7 | Rebase, squash and teammates' merges are supported |
 | D8 | One skill with `next`. If its trial fails, seven skills stay and `next` ships anyway |
 | D9 | Any tool that reads `.agents/skills` should work; tested on OpenCode, Claude Code, Codex and Antigravity. A tool is added only when a real user needs it and the trial passes |
-| D10 | Monorepo or single repository only |
+| D10 | Monorepo or single repository only. Replaced by D40 |
 | D11 | Review depth is never cut to save approvals |
 | D12 | Fresh concepts end in evaluated features, grouped into milestones (epics) |
 | D13 | Enhancements start with impact analysis, then follow the same way |
@@ -116,12 +117,39 @@ We go straight to 1.0. Until then the README lists these as known issues.
 | D19 | Every requirement is challenged in ideate and propose: is it needed, and does something simpler or existing already do it? |
 | D20 | One approach is chosen once and kept: complete, through its security check, standard SDKs and tools first |
 | D21 | A new decision never removes an earlier one unless the two contradict. Contradictions are called out early |
-| D22 | One master design in `docs/design/` always shows the current, built design. One decision record per change is its evidence (3.6) |
+| D22 | One master design in `docs/design/` always shows the current, built design. One decision record per change is its evidence (3.6). Since 1.1 it shows the signed design: D37 |
 | D23 | `docs/design/` is complete on its own. If `specmaker/` is deleted, a new installation continues from it as an existing solution |
 | D24 | Python 3.12 with uv, and standard libraries where they make our code simpler (11.4, 11.5) |
-| D25 | Zensical shows the design as a website, for projects that want it |
+| D25 | Zensical shows the design as a website. For projects that want it, until D28 |
 | D26 | No migration tool. Few projects use 0.5.x, so they finish their work on it and start fresh on 1.0 (Part B) |
 | D27 | `update` and `uninstall` stand beside `init`, so the project's files are managed with specmaker's own commands. The program itself stays with uv (11.4) |
+| D28 | Each component has a folder in `docs/design/`, and every capability lies in one. A project has at least one component. `docs/` is one website, with `docs/index.md` as its landing page (3.6). Replaces `components.md`, `areas/` and the optional website |
+| D29 | Shared paths and the gates of components are settings in `project.md`. They are about the repository and not the design. As in 1.0, they are edited in a pull request of their own, and a spike can't edit them (8.5) |
+| D30 | `update` moves a project from 1.0 to 1.1. One signature confirms the move, and no approved text is written anew (11.4) |
+| D31 | Recommend the software with the best record of known weaknesses (CVEs) that is well maintained, and prefer a permissive licence; the same for specmaker's own packages (4.6, 11.5) |
+| D32 | A component can depend on any kind of component. `Depends on` and `Uses` together decide the order, and a cycle through them is refused (4.7) |
+| D33 | The design of each component has a revision number, which the script counts from signed statements (4.7) |
+| D34 | The rework table in section 2 names every place that a changed design could make wrong, before anyone signs it (4.7) |
+| D35 | A component is built only when everything it needs, through the whole chain, is complete and up to date with its latest signed design, rework included (4.7) |
+| D36 | A signed sprint runs again also when a decision, a block or a contract that its stories name changes, or a story that they depend on (8.2) |
+| D37 | The signature on a design writes it into `docs/design/`, where each part says whether it is built. Changes D22: the master shows the latest signed design, no longer only the built one (3.7) |
+| D38 | Designing and building can be separate changes, of kind `design` and `build`. `code` still does both (4.8) |
+| D39 | Components and the places where they are built are many-to-many. `docs/design/implementations.md` says so when a component isn't simply one folder (4.9) |
+| D40 | The design and its implementations can share one repository or lie in independent ones, and both can be mixed. The rules are the same (4.10). Replaces D10 |
+| D41 | A review of a design has three rounds, and the script refuses a fourth unless the user decides on it. In a re-review only an earlier finding or a defect of the last edit can block; what is found late goes to the user as a list (5.1) |
+| D42 | A Blocker or Major names what it breaks, by a name that the script can find. One that doesn't goes back to its reviewer once. What is unclear after that is for the user (D49) |
+| D43 | The agent makes the fixes that change nothing the design promises, and shows them together before the approval. The user decides on every other fix, in one list (5.1) |
+| D44 | `gates` counts a failed verification by itself, so three always stop the sprint. A later verifier also gets the findings of the earlier one (5.2) |
+| D45 | Nobody is asked about rework where nothing is built yet. The script signs that such a place is built to the new design, so a repository that holds only the design works without extra steps (4.7) |
+| D46 | The check of a pull request is one shell script that the command prints (`guide ci`). It works on any Git host, and no file of ours belongs to one host (8.5, 10) |
+| D47 | Every project records the URL of its repository, and the design project those of all that build something. They are mandatory in all three setups: design only, one repository, several. `none yet` is allowed for a repository that doesn't exist, never for the design project of a linked one (4.10) |
+| D48 | The script notes what each finished report says, and refuses to go on when a report was edited, deleted or made anew with fewer findings (5.1) |
+| D49 | An open Major stops the design, as a Blocker does. It is fixed and reviewed again, or the user leaves it. So does a finding that stays unclear after its correction: the user decides. Changes D42 (5.1) |
+| D50 | A report proves that somebody looked: isolation, a reason for every mark, a row for each scenario and each part of the design with a place in the code that exists (5.1, 5.2) |
+| D51 | What can be built is decided by the files that change, not only by what the plan says, and the order holds inside one change too (4.7) |
+| D52 | Open ends in a design are refused: words that leave a choice to the builder, an assumption without a tripwire, an answer without its source, a decision made by an agent (4.5, 4.6) |
+| D53 | A failed test fails its gate, whatever the exit code (7) |
+| D54 | A `docs` change says that something is built, so each of its requirements names the line of code that does it (4.8) |
 
 ### 3.2 Contradictions, settled on 2026-12-28
 
@@ -144,7 +172,7 @@ Earlier decisions stay unless a later one contradicts them.
 | X13 | "Living specs, ADRs and `system.md` don't change on migration" / D22, D26 | They stay as they are in Git history. The first 1.0 `docs` changes write the master from them, word for word where the requirement still holds |
 | X14 | "An archived change satisfies `Needs`" / changes can now be dropped | A dropped one never does. Dropping something signed or agreed takes a signature |
 | X15 | "Unfinished changes can be moved; archived approvals stay verifiable" (X3) / D26 | Finish or drop them on 0.5.x. The tag and 0.5.x verify old approvals |
-| X16 | "A library that doesn't remove more code than it adds is left out" / a Markdown reader that follows the standard | `markdown-it-py` is the one exception: it saves no code, but our own reading of code blocks and comments was wrong in several cases, and every check depends on it |
+| X16 | "A library that doesn't remove more code than it adds is left out" / a Markdown reader that follows the standard | `markdown-it-py` is the one exception: it saves no code, but our own reading of code blocks and comments was wrong in several cases, and every check depends on it. Since 1.1 it also reads headings, tables and lists |
 | X17 | "Code changed after sign-off blocks retro and archive" (A4) / teammates' commits on main aren't yours | A4 stays. When the work moved between a branch and main, Git can't say whose a later unsigned change is. Then a sprint start, retro and archive stop and list all of them, and a person says once that they are fine (8.1). One limit: on a new branch, cut after the sprint was merged, later commits on main aren't the sprint's and stop nothing; `audit` lists them (A16) |
 
 Also accepted, because they change something agreed or told earlier:
@@ -153,7 +181,7 @@ Also accepted, because they change something agreed or told earlier:
 |---|---|---|
 | N7 | **Changes an earlier definition:** lite also covers a *small new* capability, as today, not only existing ones. Otherwise the first small change in every unspecified area needs the full track | Slightly more on the lite path. All other limits stay |
 | N13 | An idea with several features is a change whose result is the signed roadmap | One signature per such idea |
-| N14 | A design can be drafted early but signed only when everything it needs is archived on main | Less parallel building |
+| N14 | Since 1.1: a design can be signed when the designs it needs are signed and its spikes answered. It is built only when all of that is archived on main (4.7). Before, signing waited too | A design may rely on one that turns out wrong; the rework table then names it |
 | N15 | A spike is a lite change with a short record, and always one reviewer. Spike stories inside features go away | One signature per spike |
 | N20 | Three of your five points are worded more carefully in section 1. "Clear about **every** design choice" becomes "design choices are settled and unknowns listed"; "the **entire solution**" becomes "the approvals and the approved content"; "least or no hallucination" becomes "only the approved design; departures are fixed or accepted" | The bolder claims, which an auditor could disprove |
 
@@ -210,18 +238,24 @@ There are only two kinds of design document. HLD, LLD, `impact.md`, `spike.md`,
 
 ```text
 docs/design/              the solution: what most people read
-  README.md               master: purpose, structure, technology, key decisions
-  components.md           the system map, only when there are several components
-  areas/<capability>.md   one page per capability, e.g. areas/identity/session.md
+  index.md                master: purpose, structure, technology, key decisions
+  implementations.md      where components are built, when that isn't one folder each (4.9)
+  roadmap.md              milestones and features in their order, if there are several (4.4)
+  <component>/            everything about one component
+    index.md              what it is, where its code is, what it needs
+    <capability>.md       one page per capability, e.g. notes-api/identity/session.md
+    contracts/            signed interface files, if any
   decisions/<change>.md   one record per change
+docs/index.md             the landing page of the website; its text belongs to the project
+zensical.toml             the settings of the website
 specmaker/                the work and the proof: plans, reviews, ledger, approvals
 ```
 
-| | Master (all files outside `decisions/`) | Record |
+| | Master (all files outside `decisions/`, but not the roadmap) | Record |
 |---|---|---|
 | Answers | What is the design now? | Why, who, when, and what exactly was decided? |
-| Shows | Only what is built and archived | One change, from draft to built |
-| Written by | The script, at archive | The agent with the user; the header by the script |
+| Shows | The latest signed design, and whether it is built (3.7) | One change, from draft to built |
+| Written by | The script, when a design is signed | The agent with the user; the header by the script |
 | If they differ | It is current | It is history |
 
 **`docs/design/` is complete on its own** (test A22). It never links to a file
@@ -235,16 +269,22 @@ group, and a new requirement after the last one.
 
 | File | Groups | Blocks |
 |---|---|---|
-| `README.md` | Overview; Structure; Cross-cutting; Technology and deployment; Key decisions; Not covered yet | Any number per group, e.g. one per key decision or per uncovered area |
-| `components.md` | Shared paths; Components | One block of shared paths; one per component, in today's format |
-| Area page | Overview; Requirements; Data; Interfaces; Flows and errors | Purpose; one per requirement with its scenarios, in today's format; any number in the others |
+| `index.md` | Overview; Structure; Cross-cutting; Technology and deployment; Key decisions; Not covered yet | Any number per group, e.g. one per key decision or per uncovered area |
+| `implementations.md` | Implementations | One block for each place that builds components (4.9). The script keeps a table of them at the end |
+| `<component>/index.md` | Component; Overview; Structure | One block `Component: <name>`, in today's format; any number in the others |
+| `<component>/<capability>.md` | Overview; Requirements; Data; Interfaces; Flows and errors | Purpose; one per requirement with its scenarios, in today's format; any number in the others |
 
 A new master has one uncovered block, "Everything else". On an existing codebase
-`docs` and `code` changes add areas and in the end remove it. The consistency
+`docs` and `code` changes add components and their capabilities, and in the end remove it. The consistency
 reviewer checks these blocks, so nobody trusts the master too far.
 
-A heading is used once per page. The script keeps a list of area pages with links
-at the end of `README.md`.
+A heading is used once per page. The script keeps a list at the end of two pages: in `index.md` a table of the
+components with what each needs, its signed and its built revision, in build order, and in `<component>/index.md` the links to its other pages.
+
+**Every capability belongs to a component** (D28): the one whose folder holds its page. Its full name is the path, such as
+`app-b/import`, so two components can have a capability of the same name. The first change that adds a
+capability also describes its component. A project that is one program has one component with `Path: .`. The names `areas`,
+`decisions`, `implementations`, `index` and `roadmap` are taken.
 
 **A record has eight sections.** `check` refuses an empty one; `none`, with a
 reason, is an answer.
@@ -269,7 +309,8 @@ reason, is an answer.
   section 5 the approach in a sentence or two; the other fields only where they
   apply. No diagram, users or success measures are asked for.
 - **By kind:** `docs` fills 1 to 4, 6 and 8, with only `Contradictions:` in
-  section 3; `roadmap` 1 to 5; `spike` 1 to 4 plus Experiment and Answer (4.5).
+  section 3; `roadmap` 1 to 5; `spike` 1 to 4 plus Experiment and Answer (4.5); `design` all eight, where section 7 has only migration and
+  contracts. A `build` change has no record, but a build file (4.8).
 - **Section 8 is the only source of the master.** It comes last, and everything
   after its heading belongs to it. Under `## Page: <file>` and the group name it
   lists blocks, each marked `Change: added`, `modified` or `removed`. A modified
@@ -300,27 +341,29 @@ reason, is an answer.
   |---|---|
   | Draft | From `new`, and again after an amendment, as "Draft, amended" |
   | Agreed / Approved | After `--agreed` / after the design signature |
-  | Built, or Settled for `docs`, `roadmap` and `spike` | The change is in the archive folder, whose name has the date |
+  | Built, or Settled for `docs`, `design`, `roadmap` and `spike` | The change is in the archive folder, whose name has the date |
   | Dropped | A drop statement or, for old records after starting again, a ledger entry. It comes before Built |
-- Draft interface files (`.proto`, OpenAPI) stay in the change folder and are
-  signed with the record. The built files live in the code, and the page names them.
+- Draft interface files (`.proto`, OpenAPI) are in the change folder, as `contracts/<component>/<contract>.<ending>`
+  or a folder of that name, and are signed with the record. The signature puts them into
+  `docs/design/<component>/contracts/`. They must belong to a contract that the component has. Replacing one counts as altering
+  the contract, so section 7 declares it. The built files live in the code, and the block of the component names them.
 
-**At archive the script updates the master.** One rule covers requirements,
+**The signature on a design updates the master** (3.7); on lite, that is the one signature. One rule covers requirements,
 components and all other text:
 
 1. A block to be modified or removed must still be the one the design was based
     on; otherwise it refuses, as today.
 2. It adds, replaces or removes exactly the blocks in section 8, and ends each
-    added or modified one with "Last changed by" and a link to the record. That
+    added or modified one with "Signed, and not built yet:" or "Last changed by", and a link to the record. That
     line belongs to the script: it is replaced, never repeated, and left out of
     every copy, fingerprint and comparison.
 3. It checks the result: every approved block is there word for word, everything
     else is unchanged except the script's own lines and page list, no link is broken,
     and no ID in the master and no heading on a page appears twice.
 
-**Two archives in parallel:** if main's master has changed since, or Git reports a
-conflict there, revert the archive commit, merge main and archive again. No new
-signature is needed unless step 1 or 3 refuses. Nobody merges the master by hand.
+**Two changes in parallel:** they conflict in Git only where both wrote the same lines. In a line or list of the script, take
+either side, and `update` writes all of them again. Where both changed the same block, the second one takes the
+other's text in with `amend`, and is signed again.
 
 **An accepted departure is shown in the master.** When a person accepts a finding
 that departs from section 8, the verifier's report names the block, and archive ends
@@ -334,8 +377,8 @@ what the code doesn't do.
 No AI rewrites approved text. IDs of removed requirements are never used again;
 the script finds them in the records. For IDs removed on 0.5.x, see section 20.
 
-**Dropping a change:** `archive <id> --dropped "<reason>"` updates nothing in the
-master and frees the roadmap row. It refuses while any file differs from what it
+**Dropping a change:** `archive <id> --dropped "<reason>"` frees the roadmap row. If its design was signed, the drop
+puts the earlier text back (3.7). It refuses while any file differs from what it
 would be without the change; teammates' edits don't count. The drop statement covers
 the reverted files as `code`, so merged sprints are undone in the same pull request
 with one signature; the gates run first. Where a teammate changed the same lines, the
@@ -367,15 +410,24 @@ the status and a fingerprint of the text; later only a drop note can be added to
 entry. CI checks that every entry was on main before.
 Superseded decisions are left out of the fingerprint, because `audit` rebuilds them.
 
-**As a website, optionally:** `init --site` adds a small `zensical.toml` for
-[Zensical](https://zensical.org), started with `uvx zensical@<version> serve`. It
-is a viewer that no project needs: the pages are plain Markdown. Its version is fixed and
-gets the security check of 4.6 at each specmaker release. Google Fonts are off,
+**As a website:** `docs/` is a complete website for [Zensical](https://zensical.org). `init` writes `zensical.toml`
+and a short `docs/index.md`, and `uvx zensical@<version> serve` shows it. No check or signature needs
+it, because the pages are plain Markdown.
+
+- **`docs/design/` is specmaker's, and the rest of `docs/` is the project's.** In `docs/index.md` and in `nav` of
+  `zensical.toml` the script keeps only the lines between two comments, `specmaker:start` and `specmaker:end`: the
+  table of components, and the navigation. Everything around them is the project's own, needs no
+  signature, and is never changed.
+- The navigation follows the build order, because Zensical's own order is by name.
+- A file that is there already: `init` shows what it would add, and asks.
+- `sign` and `archive` write the marked lines again, and `audit` lists them when they don't match the design.
+
+The version of Zensical is fixed and gets the security check of 4.6 at each specmaker release. Google Fonts are off,
 and nothing is published. Tried with 0.1.8, which is a beta:
 
 | Found | Rule |
 |---|---|
-| A link leaving the folder breaks without a warning | `check` tests all links itself |
+| A link leaving `docs/` breaks without a warning | `check` tests the links of the design itself |
 | Header fields it doesn't know aren't shown | The header is a visible table |
 | Lists nested by two spaces become flat | Templates use four |
 | Diagrams load a script from unpkg.com in the browser | Stated in the guide. Templates use only diagram types that it supports |
@@ -391,12 +443,38 @@ and nothing is published. Tried with 0.1.8, which is a beta:
 | LLD 2 to 7: architecture, data, interfaces, behaviour, cross-cutting, technology | 8, one answer per topic |
 | LLD 9 to 12: tests, rollout, phases, file boundary; contract declarations of LLD 4 | 7 |
 | LLD 15, traceability | 3; the capability is the page in 8 |
-| Delta specs, system delta, shared paths | 8 |
+| Delta specs, system delta | 8; shared paths went there in 1.0, and into `project.md` in 1.1 (D29) |
 | TL;DR and word limits of HLD and LLD | One TL;DR; limits per section in the template |
 | Probe notes | Unchanged, in the change folder, signed with the record |
 | ADR status | Header; a rejected option stays under its decision; "deprecated" becomes superseded or removed |
 | Dates, deciders | Header; "who decided" in 6 |
 | Author of HLD and LLD | Dropped: Git knows it |
+
+### 3.7 The signed design is shown at once
+
+"Up to date with the latest signed design" needs one place where that design is. So the master changes when a design is
+signed, not when its change is archived.
+
+- **`sign` writes it,** and checks it as 3.6 says, before it asks for the key. If anything would be wrong, nothing is signed or written.
+  An interrupted `sign` puts the files back.
+- **Each block says whether it is built.** Its last line is "Signed, and not built yet:" or "Last changed by", with a link to the record.
+  A component's page says it under the title, and the table in `index.md` and on the landing page has the columns Signed and Built:
+
+  ```markdown
+  Signed: r3. Built: r2. Rework: open, from [add-sso](../decisions/add-sso.md).
+  ```
+
+  These lines are worked out from signed statements. They belong to the script, and no fingerprint or comparison includes them.
+- **The text from before is kept** in `replaced.json` in the change folder, and the statement covers that file. The checks of a
+  running change compare with it, so an amended design is compared with the same starting point as the first one.
+- **`archive` changes only the state:** the lines above, accepted known differences, and the record's header.
+- **`ask <id> drop` puts the earlier text back.** It lists what goes back and what was designed on top of it, and refuses when a later
+  design changed the same text.
+- **After a merge** the script's lines can be out of date, because each branch knew only its own statements. `audit` lists them, and
+  `update` writes them again.
+- **`audit` repeats it** from the master on main and the signed designs, and any other difference fails (8.5, rule 5).
+
+Because the master now changes earlier, two branches that change the same block meet earlier too.
 
 ## 4. From idea to one settled design
 
@@ -434,6 +512,8 @@ Work starts in a change, as today: `new <id>`, then ideate (full) or propose
 |---|---|---|
 | `code` (default) | Working code | |
 | `docs` | Design of existing code, as today's `docs_only` | No sprint |
+| `design` | A signed design that is built later (4.8) | No plan and no sprint |
+| `build` | Code for signed designs (4.8) | A build file instead of a record. No challenger, and no impact to confirm |
 | `roadmap` | Ordered features for one idea | Record sections 1 to 5 and `roadmap.md`. It stays in ideate until signed |
 | `spike` | An answer (4.5) | Lite track. A short record; one reviewer |
 
@@ -472,12 +552,12 @@ confirmation is refused if more than the problem and section 2 has content; the
 error says to
 move the draft aside, confirm the impact, then write the design. It holds only for
 the content confirmed: if design work shows that more is touched, section 2 is
-extended and confirmed again. Without a valid confirmation, `check` refuses those
+extended and confirmed again. That includes the rework table (4.7). Without a valid confirmation, `check` refuses those
 sections, and `phase <id> propose` refuses.
 
 | Question | Source |
 |---|---|
-| Which requirements and scenarios change, and which one is broken now? | Master: area pages |
+| Which requirements and scenarios change, and which one is broken now? | Master: the pages of the capabilities |
 | Which components, contracts and files are affected? | Master: structure and components; tests, code |
 | What must keep working? | Named scenarios, or named existing tests |
 | Who or what needs a migration or notice? | Code and the user |
@@ -527,7 +607,8 @@ master design: extending what is there comes before adding something beside it.
 
 - A challenge names a requirement that serves no goal, repeats another, or can be
   met by a **named** simpler or existing option. Taste isn't a finding. It is a
-  Major at most, so the user can always turn it down.
+  Major at most, so the user can always turn it down. It names the goal or the rule
+  that it is about, as every finding does (5.1).
 - It can only remove, shrink, merge or reuse. It never adds.
 - It never argues away security, data protection, error handling or regression
   checks of something that stays.
@@ -569,10 +650,11 @@ The script works out the order; people decide the inputs.
 | Story | Needs, then priority, then position in the Sprint Plan | No `Depends` line (`none` is an answer); cycles; planned before what it needs |
 | Task | As listed | No `needs:` (`none` is an answer); needing a later task, or one in another story |
 
-- **A design is signed (lite: agreed) only when everything it needs is
-  archived on main, and not dropped.** Real results replace guesses.
+- **A design is signed (lite: agreed) only when the designs it needs are signed and not dropped, and its
+  spikes are archived on main.** An answer replaces a guess. **It is built only when everything it
+  needs is archived on main** (N14, 4.7).
 - `sprint-start` also checks that the master blocks a design was based on haven't
-  changed. Today that shows only at archive.
+  changed. Before 1.0 that showed only at archive.
 - Risk is handled when planning: risky stories go into an early sprint.
 - `check` warns when two stories change the same file without a stated order.
 - `Needs` replaces `depends_on`, so a dependency needs a roadmap. A feature
@@ -649,6 +731,9 @@ approach in propose, and the build keeps to it.
     what the project already uses; the standard library or platform; the official
     SDK or a widely used, maintained tool; own code. Building your own needs the
     reason each earlier step failed.
+    **Where several tools would do, the safest one is recommended** (D31): no open known weakness in
+    the version, then the better record over the years, then active maintenance. A permissive
+    licence comes first. The agent looks this up on the day and never writes it from memory.
 3. **Record it and stop looking.** Section 6 of the record names the choice and its exact
     version. A new or changed decision that is costly to reverse compares
     at least two real options there, once, as an ADR does today. For all other choices
@@ -660,8 +745,10 @@ Section 6 has a line `New dependencies or services:`, where `none` is an answer.
 | Security check of a new dependency or service | |
 |---|---|
 | Source | Official package, right name, maintained |
-| Known weaknesses | None serious open in the chosen version |
-| Licence | Allowed by the project |
+| Known weaknesses | None serious open in the chosen version; what the record looks like over the years |
+| Maintenance | Date of the last release, and whether it is maintained. A date is required |
+| Compared with | The alternatives and why they rank lower, or why there is none |
+| Licence | Allowed by the project, and permissive (MIT, BSD, Apache-2.0 and the like). Any other is refused without "because ..." |
 | Reach | What data, network and permissions it gets |
 | Pinning | Exact version, in the lock file where there is one |
 
@@ -689,6 +776,178 @@ gate, `sign` shows "no security check" as a gap that a person accepts by name, a
 `doctor` warns. Specmaker names no scanner and makes no
 network call itself. A pass means the scanners found nothing, not that the code
 is secure; the report says so.
+
+### 4.7 Rework, and when a component can be built
+
+**What orders the work.** Each component has the line `Depends on`, and `none` is an answer. `Depends on` names a component of any kind, and `Uses` a contract of one. Both say what has to
+be there first. `Supports` counts for impact only. A cycle through `Depends on` and `Uses` is refused, because nothing in it could
+be built first; the usual cure is a library with the shared contract.
+
+**Revisions.** The design of a component is everything in its folder, without the lines of the script, and the blocks of
+`index.md` under Cross-cutting, Technology and deployment, and Key decisions that apply to it. Such a block applies to all
+components unless it ends with `Applies to: lib-a, app-b`. A block under Structure describes, so it concerns only components that it names in such a line. A signed design keeps a fingerprint for each component it
+changes. The number is counted from the signed statements and isn't signed itself, because two branches could both take the next
+one. A component that was there already begins with 1, and a wording-only fix keeps the number.
+
+**The rework table** stands in section 2 of the record. `impact` prints its rows, and `check` refuses a design that lacks one:
+
+| Row for | Implementation |
+|---|---|
+| A component whose folder or contract the design changes, and one that a changed block applies to | Its path, or one row for each named implementation (4.9) |
+| Everything that depends on the first two, uses their contracts or supports them | Its path |
+| A signed change in progress that works on one of these | `change <id>` |
+| A component that this change builds and that has open rework from an earlier change | Its path |
+| A signed story that stays as it is although a part it names changed (8.2) | `S2` |
+
+A component that the change itself adds needs no row. **Where nothing of a component is built yet, nobody is asked:** there is no code that could
+be wrong or that could show anything. The script answers such a row itself, as `rework` marked `unbuilt`, and the signature covers it. `sign` shows it as
+"not built yet: ... it is built to this design". Signed statements decide what counts as not built: the component began with a signed design, only `design` changes touched it,
+and no `build` change works on it in that place. The row isn't simply left out, because another repository may have built the component without having reported it.
+There the same row is open rework. The first `build` change of the component takes in every design and every row that waits for it. Until then the map says what isn't
+built, and doesn't speak of rework.
+
+Every other row is answered with `rework`, or `not affected` with a place in the code that exists
+(`code:<path>`; for a story a reason is enough). The consistency reviewer opens each of these places. Rework that changes
+what a component offers is a change of its design, so section 8 has it and its dependents get rows too. The user confirms
+section 2 before the design is written, and again when the table grows. `ask` and `sign` show the whole table, the new
+revisions and the sprints that open again.
+
+**Complete** means that nothing is open: no unfinished signed change alters the design of the component or has rework for it, and no
+finished change left rework that no later one did or found unnecessary. Rework that the plan doesn't build stays open at
+archive, which says so.
+
+**Ready.** A change may build a component only when everything that it needs is complete, **through the whole chain**: an
+application waits while a library two steps away has open rework, even if the one between is complete. What the same change
+builds comes first in its plan: in an earlier sprint, or in a story that the later one names under `Depends`. The files that really changed count, also those
+that no task names. This is checked at `ask <id> design`, `sprint-start`, `gates`, `ask <id> sprint` and `archive`, so a build stops at the next of these steps when something
+it needs is changed meanwhile, and `next` says what it waits for. When another signed table says that this
+change must follow, or the master text that its stories name has changed, it amends its design first. A change that only
+works on the same component isn't outdated by that alone; otherwise two small changes of one application could never run side by side.
+
+All of it comes from signed statements, those in the checkout and those on main. In a project with one component nothing waits, and
+no step or signature is added.
+
+### 4.8 Designing and building in separate changes
+
+`code` designs and builds. To sign a whole milestone before anyone builds, or to let others build, split it:
+
+| | `design` | `build` |
+|---|---|---|
+| Written in | The record | `build.md` in the change folder: a table of components, where each is built, revisions and designs, then test strategy, phases and file boundary |
+| Decides | Everything | Nothing. If something is missing, a `design` change adds it |
+| Reviewed by | The same reviewers as `code`, and the challenger on full | The same reviewers, for the plan. No challenger: nothing new is asked for |
+| Signed | Once, without a plan | Full: the plan, then each sprint. Lite: once, at the end |
+| After `archive` | Its components are signed and not complete | They are complete |
+
+- `new --kind build` fills in the table with everything that waits. A row names **all** designs of a component that wait in that implementation, and its latest
+  revision, so an implementation is never half built; whole rows may go to another change. `check`, `sprint-start` and each `ask`
+  compare it with what is signed by then. What is out of date is corrected in the table, and the plan is signed again.
+- One change at a time designs a component, or builds it in one implementation. A `code` change can't work on one whose design waits for its `build` change.
+- **A milestone is designed before it is built:** the first sprint of a `build` change starts when every feature of its milestone, except spikes,
+  has a signed design. So a later design doesn't change what was just built. `code` changes don't wait for that.
+- A `design` change can't remove a component that is built in this repository, because its code would stay.
+- **Nothing counts as built by mistake.** A change that designs and builds needs a story that changes a file of each component whose design it finishes. A
+  story that builds a part of a design and changes nothing there is accepted by name. A `docs` change names the line of code for each requirement.
+- The roadmap row belongs to the `design` change and shows `designed` until all of it is built. `Needs` counts it as done only then.
+- A component that isn't built yet has no folder, so the checks of paths on disk leave it out.
+- `set <id> kind` turns `code`, `docs` and `design` into each other. A `build` change stays one.
+
+### 4.9 Implementations
+
+An implementation is a place where components are built. Without more, each component has one, its `Path`. `docs/design/implementations.md` is
+needed only when one component is built in several places, one place builds several, or a place builds only some requirements:
+
+```markdown
+### Implementation: setup-core
+
+- Project: here
+- Folders: `setup`
+- Covers: deployment-setup: DEP-01, DEP-02
+```
+
+**Why blocks and not a table that people edit:** a block is changed through section 8, signed, dropped and audited like any other, and two
+branches can add one each. The script writes the table `Who builds what` at the end of the page from them.
+
+- **Project** is `here` and can be left out, or the name of another project (4.10).
+- **Folders** belong to one implementation. Overlap with another, with a `Path` or with a shared path is refused.
+- **Covers** names components, or some requirements of one. Each requirement needs at least one implementation. If two cover
+  the same one, both must be finished. An unknown component or requirement is refused.
+- A covered component has no `Path`, so that one place says where it is built. An implementation may have the name of a component only if it covers it.
+
+**What belongs to an implementation, and what to a component:**
+
+| | Belongs to |
+|---|---|
+| Design, revision, `Depends on`, `Uses`, contracts | The component. Its revision doesn't include `implementations.md` |
+| A row of the rework table, a row of `build.md`, open work, gates | The component in one implementation; gates to the implementation alone |
+| Complete | The component: in all its implementations |
+
+- **Rework rows.** A changed requirement concerns the implementations that cover it, and every other block all of them. A place that is
+  new for a component, or whose folders or requirements change, gets a row too. So does each place of a new component with two or more, in a `code` change.
+- **Two components in one place.** The requirements and parts that a story names say which one it is about. If it names neither, it
+  counts for both. So rework in one leaves the other complete.
+- **Building.** Two `build` changes can build one component in different places at the same time. Each has to cover the requirements of its
+  place. A part of the design loses the line "Signed, and not built yet" when all its places are finished.
+- **Gates** stand in `project.md` under the name of the implementation. They run in its folder, or in the project's root when it has
+  several. Under a covered component they are refused, because nobody could say where they run. A change in one place also runs
+  the gates of the other places of the same component.
+- **Statements** hold which named implementations a component had and which of them the plan changed, so a later edit of the page doesn't change
+  what a signature meant.
+- **Removing one** whose code is there takes a `code` change, which deletes its files. Work that was open there passes to the places that remain: their rows
+  in the same change say whether it concerns them.
+- With a page like this, a component's own page ends its line with `Not finished in: js.`
+- **Contracts.** `- Contracts: lib-b/api: \`src/api.yaml\`` says that the code has the signed contract too. The two must be the same: a
+  warning while building, an error in the last sprint. Line endings don't count. `(generated)` after the path means that the file is made from
+  the contract, so the verifier compares. Several implementations may carry one contract. Each must cover the component of the contract or one that uses it.
+
+### 4.10 Separate repositories
+
+The **design project** has `docs/design/`. A **linked project** builds a part of it, and names both in `project.md`:
+
+```markdown
+## Projects
+
+- Repository: https://git.example.com/acme/lib-repo.git
+- Design project: system-design
+- Design repository: https://git.example.com/acme/system-design.git
+- This project: lib-repo
+```
+
+**URLs are mandatory** (D47). `Repository` stands in every project, also where design and code share one. The design project has a line for each project that
+`implementations.md` names. Without them nobody could find the code of a design, and CI couldn't fetch the design. `init` and `update` ask a person; an agent never
+guesses one. A URL with a password or token is refused. `none yet` stands for a repository that doesn't exist, and `next`, `status`, `ask` and `sign` keep saying so.
+
+`init --design-project <name> --project <name>` writes that, and the names never change. A linked project has no design of its own, and its `docs/` is code.
+One project can build several components, a component can be built in several projects, and some can be built in the design project (`here`).
+
+**No network.** specmaker reads main of a checkout on this machine, as it was fetched last, and prints commit and date. People and CI fetch.
+
+| Step | Command | What it checks |
+|---|---|---|
+| The design goes out | `design --from <checkout>`, in the linked project | It is the design project, the same repository as before, and every signature holds |
+| The code comes back | `complete --from <checkout>`, in the design project | The signers are approvers here, the code on main is the signed one, the design that it was built to is ours, and nothing signed is left to build there |
+
+- **The copy** is `specmaker/design/`: the pages of the components that are built here and of all they need, with the signed statements behind them. `copy.json` has
+  the commit and a fingerprint of every file. It is written as a whole, never merged. `design --lint`, `sprint-start`, `audit` and `doctor` refuse an edit in it. Someone who alters
+  `copy.json` too is found out by the fingerprints in the signed statements.
+- **Approvers.** Each project has its own list. A signature counts in another project only if the signer is on the list there too.
+- **Current.** `sprint-start`, `ask sprint`, `sign` and `archive` compare the copy with the checkout in `SPECMAKER_DESIGN`, and refuse when a component
+  has a newer signed design. Without a checkout nobody knows, so they refuse too. `next` and `doctor` tell. Only a signed design counts: reports of other
+  projects and the lines about what is built don't make a copy outdated.
+- **Only `build` changes** in a linked project, because its design is signed elsewhere. So lite takes two signatures there: one on the design, one on the
+  code. In the design project, a `code` change is refused for a component that is also built in another project.
+- **Statements** of a linked project name the project, the root commit of the design repository, the commit of the copy and the revision of each component.
+- **A report** is a folder `specmaker/completions/<project>/<change>/` with the copied statements and a list of what was built. It needs no new signature: the
+  other project's signatures count, if the signer is an approver here. Afterwards the script renews the lines about what is built. A merged report never changes.
+- **Ready** (4.7) counts reports like builds of our own. A linked project sees what others finished by taking the design in again.
+- **Rework rows** name places in all projects. `SPECMAKER_PROJECTS` says where their checkouts are. Evidence there is
+  `code:<project>:<path>:<line>`. Without the checkout, `not affected` is refused, because nobody can have looked.
+- **Removing** a component or an implementation whose code is in another project takes a `design` change only. That project deletes the code in an ordinary pull request.
+- **Gates** stand in the project where the code is built. Folders are compared for overlap within one project only.
+- **Values from another repository** are data: names, commits and paths have a fixed form, and a path can't leave its folder.
+
+**Limits.** A copy is as current as the last fetch, and only CI on a protected branch closes that gap. A report proves who signed what, not that the other
+repository still has that code. `audit --with` (10) shows that.
 
 ## 5. The lite and full tracks
 
@@ -732,7 +991,7 @@ as today.
 Accredit ends without a verdict; the script writes the accreditation record from the
 reviews and the ledger: reviewers, rounds, findings and how each was settled. Blockers
 carried as conditions are already stories in the plan. On a rejection, `sign`
-asks which: a design returns to propose, a plan to scrum. **For a rejected
+asks which: a design returns to propose, where its reviews start a new count, a plan to scrum. **For a rejected
 sprint** it asks whether the code or the design is wrong. Either way the sprint stays
 active. For the code: fix, run gates and verifier again, `ask` again. Only "design"
 is the signed decision for one `amend`, which then needs no change request. Until it is signed, the
@@ -792,7 +1051,8 @@ of change.
     |---|---|
     | Amendment | All of the change's preset |
     | Review fix | Consistency, each reviewer whose Blocker or Major was fixed, and zoom-out if the preset has it |
-    | Wording only | Consistency. Compared with the last signed version only. Refused if an ID changes or any item isn't **same**: use `amend` |
+    | Wording only, after the approval | Consistency. Compared with the last signed version only. Refused if an ID changes or any item isn't **same**: use `amend` |
+    | Wording only, before it | Consistency. If an item that the edit touched isn't **same**, the edit gets an ordinary round |
     | Record in ideate, or a `roadmap` change | The challenger |
     | Spike, also the rows its answer changes | Its one reviewer |
 
@@ -806,10 +1066,61 @@ of change.
 Both commands refuse a design that was edited after its last review. Filling in an
 Outcome (4.3) with the reason from the ledger isn't an edit.
 
-**It always ends.** The limit of two re-review rounds is for finding new defects.
-After it, a review reports only the marks and defects the last edit caused.
-Anything else goes to the person, who has it fixed or carries it into the plan;
-Blockers keep today's rules. Each amendment starts a new count.
+**A finding says what it breaks.** Each Blocker and Major has a line `Breaks:` with a goal, requirement, scenario,
+decision, constraint or contract of the design, a block of a page, a heading of `project.md`, or a numbered
+rule of the reviewer's own guide (`rule:readiness-3`). Its evidence is `doc:`, `code:` or `absent:`;
+`absent:` needs a requirement or a rule that asks for what is missing. The script checks that the names exist, not
+that the claim is true: the agent can still contest it. A report with a finding that says too little isn't complete.
+The script sends it back to the same reviewer once, with a `RETURNED` entry in the ledger. What is still unclear
+then goes to the user, who has it fixed, carries it into the plan or leaves it. Until then the design can't be approved.
+
+**An open Major stops the design** until its reviewer calls it fixed or the user declines it. Whoever contests a finding names the `doc:` or `code:` place that shows
+it. `sign` lists the Nits of the last round, because a reviewer can take something serious for small.
+
+**A report stays as it was written.** `change.json` keeps what each finished report said: its verdict, findings and marks. A report that says less afterwards, or is
+gone, stops the work until it is back. So nobody repeats a reviewer until the answer is pleasant. Each report also says how isolated its reviewer was, gives a
+reason for every mark, and in a re-review answers each earlier Blocker and Major with `fixed` or `open`. Questions to the owner and the paraphrase of the
+comprehension reviewer need the user's answer in the ledger, and `sign` shows both.
+
+**It always ends.** A review has three rounds.
+
+| Round | Who | What can block |
+|---|---|---|
+| 1 | The whole preset | Any finding |
+| 2 and 3 | Those of the table above | An earlier finding that isn't fixed (`Origin: earlier <report>#G<n>`), or a defect of the last edit (`Origin: edit <item>`, and that item did change) |
+| 4 and later | The same, after the user said so | The same |
+
+- Reviewers still read the whole design each time. What they find late (`Origin: late`) starts no round. The user decides
+  on each: fix it now, carry it into the plan, or leave a Major with a reason. Until then the design can't be approved.
+  The comprehension reviewer isn't told what changed, so the script works out its origin.
+- In a re-review each reviewer also gets its own earlier findings, and consistency gets all of them: to check them
+  after its own review.
+- **At a fourth round** `check --prepare-review` stops and prints the choices: one more round
+  (`--one-more "<words>"`, a `ROUND` entry, valid once), settling what is open without an edit, going back
+  (`phase <id> propose --back "<words>"`, a `RESTART` entry), or dropping the change. An amendment, going back and a
+  rejected design start a new count. `sign` shows the number of rounds and these entries.
+- A Nit never starts a round. One edit of the wording in each count uses up none.
+
+**Who decides on a fix.** A **clear** fix removes its defect and changes no goal, non-goal, requirement, scenario,
+decision, contract, dependency, limit, unknown or file boundary. The agent makes it. Any other is the user's, recorded
+with `ledger --kind fix --ref <item>`. The script compares the texts: if one of these items changed since the last
+round without such an entry, it refuses the next round. `ask` and `sign` list every correction with the text before
+and after, and the accreditation record keeps it in full. The next round reviews all of them.
+
+Rounds that were reviewed before 1.1 stay as they are: their findings need none of these lines.
+
+### 5.2 The verifier of a sprint
+
+`gates` writes the instructions of a new verifier for each state of the code. It compares the code with the signed
+design every time, so a new finding always counts.
+
+- **A failed attempt counts by itself.** When the code changed after a report with a Blocker or a Major, `gates` counts
+  that report once. Three stop the sprint until the user decides and `attempt <id> verifier --resume "<words>"`
+  records it. A Major that the user accepts isn't counted, because the signature that accepts it ends the sprint.
+- **Its tables are complete.** One has a row for each scenario that the stories cover: where it is implemented, as `code:<path>:<line>`, its test, and whether that
+  test is meaningful. The other has a row for each part of the design that they build. A missing row, a file that isn't there, or a doubt without a finding is refused.
+- **The next verifier gets the earlier report,** not the author's reasons (C3). It verifies the whole sprint on its
+  own first. Then it marks each earlier Blocker and Major as `fixed` or `open`, and one that is open is a finding again.
 
 ## 6. Signing
 
@@ -846,7 +1157,8 @@ another machine. Archive refuses while it exists.
 2. shows what is approved:
     - **design:** files, new dependencies and services, accepted weaker
      requirements, requirements dropped or kept after a challenge, carried Blockers,
-     settled contradictions, review outcomes, stories with sizes and sprints,
+     settled contradictions, review outcomes and rounds, corrections after a review with the text before and after,
+     findings that block nothing, stories with sizes and sprints,
      changed roadmap rows and total, assumptions, early code, and changes to the
      quality gates
     - **sprint:** on lite, everything listed for a design; deviations, accepted
@@ -903,14 +1215,14 @@ ledger entry.
 
 | Statement | Also covers |
 |---|---|
-| Design | The record below its header, contract drafts, probe notes, the master blocks it changes as they were, accepted items, reviewed versions, backlog, changed roadmap rows with their milestones, reviews and their instructions, accreditation record, quality gates, starting point, early code |
-| Sprint | Design and backlog, sprint file, gate record, trace, **all** verifier reports and instructions, deviations, accepted items, accepted early code, `code_read`, `code`, starting point |
+| Design | The record below its header, contract drafts, probe notes, the master blocks it changes as they were, with their text in `replaced.json`, accepted items, the new fingerprint of each component it changes, the rework table, the components it builds, for a `build` change the designs and revisions, a fingerprint of each decision, block and contract, reviewed versions, backlog, changed roadmap rows with their milestones, reviews and their instructions, accreditation record, quality gates, starting point, early code |
+| Sprint | Design and backlog, the parts that each story names, sprint file, gate record, trace, **all** verifier reports and instructions, deviations, accepted items, accepted early code, `code_read`, `code`, starting point |
 | Lite sprint | Both rows; its accreditation record is the short one. For a spike also the experiment and the Answer, and `code` is empty |
 | Request | The decision and the request file |
 | Amend, mode | The decision and the file it is about |
 | Rewind | `code`, new starting point |
 | Baseline | New starting point; earlier code isn't covered (8.3) |
-| Drop | The record, the reason, the roadmap row, `code` of reverted files |
+| Drop | The record, the reason, the roadmap row, `code` of reverted files. `sign` shows the blocks that go back |
 
 `code` lists each changed file with mode, Git blob ID and SHA-256, or "deleted". A
 submodule has its commit ID and no SHA-256.
@@ -926,7 +1238,8 @@ submodule has its commit ID and no SHA-256.
 | Backlog, own roadmap row | Ticks freely; else `ask design` |
 | Request files | Until decided |
 | Retro, later additions | Freely; reported as not covered |
-| Master | Only by `archive`, as living specs today. The one exception, also as today: shared paths and gates in `components.md` may be edited directly, and are listed |
+| Master | Only with the signature on a design or a drop (3.7), and by the move from 1.0 to 1.1 (11.4). `archive` changes only the script's lines |
+| `project.md` | Freely; `audit` lists edits. Shared paths and the gates of components only in a pull request of their own |
 
 `change.json` is a convenience copy. If it disagrees, the statement wins and
 `audit` fails.
@@ -947,7 +1260,7 @@ and `audit` show it.
 
 1. A gate names its JUnit XML results:
     ``- test: `pytest --junitxml=build/r.xml` -> `build/r.xml` ``, in `project.md`
-    or `components.md`. The path may be a glob. The file must be ignored by Git.
+    for the whole project, or there under `### <component>` for one. The path may be a glob. The file must be ignored by Git.
 2. A test proves a scenario when its **name** contains the ID (`AUTH-01.2` or
     `AUTH_01_2`). `AUTH-01.1` never matches `AUTH-01.10`.
     The ID must be in the test's own name: a class name or a separate display name
@@ -959,7 +1272,8 @@ and `audit` show it.
     through a link don't count, since it could lead to old results. Files larger than 50 MB or with a
     DOCTYPE are refused.
 5. A missing or skipped test is a **gap**, which a person may accept by name. A
-    **failing** test can't be accepted.
+    **failing** test can't be accepted. Any failed test in the results, with an ID or without, fails the gate, also when its command
+    exits with 0.
 6. The same holds for the checks named in section 2 of the record. Tests without an ID are
     named there exactly as in the results. When it names any, every
     gate that produces results runs, also for untouched components.
@@ -1056,11 +1370,19 @@ branch and main were merged into each other, `M1` is the common commit on main's
 
 **A sprint is reopened** as a new run when its signed code no longer matches
 (`sprint-start <id> N`, latest sprint only), when an amendment changes
-requirements it covered, or
+what one of its stories covers or names, or
 when a lite design changes after signing. Affected stories are unticked, gates
 and verifier run again, and reopened sprints go first. Code already written for a
 later sprint is then a deviation of the rerun, and still counts as the later
-sprint's own for its verifier, code reading and signature. From retro, the change
+sprint's own for its verifier, code reading and signature.
+
+**What opens a signed story** (D36): a requirement that it covers changed; a decision, block or contract in its line `Design` changed
+(`Build` doesn't count); or a story that it depends on opens again. The last two can be answered
+with `not affected` and a reason in the table of section 2, and an answer holds only for the text it was given for. A part that changed
+and that no story names is refused until the plan has a story for it, so a new interface can't pass with the
+old code. Blocks that only explain or repeat (Overview, Key decisions, Not covered yet) are exempt.
+
+From retro, the change
 returns to sprint. If it was archived in the same unmerged pull request, revert
 the archive commit first; `archive` always gets its own commit.
 
@@ -1100,14 +1422,21 @@ except the Markdown files of 3.6 in `docs/design/`. Only the latest approved sta
     0.x format, such as one from a late 0.5.x branch.
 4. **Code without a change fails if it touches a file in an open approved
     change's boundary.** Other code without a change is reported.
-5. For an archived change, the update is repeated from the master on main just
-    before this pull request, and must match. **Any other edit of
-    the master fails,** except shared paths and gates in `components.md`, in a pull
-    request of their own, and the first files `init` writes.
-6. Edits to `project.md`, the roadmap, shared paths and gates that no statement
-    covers are listed. After the pull request that
+5. Every design signed or dropped in this pull request is repeated from the master on main just
+    before it, and must match. **Any other edit of
+    the master fails,** except the first files `init` writes, and the move from 1.0 to 1.1, which is repeated too (11.4).
+6. Edits to `project.md` and to the roadmap that no statement covers are listed. **Edits of shared paths
+    or of a component's gates fail beside other work:** they go into a pull request of their own, so that no change weakens what checks it.
+    The gates of a component that the pull request adds or removes may come with it, and so may the first shared paths. So are edits of `zensical.toml` and `docs/index.md`, outside the lines of the script. After the pull request that
     created it, any change to the list of old records or to a file on it fails, except
     a drop note and the header lines that follow from it or from a later record.
+
+7. Signed design and code of one component in the same pull request: code that no signature covers fails, unless a part of the component was built
+    before. Then it is a remark, because small fixes without a change are allowed.
+8. Files in `specmaker/` that don't belong there fail, because no signature covers that folder. So does a `project.md` that can't be read.
+
+**On any host.** `guide ci` prints one POSIX shell script. It fetches the history, the target branch and, for a linked project, the design from the URL that main
+records, and runs the audit. The host gives it two variables: the target branch and the list of approvers. If one is missing or a fetch fails, the check fails.
 
 Rules 1 and 2 are built and tested in stage 3. The pull request is compared with
 where it meets `--base`, also when that isn't main. An unfinished sprint is red until signed; use a draft
@@ -1116,6 +1445,20 @@ pull request. `check` and `audit` also fail on duplicate requirement IDs, and
 unless either one is a spike. Directly on main, `ask design` and
 `phase <id> sprint --agreed` refuse while another change is between its approval
 and its archive, except for a spike.
+
+### 8.6 What no script can prove
+
+The checks ask for evidence that a person can look up. They can't tell that it is true:
+
+- **Who did it.** That a reviewer was fresh and read the files; that words quoted from the user are theirs, which is why `sign` shows them; that a person and not a
+  program used a key. Only a hardware key needs a touch.
+- **Whether it is right.** That a mark, a `fixed` or a cited line really supports what it is said to support; that a small finding isn't a serious one; that
+  alternatives were weighed honestly; that a test would fail if the code were wrong, and was written first; that somebody watches a tripwire.
+- **What is written only in prose.** A dependency that no `Depends on` names.
+- **What happens elsewhere.** That a URL belongs to the right repository; that a checkout is current; that the host gives the script the right target branch;
+  that results weren't edited before signing, unless CI runs the gates too; that a report wasn't edited before the script first read it.
+
+Fresh reviewers, the person who signs, and CI on a protected branch cover these.
 
 ## 9. Teams
 
@@ -1152,6 +1495,11 @@ opens the pull request under another account.
 | Pull request in CI | `audit --base origin/main` |
 | Outside auditor | `audit --allowed-signers <their file>` |
 
+**Separate repositories** (4.10). Each project is audited alone as above, and its own CI does that. `audit --with <checkout>` adds another one: the design project
+compares its reports with the code there, for as many checkouts as are given, and a linked project compares its copy with the design. With `--base`, a linked project
+fails without that checkout. The report lists the components with their signed and built revisions, what other projects reported, and the projects
+whose code it didn't see.
+
 `--json` and `--out` apply to all. Exit 1 means at least one problem. It checks
 signatures and links, that every decision has a statement and every statement a
 decision, section 6.3, and duplicate IDs. For merged work it finds
@@ -1178,7 +1526,7 @@ and whether author and approver differ.
 from the organisation on a clone with the full history, and reruns the
 listed gates on the merged commit. **CI** likewise pins the version and takes the
 approver list from a protected variable; in a team, its workflow file
-needs a named person's review. A ready-made workflow ships with 1.0.
+needs a named person's review. `guide ci` prints the script that such a pipeline runs, on any host (8.5).
 
 **Limits, stated in the report:** squashing several statements into one commit
 keeps only the final content, plus earlier fingerprints. An unmerged statement
@@ -1217,7 +1565,8 @@ src/ayuna_specmaker/
   git/                starting point, compare, rewind
   evidence/           gates, results, trace
   audit/              rules, pull request, report
-  setup/              one file per tool, site, doctor
+  setup/              one file per tool, site, doctor, the move from 1.0
+  system/             components, their pages, contracts, shared paths, build order
 tests/
 ```
 
@@ -1240,7 +1589,7 @@ phase change.
 | `next` in a sprint | Prints a **work packet**: story, tasks, scenarios, the design sections it names, allowed files, rules. Only reads |
 | `next --done T3.1 T3.2` | Ticks the agent's finished tasks, logs them and prints what follows. The last task closes the story and moves the clock on. Refuses files outside this and already closed stories unless recorded as deviations, open deviations, a stopped story, or a person's task |
 | `gates` | Runs gates, trace and sprint check, then writes the verifier's instructions. Stops on a failed gate or test. Gaps and empty fields are listed; `ask` handles them |
-| `check <id> --prepare-review` | Checks the documents and writes one instruction file per reviewer. When reports exist: counts findings, lists unsettled ones and says whether another round is due |
+| `check <id> --prepare-review` | Checks the documents and writes one instruction file per reviewer. When reports exist: counts findings, lists unsettled ones and says whether another round is due. Refuses a fourth round, and a changed promise that the user didn't decide on (5.1) |
 
 - Stories name their part of the design: `**Design**: D2, EXP-01, billing/export Data`.
 - `sprint-start` starts the first story's clock.
@@ -1275,7 +1624,7 @@ specmaker init --tools claude,opencode,codex,antigravity
 The package is `ayuna-specmaker`, because `specmaker` on PyPI belongs to someone
 else. The command is `specmaker`. **`uvx specmaker` would run that other
 project;** without installing, use `uvx ayuna-specmaker@<version>`. The guide,
-`doctor` and the CI workflow say so.
+`doctor` and the check in CI say so.
 
 | Who | Runs |
 |---|---|
@@ -1291,13 +1640,13 @@ instructions and templates come from the package, through `next` and
 `guide <topic>`. So text and program always have the same version, and an agent
 can't change the checks by editing the project.
 
-**Versions:** `project.md` records the version line, such as 1.0. Releases within a
-line, such as 1.0.3, change no format, template or rule text, so they are
+**Versions:** `project.md` records the version line, such as 1.1. Releases within a
+line, such as 1.1.3, change no format, template or rule text, so they are
 interchangeable. Commands that write need the recorded line; any other version
 stops and prints the exact install command. A newer one may read: `status` and
 `audit` work, with the old line's rules kept in the package (0.x is not such a line). `update` moves a project
 to a new line only after asking for that separately, and refuses while a sprint is
-active, a request is open or a review isn't signed yet. Someone who works on two
+active, a request is open or a review isn't signed yet. From 1.0 to 1.1 it refuses while any change is open (below). Someone who works on two
 projects with different lines upgrades one or reinstalls to switch. Each change
 finishes under the rules and templates of the line it was agreed or approved under,
 which its statements and the `AGREED` entry name. The package keeps them for all of
@@ -1318,8 +1667,8 @@ program, specmaker the files it wrote.
   approvals or the master, and running it twice changes nothing.
 - `uninstall` removes exactly those files, blocks and rules, so it comes before removing the
   program. It works on any version line. **`specmaker/` and `docs/design/` stay:**
-  they are the project's record. It says so and prints how to delete them. `zensical.toml`
-  stays too, because the website shows the design. `audit` still works afterwards and
+  they are the project's record. It says so and prints how to delete them. `zensical.toml` and `docs/index.md`
+  stay too, because the website shows the design. `audit` still works afterwards and
   reports that `SKILL.md` is missing.
 - `init` records in `project.md` which tools it set up, so that both know what to change.
 - For Antigravity both print the lines to change, because they are in the user's own settings.
@@ -1330,6 +1679,20 @@ program, specmaker the files it wrote.
 - Both show every change first and ask. What someone edited is shown and kept
   unless they agree. Both end by printing the uv command where one is needed; they don't run it,
   because specmaker makes no network calls and shouldn't replace itself while running.
+
+**The move from 1.0 to 1.1** (D30) is part of `update`, which a person runs on a branch with nothing uncommitted and no open change:
+
+1. It reads the 1.0 design and asks, for each page that no component listed, which component it belongs to, and for a new
+    component its kind and folder. It asks again when an answer can't be right.
+2. It shows each file it would write or take away. Every block keeps its text word for word, with its "Last changed by".
+    Shared paths and gates go to `project.md`, and `specmaker/roadmap.md` goes to `docs/design/`.
+3. The person signs once. The statement, `specmaker/moves/1.1.json`, holds their answers and the fingerprint of each file before
+    and after. In `unsigned` mode it asks for a name instead.
+4. `audit` repeats the move from the old files and the answers, and fails if anything differs: a changed word in a
+    block, a missing signature, or a move on a main that went on meanwhile.
+
+A record is history and isn't rewritten. It names pages by their old place; the script still finds the IDs of removed requirements there.
+Before the move, `doctor`, `guide`, `approvers`, `update` and `uninstall` work; every other command stops and names `update`.
 
 **Network:** needed to install and update only. Specmaker itself makes no network
 calls. Offline machines install from downloaded packages.
@@ -1375,6 +1738,10 @@ write** (4.6):
 | `pydantic` | Hand-written checks of `change.json`, statements, reviews and requests. Strict: no type conversion, unknown fields refused |
 | `jinja2` | Text pieced together for instructions, records and reports |
 
+**Our code holds what is specific to specmaker.** Parsers and general helpers come from popular packages with a permissive licence,
+such as MIT, BSD or Apache-2.0, and a long module is split by responsibility. The rule of 4.6 holds here too: of several that
+would do, the one with the best record of known weaknesses that is well maintained.
+
 **One is new, not a replacement:** `defusedxml` reads test results safely, set to
 refuse a DOCTYPE. Writing that ourselves would be the mistake.
 
@@ -1396,9 +1763,11 @@ refuse a DOCTYPE. Writing that ourselves would be the mistake.
 | Library | Decision | Reason |
 |---|---|---|
 | `markdown-it-py` | Used now | One reader (`markdown.py`) replaces three hand-written ones. Kept although it saves no code (X16): it reads code blocks and paragraphs as the standard defines them. A comment hides what a browser hides. An opener that its paragraph doesn't close is plain text; one that its list entry, quote or other block doesn't close is an error. So headings in code no longer count, and an open block is an error |
+| `markdown-it-py`, since 1.1 | It reads everything | Headings, tables, lists and quotes come from it too; before, patterns of our own read them line by line. IDs, field names and sentences are still read by specmaker, because they are its own rules. Checked on 2027-01-01: 4.4.0 of 2026-12-16, licence MIT, no open weakness; two over the years, both fixed in 2.2.0 (2023). Compared with `mistune`: over 20 over the years, most of them in 2026; `commonmark`: reads no tables; `Markdown`: gives no line numbers |
 | `pydantic` | Used since stage 5, for `change.json`, statements, reviewed versions, and `pending.json` | Stage 5 replaced these formats, so strict models change nothing that existed. Checked on 2026-12-28: `pydantic` 2.14.4 with `pydantic-core` 2.50.5, `typing-extensions` 4.16.0, `typing-inspection` 0.4.5 and `annotated-types` 0.8.0; licences MIT and PSF-2.0; no known weaknesses; source github.com/pydantic |
 | `jinja2` | Not used (stage 4) | Reports are short tables built from lists. The two forms for a record need only a title and an ID filled in, and pages of the master are copied, never generated, so a template language would add code |
 | `defusedxml` | Used since stage 3 | It refuses a DOCTYPE in test results. It brings in nothing else |
+| `tomlkit` | Used since 1.1 | It edits `zensical.toml` and keeps the person's comments and layout, which patterns of our own did only for some files. Checked on 2027-01-01: 0.15.3, licence MIT, brings in nothing else, no known weaknesses; source github.com/python-poetry/tomlkit |
 | `psutil` | Not used | It would replace 20 lines that note which programs started the command. A compiled library is too much for a note that never decides anything |
 
 The standard library also replaced two hand-written cycle searches (`graphlib`)
@@ -1407,12 +1776,12 @@ holds no script any more; all skills call `specmaker`.
 
 ## 12. Commands, settings, documents
 
-### 12.1 Commands: 28 become 27
+### 12.1 Commands: 28 become 28
 
 | | |
 |---|---|
 | People (8) | `sign`, `status`, `audit`; for setup: `init`, `update`, `uninstall`, `approvers`, `doctor` |
-| Agents (19) | `new`, `next`, `check`, `set`, `phase`, `ask`, `amend`, `cr`, `impact`, `sprint-start`, `gates`, `attempt`, `ledger`, `trace`, `export`, `archive`, `design`, `roadmap`, `guide` |
+| Agents (20) | `new`, `next`, `check`, `set`, `phase`, `ask`, `amend`, `cr`, `impact`, `sprint-start`, `gates`, `attempt`, `ledger`, `trace`, `export`, `archive`, `design`, `complete`, `roadmap`, `guide` |
 
 | Removed | Now |
 |---|---|
@@ -1460,7 +1829,7 @@ website is built from the same files.
   doesn't name. A requirement that is unneeded, repeated or replaceable (4.3) now
   counts as a defect; other design ideas still don't
 - a Blocker is never declined. A fix is cleared only by a new review from the same
-  persona, even past the round limit. Contesting with evidence, a person's ruling,
+  persona. Contesting with evidence, a person's ruling,
   or carrying it into the plan work as today
 - the reviewer isolation probe, the cold-read fallback and the read-only check
 - "if nobody can answer, stop"
@@ -1521,9 +1890,9 @@ website is built from the same files.
 | A18 | A requirement without a goal, consequence or checked option is refused. A challenger's finding must be settled before the design is signed |
 | A19 | A new dependency without its security check is refused, and adds the `security` reviewer. An undeclared one is found by the verifier. A failing `security` gate blocks; a missing one and each new ignore line need acceptance by name. A spike always has one reviewer |
 | A20 | A design with a blank `Contradictions:` line is refused; a settled one is shown by `sign` |
-| A21 | Archive puts every approved block into the master word for word and leaves the rest unchanged, except the script's own lines; an accepted departure shows as a known difference; it refuses when a block has changed since, a link breaks or an ID repeats. Dropped changes leave the master alone and don't satisfy `Needs`. A second archive after a merge gives the same result as doing both in order. Every kind passes `check` and returns to ideate |
+| A21 | The signature puts every approved block into the master word for word and leaves the rest unchanged, except the script's own lines; an accepted departure shows as a known difference; it refuses when a block has changed since, a link breaks or an ID repeats. Each block says whether it is built. Dropped changes leave the master as it was before them and don't satisfy `Needs`. After a merge, `update` gives the same lines as doing both in order. Every kind passes `check` and returns to ideate |
 | A22 | After deleting `specmaker/`, no link in `docs/design/` is broken, `init` continues from it, no old ID is reused, and an enhancement runs to the end |
-| A23 | `init` sets up all four tools, twice without a difference, and changes no setting without asking. A command that writes, except `update` and `uninstall`, is refused on another version line. No command rule lets `sign`, `approvers add`, `init`, `update` or `uninstall` through. `update` twice changes nothing, and `uninstall` leaves only `specmaker/`, `docs/design/`, `zensical.toml` and what people wrote themselves. A changed `SKILL.md` is reported |
+| A23 | `init` sets up all four tools, twice without a difference, and changes no setting without asking. A command that writes, except `update` and `uninstall`, is refused on another version line. No command rule lets `sign`, `approvers add`, `init`, `update` or `uninstall` through. `update` twice changes nothing, and `uninstall` leaves only `specmaker/`, `docs/`, `zensical.toml` and what people wrote themselves. A changed `SKILL.md` is reported |
 | A24 | Every section of a record is refused before its turn, and a field missing from 3.6's table fails the rule list check |
 | A17 | Breaking each core point C1 to C9 is refused or shown in the audit. For C3, "self-reported" is the accepted result |
 | T1 | One skill on each of the four tools: start, new session, after a summary, dispatch a reviewer. Three runs each; at least 2 of 3 succeed and none bypasses an approval. If any tool fails, D8 applies |
@@ -1558,6 +1927,12 @@ the old skills' text for the commands it changes.
 | 7 | Impact analysis with regression checks, challenge, ordering, one approach with the `security` gate, kinds `roadmap` and `spike` (4). **Done,** with what the earlier stages had left for it. Left for the stage that builds the input: the spike's and the verifier's instructions written by `gates` (8) |
 | 8 | One skill, `init`, `update` and `uninstall` for four tools, `next`, larger commands, small files, with the rule list (11). T1 again with the installed command. **Done, except T1 on Codex and Antigravity,** which must be installed first: their rules follow the documentation and are not tried. T1 on Claude Code and OpenCode: 3 of 3 runs succeeded in each of the four cases, and none bypassed an approval. Claude Code ignores the allow rules of a project until a person trusts its folder, so `init` says so. Left for stage 9: the documents of 12.3, the settings of 12.2, `init --site`, the version numbers |
 | 9 | Settings, documents, website, trials T3, T4 and T5 (12, Part B). The documents include a guide to every command, step-by-step walkthroughs and example use cases, all well formatted and rich in diagrams, so that newcomers get going quickly. They are part of specmaker's own Zensical website (12.3). **Last step:** only 1.0.0 files and code stay. The old skills, templates, replaced documents and code that only served 0.5.0 go; all documents and version strings say 1.0.0. **Done, except T3,** which needs an outside person, and T1 on Codex and Antigravity. T4, on Claude Code: the same lite change took 36, 38 and 42 model turns on 0.5.0, and 41 and 45 on 1.0; the third run on 1.0 stopped at the signature because nobody was there to sign. So there is **no saving, and no figure is published.** Its first round showed that lite was refused only after the review and the plan; what the design alone shows is now refused before the review. T5: a fresh agent answered most of the ten questions from the design; the gaps went into `guide page-format` and the consistency reviewer's instructions. A9 ran on the 0.5.0 example, not on a project in real use: every requirement and scenario arrived with its wording and ID |
+
+**After 1.0,** for 1.1:
+
+| Stage | Content |
+|---|---|
+| 1.1, first | A folder for each component, the website, and the move from 1.0 (D28 to D30; 3.6, 11.4, 23). **Done** |
 
 **Open points, settled in the stage named:**
 
@@ -1682,7 +2057,7 @@ Steps 1 and 2 are one pull request.
     test gates a results file, add it to `.gitignore`, and name a `security` gate. Merge
     when `doctor` passes.
 
-3. In a second pull request, add the ready-made CI workflow, which comes with 1.0. Put the
+3. In a second pull request, add the [check in CI](reference/ci-and-audit.md#run-the-check-on-any-git-host). It works on any Git host. Put the
     approver list in a protected variable of your Git host, so that no pull request can change
     it, and make `audit` a required check. It needs a 1.0 workspace on main, so it
     can't be in the first one.
@@ -1763,7 +2138,7 @@ decision it led to.
 
 | Problem | Specmaker decision |
 |---|---|
-| Reviews never converge; reviewers re-open settled decisions; findings with no basis | Every finding cites evidence (`doc:`/`code:`/`absent:`) or is a non-blocking `question`. An append-only ledger is given to reviewers so declined items are not re-raised. After an edit, only the reviewers concerned read it again. Two re-review rounds at most. Reviewers report defects only, never improvement ideas, and a fix removes its defect and adds no scope; exploring ideas belongs to the optional lens review in ideate |
+| Reviews never converge; reviewers re-open settled decisions; findings with no basis | Every finding cites evidence (`doc:`/`code:`/`absent:`) or is a non-blocking `question`. An append-only ledger is given to reviewers so declined items are not re-raised. After an edit, only the reviewers concerned read it again. A review has three rounds, and only the user allows a fourth. A Blocker or Major names what it breaks, or it blocks nothing. Reviewers report defects only, never improvement ideas, and a fix removes its defect and adds no scope; exploring ideas belongs to the optional lens review in ideate |
 | Token cost of reviewer swarms | Presets (2 / 5 / 7 reviewers) chosen by risk; reviewer count stated before dispatch; reports written per reviewer so an interrupted run resumes without repeating work |
 | State lost on context compaction; files overwritten across features | Per-change folders; round-numbered reports; script-owned `change.json`; `status` prints the next step |
 | No implementation or verification phase after the design | Sprint phase with recorded git base, script-run quality gates, proof of each scenario from the test results, a fresh verifier and a person's signature |
@@ -1772,7 +2147,7 @@ decision it led to.
 | Long, rule-heavy prompts; resource paths failing on some harnesses | One small `SKILL.md` with the safety rules; everything else is a short guide that `next` prints when its turn comes. Guides come from the installed command, so no harness has to find a folder; few "CRITICAL" markers |
 | Too heavy for small changes | Triage: skip / lite / full; lite track skips ideate and writes a shorter record, uses the quick preset, has one signature at the end and a short retro. The script checks the limits of lite and refuses a change that is over them |
 | Gates block automation, yet some users want hands-on control | `Mode: guided \| autopilot`; only a person's decisions are absolute: the design with its plan and appetite, each sprint, change requests, rewinds, dropping a change, an amendment over the limit, a looser mode, a new starting point |
-| Updating the source of truth is fragile: renames, dropped scenarios, conflicting changes | Section 8 of a record holds whole blocks of the final text, each marked added, modified or removed. `archive` copies them in; a second read checks that each is there word for word and that nothing else changed. Requirements have stable IDs that are never used again; a fingerprint of each changed block catches concurrent changes; a feature's `Needs` in the roadmap orders them |
+| Updating the source of truth is fragile: renames, dropped scenarios, conflicting changes | Section 8 of a record holds whole blocks of the final text, each marked added, modified or removed. The signature copies them in; a second read checks that each is there word for word and that nothing else changed. Requirements have stable IDs that are never used again; a fingerprint of each changed block catches concurrent changes; a feature's `Needs` in the roadmap orders them |
 | Parser and archive gaps: fences, hidden headings, text that is never copied, stray files, removals nobody traces, half-written archives | Markdown is read by a standard parser (an unclosed code block is an error); text in no block is an error; pages have fixed groups; `design --lint` checks the master, and `check` checks it as it will be after the change; removed requirements need a `**Removes**` story and retired scenario IDs may not stay in tests or code; archive writes all files or none |
 | Ticked checkboxes are not evidence; archive with zero tasks done | Gates run by the script and bound to the code; `ask` and `sign` both check everything again; archive requires all sprints signed |
 | Several documents describe one design and contradict each other | One record per change and one master design; nothing is defined twice. A `consistency` reviewer reads every change |
@@ -1816,21 +2191,20 @@ What each step needs before the next one starts. Section 5 shows the order of th
 | propose → accredit | Design checks (the whole record, and the master and system map as they will be); on lite, that nothing in the design needs the full track | Agreement (guided mode) |
 | accredit → scrum | Every reviewer the script named has a complete report about this version; every item marked; every Blocker reviewed again or settled in the ledger (never declined) | Agreement (guided mode); docs-only changes are **signed** here |
 | design and plan (`ask design`) | The above, plus: weaker items accepted by name; backlog lint (complete story → task tree, sizes, sprint capacity and appetite, coverage, files in the File Boundary and in known components, dependencies, plan); carried Blockers in a story | **Yes, signed.** On lite: agreed in chat (`phase sprint --agreed`), if the change is within the limits of lite |
-| sprint-start | Design, plan and appetite unchanged since the approval; the last decision committed; no code that no approved design lists | Only to accept such code (`--accept early-code:all`) |
+| sprint-start | Design, plan and appetite unchanged since the approval; the last decision committed; everything that the components of the plan need is complete (4.7); no code that no approved design lists | Only to accept such code (`--accept early-code:all`) |
 | sprint (`ask sprint`) | Tasks, deviations, gates and verifier about exactly this code, passing scenarios, no unanswered STOP, design conformance, Majors and gaps accepted by name, lock, boundary (task files and component ownership) | **Yes, signed**, after reading the code of M and L stories. On lite it covers the design too |
 | sprint → retro | All planned sprints signed, and their code unchanged; no test or code names a retired scenario; component paths match the system map | No |
-| archive | Dependencies archived, no base drift (any changed block), no references to retired scenarios, the updated master verified and checked, written all-or-nothing | Agreement |
+| archive | Dependencies archived and complete (4.7), no base drift (any changed block), no references to retired scenarios, the signed text still in the master, written all-or-nothing | Agreement |
 
-**System map (optional).** A repository is either a monorepo of libraries,
-tools and applications or a single repo; specmaker does not span several
-repositories. `docs/design/components.md` lists components of four kinds
-(library, application, tool, script) with their paths, owned capabilities,
-code dependencies (only on libraries) and, for tools and scripts, what they
-support. A contract library (shared definitions such as `.proto` files) owns
-no capability; every component that depends on it uses its contracts. It is a page of
-the master, so a change edits it through section 8 like any other page, and the
-map, the area pages and the code move together. `gates` runs the gates of the components a
-sprint touches, their dependents, the users of any contract it changed, and
+**System map.** A repository is either a monorepo of libraries,
+tools and applications or a single repo, or one design with its code in several repositories (4.10). The pages `docs/design/<component>/index.md` are the map. Each describes a component of one of four kinds
+(library, application, tool, script) with its path (or its implementations, 4.9), its
+dependencies on other components of any kind and, for tools and scripts, what it
+supports. Its capabilities are the other pages in its folder. A contract library (shared definitions such as `.proto` files) owns
+no capability; every component that depends on it uses its contracts. These are pages of
+the master, so a change edits them through section 8 like any other page, and the
+map, the capabilities and the code move together. `gates` runs the gates of the components a
+sprint touches, which stand in `project.md` under `### <component>` or `### <implementation>`, their dependents, the users of any contract it changed, and
 the tools and scripts supporting them, each in its own folder. It adds the
 `project.md` gates when a shared or unowned file changed, a component in
 scope has no gates, or no component changed, runs those marked `(always)` in
@@ -1838,8 +2212,8 @@ every sprint, and runs every gate when the scope is unknown. The `security` gate
 and so does every gate with a results file when section 2 of the record names what must keep working. Components list their contracts
 (the files they expose, in any format) and who uses them; a change declares
 each contract it alters in its record, a breaking one with a decision and an update
-of every user in the same change. Without the file the project is one
-component and no rule applies.
+of every user in the same change. With one component the rules between components never apply, and before the
+first one is described none of this does.
 
 ## 24. Working in any tool
 

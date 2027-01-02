@@ -9,7 +9,7 @@ flowchart LR
     T["uv tool install ayuna-specmaker"]
   end
   subgraph project [In each project]
-    I["specmaker init"] --> S[Skill] & B["Block in AGENTS.md"] & R[Command rules] & W["Workspace:<br/>specmaker/, docs/design/"]
+    I["specmaker init"] --> S[Skill] & B["Block in AGENTS.md"] & R[Command rules] & W["Workspace:<br/>specmaker/, docs/design/"] & Z["Website:<br/>docs/index.md, zensical.toml"]
   end
   T --> I
 ```
@@ -54,6 +54,8 @@ It creates the workspace ([project](project.md)) and sets up each tool:
 | Antigravity | the same file | `AGENTS.md` | your own settings: `init` prints the lines to add | `/specmaker` |
 | Claude Code | `.claude/skills/specmaker`, a link to the same folder | `CLAUDE.md` if there is one, else `AGENTS.md` | `.claude/settings.json` | `/specmaker` |
 
+**Does this repository only build a design that lies in another one?** Then `init` needs two more names: [one design, several repositories](repositories.md#set-it-up).
+
 - **The skill is one short file.** The guides, the instructions for reviewers and the templates come from
   the command (`specmaker next`, `specmaker guide <topic>`), so they always match its version.
 - **The block in `AGENTS.md`** tells the agent to run `specmaker next` first. Without it, agents often
@@ -71,13 +73,37 @@ It creates the workspace ([project](project.md)) and sets up each tool:
 - **At the end it offers to set up your signing key,** if your key isn't in the list of approvers yet
   ([approvers and signing keys](project.md#approvers-and-signing-keys)). You can do that later with `specmaker approvers add`.
 - Without `--tools` it uses the tools recorded in `project.md`. Run it again to add a tool.
+- **It asks for the URL of your repository,** because everyone who reads the design has to find the code. `--repository <URL>` gives it
+  without a question. `none yet` is an answer while the project is only on your computer; you are reminded until the URL is there
+  ([forms and details](repositories.md#every-repository-says-where-it-is)).
 
-**As a website, if you like:** `specmaker init --site` also writes `zensical.toml`, which shows the
-design with [Zensical](https://zensical.org). `init` prints the command that starts it. Nothing is
-published, and no project needs it. Zensical is still a beta, and in the browser diagrams load a script from
-unpkg.com. The file is yours: `update` and `uninstall` leave it alone.
+### The website
 
-Commit these files: the whole team then works the same way. Check the result:
+`docs/` is a small website of your design. In your terminal, in the project:
+
+```bash
+uvx zensical@0.1.8 serve
+```
+
+Open the address that it prints. You see a start page, the overall design, each component, and the decisions. Nothing is published,
+and you can also read the same pages as plain files or on your Git host.
+
+| File | Whose is it? |
+|---|---|
+| `docs/index.md` | **Yours:** the start page. Write what a visitor should read first. Specmaker keeps only the table of components, between two comment lines |
+| `zensical.toml` | **Yours:** title, look, and your own pages in `nav`. Specmaker keeps only the entry "Design" there, between two comment lines |
+| Other pages in `docs/` | **Yours,** for example a handbook. Add them to `nav` |
+| `docs/design/` | Specmaker's. It changes only when somebody signs a design |
+
+- **Is it built?** The table of components shows two numbers for each part: **Signed** is the latest design you approved, **Built** the one that
+  the code follows. If they differ, the page marks the text that isn't built yet.
+- **Were the files there before?** `init` shows the lines it would add and asks. If it can't add them by itself, it prints them for you.
+- Put `site/` and `.cache/` into `.gitignore`. The website tool writes them.
+- It is [Zensical](https://zensical.org), still a beta. In the browser, diagrams load a script from unpkg.com.
+
+### Check the result
+
+Commit all these files: the whole team then works the same way. Then run:
 
 ```bash
 specmaker doctor
@@ -87,9 +113,9 @@ specmaker doctor
 PASS  python        3.12.16
 PASS  openssh       10.0
 PASS  git           found
-PASS  command       specmaker 1.0.1, from the package ayuna-specmaker. `uvx specmaker` would run another project
+PASS  command       specmaker 1.1.0, from the package ayuna-specmaker. `uvx specmaker` would run another project
 PASS  workspace     specmaker/
-PASS  version line  1.0, and this is specmaker 1.0.1
+PASS  version line  1.1, and this is specmaker 1.1.0
 PASS  tools         the skill, the blocks and the command rules are up to date for Claude Code, OpenCode
 ...
 WARN  quality gates project.md still has the placeholder test command
@@ -108,16 +134,68 @@ uv tool upgrade ayuna-specmaker
 specmaker update
 ```
 
-`update` brings the skill, the blocks and the command rules to the installed version. It shows every
+`update` brings the skill, the blocks, the command rules and specmaker's part of the website to the installed version. It also writes the lines
+about what is built again, which can be out of date after a merge. It shows every
 change and asks; what someone edited is kept unless you agree. It never touches changes, approvals or
-the design, and running it twice changes nothing. Its files count as code, so give them a pull request
+the text of the design, and running it twice changes nothing. Its files count as code, so give them a pull request
 of their own. Then start a new agent session.
 
-**Version lines.** `project.md` records the line the project works with, such as 1.0. Releases within a line are
-interchangeable. If your program is of a newer line than the project, only `status` and `audit` still read it; if
-it is older, those stop too. `doctor`, `guide`, `approvers` and `uninstall` always work. Every other command stops
-and names the command that installs the right version, except `update` in a newer program. `update` moves a project to a newer line, but not while a sprint is
+**Version lines.** `project.md` records the line the project works with, such as 1.1. Releases within a line are
+interchangeable. If your program is of another line than the project, commands stop. `doctor`, `guide`, `approvers` and `uninstall` always work. Every other command
+names the command that installs the right version, except `update` in a newer program. `update` moves a project to a newer line, but not while a sprint is
 active, a request is open or a review isn't signed yet.
+
+### From 1.0 to 1.1
+
+In 1.1, each component has its own folder in `docs/design/`. Your design is moved there once, and its text stays word for word.
+**A person does this,** in about ten minutes:
+
+1. Finish or drop every open change, and merge them. `update` refuses while one is open.
+2. Make a branch, and run `update` in your terminal:
+
+    ```bash
+    git switch -c specmaker-1.1
+    uv tool upgrade ayuna-specmaker
+    specmaker update
+    ```
+
+3. For each page that belongs to no component yet, it asks which one it belongs to. Press Enter to take the answer in brackets:
+
+    ```text
+    Every page of the design belongs to a component now: an application, a library, a tool or a script.
+    There are: lib-a.
+    Component of the page 'identity/session' [lib-a]: app-b
+      What is 'app-b': library, application, tool, script [application]:
+      Its folder in this repository (. is all of it): src
+    ```
+
+    **Is your project one program?** Give every page the same component, such as `my-app`, with the folder `.`.
+
+4. It lists all files, asks once, and you sign:
+
+    ```text
+    create docs/design/app-b/index.md: the design, in the folder of its component
+    ...
+    remove docs/design/components.md: its text is in the new layout
+    ...
+    Move this project from line 1.0 to 1.1, with all these changes? You sign for them. [y/N] y
+    ```
+
+5. Look at the result with `git diff` and `specmaker design`, commit, and bring it to main in a pull request of its own.
+    In the same pull request, change the version of specmaker in your CI pipeline (`ayuna-specmaker@1.1.0`), because the old version
+    can't read the new folders.
+
+| Before | Now |
+|---|---|
+| `docs/design/README.md` | `docs/design/index.md` |
+| `docs/design/areas/<capability>.md` | `docs/design/<component>/<capability>.md` |
+| A component in `docs/design/components.md` | `docs/design/<component>/index.md` |
+| Shared paths and gates in `components.md` | `specmaker/project.md`. You edit them directly, as before in a pull request of their own |
+| `specmaker/roadmap.md` | `docs/design/roadmap.md` |
+| `init --site` | Every project has the website |
+
+`audit` repeats the move and compares each word, so nobody can change the design on the way. Your answers and your signature are in
+`specmaker/moves/`; keep that folder. Decision records stay as they were signed, so they name pages by their old place.
 
 **From 0.5.0 or older:** finish your open changes with that version first. This one can't read them.
 [From 0.5 to 1.0](../from-0.5.md) has the steps. On such a workspace `init` stops and changes nothing.
@@ -145,6 +223,7 @@ the one that `init` gave it. For Antigravity it names the lines to take out of y
 **What stays, on purpose:**
 
 - **`docs/design/`:** the design and every decision record. It is ordinary documentation.
+- **`docs/index.md` and `zensical.toml`:** the website. They are your files.
 - **`specmaker/`:** changes, approvals and the archive. `audit` still works. To delete the record too:
   `git rm -r specmaker docs/design`.
 - **Outside the repository:** the list of approvers (`~/.config/specmaker/allowed_signers`,

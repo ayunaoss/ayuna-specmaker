@@ -11,110 +11,18 @@ from pydantic import ValidationError
 
 from ..git.compare import Signed, Start
 from ..git.states import Content
-from ..model.state import Code, Kept, Point, Row, Strict, first_problem
+from ..model.shown import FILE
+from ..model.state import Code, Kept, Point, Strict, first_problem
 from ..model.workspace import Change, Workspace, git
 from ..util import die
+from .parts import Accepted, DesignPart, Grown, LinkedPart, ModePart, RequestPart, RewindPart, RoadmapPart, Settings, SprintPart
 from .signature import sig_file
 from .unfinished import interrupted
 
-LINE = "1.0"                            # the version line. Statements of one line are read by all its releases
+LINE = "1.1"                            # the version line. Statements of one line are read by all its releases
+READABLE = ("1.0", LINE)                # a statement stays as it was signed; those of 1.0 hold the same fields
 NAME_RE = re.compile(r"(\d{3,})-([a-z]+)\.json")
 ACTIONS = Literal["design", "sprint", "request", "rewind", "amend", "mode", "baseline", "drop"]
-
-
-class Settings(Strict):
-    track: str
-    kind: str
-    preset: str
-    mode: Literal["signed", "unsigned"]
-    skip_specs: bool
-    appetite: int
-
-
-class Grown(Strict):
-    """The ledger so far. Later it may only grow."""
-
-    size: int
-    sha256: str
-
-
-class Accepted(Strict):
-    type: Literal["weaker", "gap", "finding", "unchanged", "security", "early-code"]
-    name: str
-    reason: str
-
-
-class DesignPart(Strict):
-    """What approving a design covers. On lite, the signature of the sprint holds it too."""
-
-    amendments: int                     # how many there were: an older approval can't pass for the current one
-    reviewed: list[str]                 # fingerprints of the reviewed versions; the last one is approved
-    lock: dict[str, str]
-    base: dict[str, str]
-    requirements: dict[str, str]
-    plan: str | None
-    sprints: dict[str, list[str]]
-    sizes: dict[str, str]
-    gates: list[str]                    # the lines of the quality gates
-    impact: str                         # the ledger entry in which the user confirmed section 2
-    row: Row | None                     # its own row of the roadmap
-    early: Code
-    changed: list[str]                  # what is new since the last signature: design, plan, appetite
-    wording_only: bool = False
-
-
-class RoadmapPart(Strict):
-    """What a signature changes in the roadmap. A drop holds its row as it is."""
-
-    rows: dict[str, Row | None]         # feature -> its row; None: taken out
-    goals: dict[str, str | None]        # milestone -> its goal; None: taken out
-    milestones: list[str]               # all of them, in order
-    order: list[str]                    # all features, in the order the script worked out
-    total: int                          # sprints of the whole roadmap
-    before: int                         # the same before this signature
-
-
-class Departure(Strict):
-    """An accepted difference between the code and section 8, which the master shows once the change is archived."""
-
-    page: str
-    key: str
-    text: str
-
-
-class SprintPart(Strict):
-    n: int
-    run: int
-    began: Point
-    stories: list[str]
-    deviations: list[str]
-    code_read: list[str]
-    requirements: dict[str, str]        # those that its stories cover, with their fingerprints
-    scenarios: dict[str, str]           # scenario -> outcome of its tests
-    checks: dict[str, str]              # what must keep working -> outcome of its tests
-    answer: str | None = None           # a spike: the fingerprint of its Answer section
-    departures: list[Departure]         # all that are still open, also from earlier sprints
-    early: Code
-
-
-class RequestPart(Strict):
-    ids: list[str]
-    outcome: Literal["reject", "defer", "backlog", "amend"]
-    cls: int | None
-    pre_lock: bool
-
-
-class RewindPart(Strict):
-    to: str
-    sprint: int | None
-    request: str | None
-    backup: str
-    began: Point | None
-
-
-class ModePart(Strict):
-    origin: str
-    to: str
 
 
 class Statement(Strict):
@@ -151,6 +59,7 @@ class Statement(Strict):
     record: str | None = None           # `ask drop`: the fingerprint of the record below its header
     code: Code | None = None
     start: Point | None = None
+    linked: LinkedPart | None = None    # in a project whose design is in another repository
 
 
 NEEDS = {"design": ("design", "start"), "sprint": ("sprint", "code", "start"), "request": ("request",),
@@ -177,7 +86,7 @@ def read_statement(data: bytes) -> tuple[Statement | None, str]:
         s = Statement.model_validate_json(data)
     except ValidationError as e:
         return None, first_problem(e)
-    if s.line != LINE:
+    if s.line not in READABLE:
         return None, f"it belongs to version line {s.line}, and this is {LINE}"
     if lacks := [f for f in NEEDS[s.action] if getattr(s, f) is None]:
         return None, f"a statement for '{s.action}' needs {', '.join(lacks)}"
@@ -186,14 +95,18 @@ def read_statement(data: bytes) -> tuple[Statement | None, str]:
 
 def chain(c: Change) -> list[Link]:
     """All statements of a change, in order. Whether they hold is checked in verify.py."""
-    out = []
-    folder = c.p("approvals")
+    return chain_in(c.dir)
+
+
+def chain_in(change: Path) -> list[Link]:
+    """The same for a folder that holds only the statements of a change."""
+    out, folder = [], change / "approvals"
     for f in sorted(folder.iterdir()) if folder.is_dir() else []:
         m = NAME_RE.fullmatch(f.name)
         if m and f.is_file():
             data = f.read_bytes()
             said, problem = read_statement(data)
-            out.append(Link(int(m.group(1)), f, c.rel(f), hashlib.sha256(data).hexdigest(), said, problem))
+            out.append(Link(int(m.group(1)), f, f.relative_to(change).as_posix(), hashlib.sha256(data).hexdigest(), said, problem))
     return sorted(out)
 
 
@@ -221,8 +134,8 @@ def not_committed(c: Change) -> list[str]:
     """Statements that Git doesn't have yet. More work waits until they are committed."""
     if interrupted(c):
         die(f"a signature was interrupted before it was recorded: a person runs `sign {c.id}`, which clears it away and asks again")
-    folder = c.p("approvals")
-    said = git(c.ws, "status", "--porcelain", "--untracked-files=all", "--", str(folder)) if folder.is_dir() else ""
+    there = [str(x) for x in (c.p("approvals"), c.p(FILE)) if x.exists()]
+    said = git(c.ws, "status", "--porcelain", "--untracked-files=all", "--", *there) if there else ""
     return [ln[-len(ln.strip().split(maxsplit=1)[1]):] for ln in (said or "").splitlines()]
 
 

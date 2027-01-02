@@ -23,10 +23,17 @@ A decision that replaces an earlier one says `- Supersedes: <change-id>/D<n>`.
   and earlier decisions. What they settle needs none.
 - **One approach, chosen once.** Take the first that meets every requirement and
   constraint: what the project uses; the standard library or platform; the
-  official SDK or a widely used, maintained tool; own code. Name the exact version,
-  and stop looking. Own code needs the reason why each earlier step failed.
+  official SDK or a widely used, maintained tool; own code. Where several tools would
+  do, rank them as below. Name the exact version, and stop looking. Own code needs the reason why each earlier step failed.
+- **Recommend the safest software.** Look up each candidate today (osv.dev, the
+  project's advisories, its releases), never from memory. Rank by: no open known
+  weakness (CVE) in the version, then the better record over the years (how many, how
+  serious, how fast fixed), then active maintenance. A permissive licence (MIT, BSD,
+  Apache-2.0) comes first; any other needs "because ..." under Licence.
 - Each new dependency or service gets its security check in section 6 (the table in the
-  template), with evidence and date. What you can't confirm is an unknown.
+  template), with evidence and date. `Maintenance` has the date of the last release;
+  `Compared with` the alternatives and why they rank lower, or why there is none.
+  What you can't confirm is an unknown.
 - A costly decision compares at least two real options. Recommend one, explain
   the reason, and ask the user to choose. Never write it down as decided before
   they agree.

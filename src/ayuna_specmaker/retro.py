@@ -6,11 +6,13 @@ from collections import Counter
 from datetime import datetime
 
 from .approvals.statement import approved
-from .checks.reviews import findings
+from .checks.findings import judged
 from .checks.verifier import verification_verdict
 from .forms import label_empty, section_empty, tldr_empty
+from .model.building import load_record
 from .model.ledger import agreements, entries
-from .model.record import load_record
+from .model.reports import findings, reports_of
+from .model.state import CODE
 from .model.versions import versions
 from .model.workspace import Change
 from .steps import plan
@@ -33,7 +35,7 @@ def empty_retro_fields(c: Change) -> list[str]:
     f = c.p("retro.md")
     text = read(f) if f.is_file() else ""
     labels, heads = (("Shipped", "Drift", "Lesson"), ()) if c.track == "lite" else (
-        ("Stories sized wrong, and why",) if c.kind == "code" else (), ("Outcome", "What Helped", "What Hurt", "Lessons and Actions"))
+        ("Stories sized wrong, and why",) if c.kind in CODE else (), ("Outcome", "What Helped", "What Hurt", "Lessons and Actions"))
     return [*(["TL;DR"] if tldr_empty(text) else []), *(x for x in labels if label_empty(text, x)),
             *(x for x in heads if section_empty(text, x.lower()))]
 
@@ -54,6 +56,7 @@ def facts(c: Change) -> dict[str, str]:
         "points": f"{sum(s.points for s in planned)} / {sum(s.points for s in planned if s.done)}",
         "stops": str(sum(kind == "stop" for _, kind, _, _ in log)), "wait": longest_wait(c), "rounds": str(len(versions(c))),
         "findings": " / ".join(str(sum(len(findings(t, x)) for t in reports)) for x in ("blocker", "major", "nit")), "weaker": str(len(weaker)),
+        "late": str(sum(j.late for v in versions(c) for lens in reports_of(c, v.round) for j in judged(c, v, lens))),
         "amendments": str(len(c.state["amendments"])), "deviations": str(sum(len(s.sprint.deviations) for s in said if s.sprint)),
         "gates": str(sum(kind == "attempt" and ref == "gates" for _, kind, ref, _ in log)), "verifier": str(verdicts.count("FAIL")), "gaps": str(taken["gap"]),
         "requests": " / ".join(map(str, (len(reqs), is_now["rejected"], is_now["deferred"], is_now["backlog"], is_now["amend"]))),

@@ -27,8 +27,9 @@ own groups.
 
 ## Validation
 
-`check <id> record` enforces all of this, and tests the master as it would be
+`check <id> record` checks the IDs, SHALL or MUST and the form of the scenarios. One behaviour for each requirement, its
+failure cases and the right area are yours to check, and the reviewers'. It also tests the master as it would be
 after the change. It warns when another open change touches the same
-requirement. `archive` refuses when a block that the change modifies or removes
+requirement. `sign` refuses when a block that the change modifies or removes
 is no longer the one the design was based on, then verifies the result, and
 writes all files or none. `design --lint` checks the master as it is.

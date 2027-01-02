@@ -16,17 +16,20 @@ from .workspace import Change, Workspace
 SECTIONS = {1: "Why", 2: "Impact", 3: "Challenge", 4: "Unknowns and risks", 5: "Approach", 6: "Decisions", 7: "Build",
             8: "Changes to the design"}
 SPIKE_SECTIONS = {9: "Experiment", 10: "Answer"}       # they have no number in the heading
-NAMES = {**SECTIONS, **SPIKE_SECTIONS}
-OF_KIND = {"code": (1, 2, 3, 4, 5, 6, 7, 8), "docs": (1, 2, 3, 4, 6, 8), "roadmap": (1, 2, 3, 4, 5), "spike": (1, 2, 3, 4, 9, 10)}
+FIRST = 11                             # the section of a build file that stands before the numbered ones
+BUILD_SECTIONS = {FIRST: "Components"}
+UNNUMBERED = {**SPIKE_SECTIONS, **BUILD_SECTIONS}
+NAMES = {**SECTIONS, **UNNUMBERED}
+OF_KIND = {"code": (1, 2, 3, 4, 5, 6, 7, 8), "design": (1, 2, 3, 4, 5, 6, 7, 8), "build": (7, 11), "docs": (1, 2, 3, 4, 6, 8), "roadmap": (1, 2, 3, 4, 5), "spike": (1, 2, 3, 4, 9, 10)}
 LINES = ("New dependencies or services", "Touches login, secrets, personal data or payments")
+BUILD_FILE = "build.md"
 WHERE = "record"                           # how messages name the record of the change they are about
-HEAD_RE = re.compile(r"##\s+(?:([1-8])\.\s*)?(\S.*?)\s*$")
-ANSWER_RE = re.compile(r"##\s+Answer\s*$", re.IGNORECASE)
-PAGE_HEAD_RE = re.compile(r"##\s+Page:\s*`?([^`]*?)`?\s*$")
-TOPIC_RE = re.compile(r"[-*]\s+(\S.*?):\s*N/A\b[\s:-]*(.*?)\s*$", re.IGNORECASE)
-DECISION_RE = re.compile(r"###\s+(D\d+):\s*(.*?)\s*$")
+HEAD_RE = re.compile(r"(?:([1-8])\.\s*)?(\S.*)")
+PAGE_HEAD_RE = re.compile(r"Page:\s*`?([^`]*?)`?")
+TOPIC_RE = re.compile(r"(\S.*?):\s*N/A\b[\s:-]*(.*)", re.IGNORECASE)
+DECISION_RE = re.compile(r"(D\d+):\s*(.*)")
 REF_RE = re.compile(r"(?<![\w/-])([a-z0-9]+(?:-[a-z0-9]+)*)/(D\d+)\b")
-FIELD_RE = re.compile(r"^[-*]\s+\**([A-Z][\w ,/]*?)\**\s*:\**\s*(.*?)\s*$")
+FIELD_RE = re.compile(r"\**([A-Z][\w ,/]*?)\**\s*:\**\s*(.*)")
 
 
 class PageChange(NamedTuple):
@@ -69,9 +72,8 @@ class Record(NamedTuple):
         out: dict[str, list[str]] = {"": []}
         now = out[""]
         for x in self.sections.get(n, []):
-            m = None if x.kind else re.match(r"###\s+(\S.*?)\s*$", x.seen)
-            if m:
-                now = out.setdefault(m.group(1).lower(), [])
+            if x.shape.level == 3 and x.shape.title:
+                now = out.setdefault(x.shape.title.lower(), [])
             else:
                 now.append(x.text)
         return {k: "\n".join(v) for k, v in out.items()}
@@ -90,6 +92,11 @@ def record_path(ws: Workspace, cid: str) -> Path:
     return ws.design / "decisions" / f"{cid}.md"
 
 
+def record_file(c: Change) -> Path:
+    """The record of a change. A `build` change decides nothing, so it has a build file in its own folder instead."""
+    return c.p(BUILD_FILE) if c.kind == "build" else record_path(c.ws, c.id)
+
+
 def record_ids(ws: Workspace) -> list[str]:
     folder = ws.design / "decisions"
     return sorted(f.stem for f in folder.glob("*.md") if CHANGE_ID_RE.fullmatch(f.stem)) if folder.is_dir() else []
@@ -97,14 +104,14 @@ def record_ids(ws: Workspace) -> list[str]:
 
 def split_record(text: str) -> tuple[str, str]:
     """(the title and header, everything below them). People sign the second part; the script writes the first."""
-    at = next((x.no for x in scan(text) if not x.kind and re.match(r"##\s", x.seen)), None)
+    at = next((x.no for x in scan(text) if x.shape.level == 2), None)
     lines = text_lines(text)
     return ("".join(lines[:at - 1]), "".join(lines[at - 1:])) if at else (text, "")
 
 
 def answer_at(text: str) -> int:
     """Where the Answer section of a spike begins; the end of the text without one."""
-    at = next((x.no for x in scan(text) if not x.kind and ANSWER_RE.match(x.seen)), None)
+    at = next((x.no for x in scan(text) if x.shape.level == 2 and x.shape.title.lower() == "answer"), None)
     return len("".join(text_lines(text)[:at - 1])) if at else len(text)
 
 
@@ -146,8 +153,9 @@ def named_line(body: str, label: str) -> str:
     return "; ".join(named_items(body, label))
 
 
-def load_record(change: Change) -> Record:
-    f = record_path(change.ws, change.id)
+def own_record(c: Change) -> Record:
+    """What its own file says. `load_record` also has what a `build` change takes from the designs it builds."""
+    f = record_file(c)
     return parse_record(read(f) if f.is_file() else "")
 
 
@@ -157,12 +165,12 @@ def parse_record(text: str) -> Record:
     odd: list[tuple[int, str]] = []
     now: list[Line] | None = None
     for x in scan(text):
-        m = None if x.kind or 8 in parts else HEAD_RE.match(x.seen)
+        m = HEAD_RE.fullmatch(x.shape.title) if x.shape.level == 2 and 8 not in parts else None
         if not m:
             if now is not None:
                 now.append(x)
             continue
-        n = int(m.group(1) or 0) or next((k for k, v in SPIKE_SECTIONS.items() if v.lower() == m.group(2).lower()), 0)
+        n = int(m.group(1) or 0) or next((k for k, v in UNNUMBERED.items() if v.lower() == m.group(2).lower()), 0)
         now = []
         if not n or m.group(2).lower() != NAMES[n].lower():
             odd.append((x.no, f"'{x.seen.strip()}' is no section of a record ("
@@ -170,8 +178,8 @@ def parse_record(text: str) -> Record:
         elif n in parts:
             odd.append((x.no, f"section {title(n)} is here twice"))
         else:
-            if parts and n < max(parts):
-                odd.append((x.no, f"section {title(n)} must come before section {title(max(parts))}"))
+            if parts and n % FIRST < max(k % FIRST for k in parts):
+                odd.append((x.no, f"section {title(n)} must come before section {title(max(parts, key=lambda k: k % FIRST))}"))
             parts[n] = now
     changes, skipped, more = _read_changes(parts.get(8, []))
     return Record(parts, tuple(changes), skipped, tuple(odd + more))
@@ -182,9 +190,9 @@ def _read_changes(lines: list[Line]) -> tuple[list[PageChange], dict[str, str], 
     changes: list[PageChange] = []
     skipped: dict[str, str] = {}
     odd: list[tuple[int, str]] = []
-    heads = [(k, m.group(1)) for k, x in enumerate(lines) if not x.kind and (m := PAGE_HEAD_RE.match(x.seen))]
+    heads = [(k, m.group(1)) for k, x in enumerate(lines) if x.shape.level == 2 and (m := PAGE_HEAD_RE.fullmatch(x.shape.title))]
     for x in lines[:heads[0][0] if heads else len(lines)]:
-        m = None if x.kind else TOPIC_RE.match(x.seen)
+        m = TOPIC_RE.fullmatch(x.shape.entry)
         if m:
             skipped[m.group(1).lower()] = m.group(2)
         elif x.seen.strip():
@@ -201,7 +209,7 @@ def decisions(record: Record) -> list[Decision]:
     out: list[Decision] = []
     lines: list[str] = []
     for x in record.sections.get(6, []):
-        m = None if x.kind else DECISION_RE.match(x.seen)
+        m = DECISION_RE.fullmatch(x.shape.title) if x.shape.level == 3 else None
         if m:
             lines = []
             out.append(Decision(m.group(1), strip_comments(m.group(2)).strip(), {}, ""))
@@ -215,8 +223,9 @@ def read_fields(text: str) -> dict[str, str]:
     """'- Name: text' lines, each with the lines indented under it. The first of a name counts."""
     out: dict[str, str] = {}
     name = ""
-    for line in text.splitlines():
-        m = FIELD_RE.match(line)
+    for x in scan(text):
+        line = x.seen
+        m = FIELD_RE.fullmatch(x.shape.entry) if not x.shape.indent else None
         if m:
             name = m.group(1).strip().lower()
             out.setdefault(name, m.group(2))

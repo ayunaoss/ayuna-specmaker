@@ -16,6 +16,7 @@
 | Longest wait from passing gates to a signature | <!-- wait --> |
 | Review rounds of the design | <!-- rounds --> |
 | Findings: Blocker / Major / Nit | <!-- findings --> |
+| Findings of a re-review that were there before | <!-- late --> |
 | Items accepted as weaker | <!-- weaker --> |
 | Amendments | <!-- amendments --> |
 | Deviations recorded | <!-- deviations --> |

@@ -10,7 +10,8 @@ from .files import path_named, task_paths
 from .forms import log_progress
 from .git.compare import Code
 from .git.states import NoComparison
-from .model.backlog import TASK_RE, Backlog, Story
+from .markdown import scan, text_lines
+from .model.backlog import Backlog, Story
 from .model.named import find_part
 from .model.workspace import Change, active_sprint
 from .plan_order import current_story, is_human, left_to_do, story_order
@@ -54,8 +55,12 @@ def packet(c: Change) -> str:
 
 def _only(text: str, scenarios: list[str]) -> str:
     """A requirement with just these scenarios of it."""
-    first, *rest = re.split(r"(?m)^(?=####\s+Scenario:)", text)
-    return (first + "".join(x for x in rest if any(f"[{sc}]" in x.splitlines()[0] for sc in scenarios))).strip()
+    out, shown = list[str](), True
+    for x in scan(text):
+        if x.shape.level == 4 and x.shape.title.startswith("Scenario:"):
+            shown = any(f"[{sc}]" in x.shape.title for sc in scenarios)
+        out += [x.text] if shown else []
+    return "\n".join(out).strip()
 
 
 def _allowed(b: Backlog, n: int, s: Story, sprint: dict) -> list[Story]:
@@ -141,10 +146,9 @@ def _check_files(c: Change, n: int, b: Backlog, s: Story, sprint: dict) -> Code:
 
 def _tick(c: Change, tasks: list[str]) -> None:
     f = c.p("backlog.md")
-    lines = read(f).splitlines(keepends=True)
+    lines = text_lines(read(f))
     at = {t[0]: t[3] for s in plan(c).stories.values() for t in s.tasks}
     for x in tasks:
         k = at[x] - 1
-        assert TASK_RE.match(lines[k].rstrip("\n"))
         lines[k] = re.sub(r"\[[ ~]\]", "[x]", lines[k], count=1)
     write_text(f, "".join(lines))

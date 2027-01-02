@@ -13,6 +13,8 @@ triaged at once, with the user.
 - It refuses when the design or plan changed since the approval, when a decision isn't committed, or when code changed that
   no approved design lists. Never write code before a sprint starts. Show the user those files: they revert them, or accept
   them with a reason: `sprint-start <id> N --accept early-code:all "<their words>"`.
+- A sprint starts only when everything that its components need is complete, rework included. `next <id>` says what it
+  waits for. Tell the user; never build around it.
 - `reopened` or `rewound` sprints run before any later sprint. `impact <id>` shows what changed; only affected stories need
   work, but evidence and signature start over, in files of the new run (`sprint-NN-run2...`).
 
@@ -23,7 +25,7 @@ rules. The packet is a start, not a limit: read more of the design when you need
 
 1. **Read** the story's scenarios and the decisions and blocks it touches, and its tasks.
 2. **Tests first:** one test per covered scenario, with the ID in its **name** (`test_idle_session_expires__AUTH_01_1`, or
-   `AUTH-01.1` in a title). The results file proves it; a comment proves nothing. Watch them fail for the right reason.
+   `AUTH-01.1` in a title). The results file proves it; a comment proves nothing. One failed test fails the gate. Watch them fail for the right reason.
 3. **Implement** exactly as the record says, with the names and values it fixed, and only the tasks listed. Name anything
    new by `guide naming`, after the repository's own rules.
 4. **Run** the story's tests and the relevant existing suite.

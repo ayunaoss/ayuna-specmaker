@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 from ..model.header import build_head
-from ..model.record import record_path, split_record
+from ..model.record import record_file, split_record
 from ..model.workspace import Change, append_ledger
 from ..util import STATE_FILE, die, read, write_text
 
@@ -27,7 +27,7 @@ def finish(c: Change, texts: Texts, dest: Path, event: str, detail: str, before:
     before = before or saved(c)
     c.state["phase"] = "archived"
     c.log(event, detail)
-    f = record_path(c.ws, c.id)
+    f = record_file(c)
     texts = {**texts, f: build_head(c) + split_record(read(f))[1]}
     old = {t: t.read_bytes() if t.is_file() else None for t in texts}
     done: list[Path] = []

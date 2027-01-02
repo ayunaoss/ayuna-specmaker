@@ -6,7 +6,7 @@ changes), before starting a change in an area, or on a schedule.
 1. `trace [--capability <path>] --out <file>`, without an ID, lists every scenario of the
    master with no test that names its ID. Missing tests are the cheapest drift
    signal.
-2. For each capability in scope, read its area page and the code that
+2. For each capability in scope, read its page and the code that
    implements it, one capability at a time to keep context small. Report only
    the differences:
    - behaviour, data, interfaces or flows on the page that are missing or
@@ -15,7 +15,7 @@ changes), before starting a change in an area, or on a schedule.
    - hardcoded values where the page implies configuration
    - behaviour in the code that no page covers
    - code that departs from a block under Key decisions, Cross-cutting or
-     Technology and deployment in `README.md` (a different datastore, library
+     Technology and deployment in `index.md` (a different datastore, library
      or pattern)
 
    If you cannot find the code for a requirement, ask the user where it
@@ -29,12 +29,12 @@ changes), before starting a change in an area, or on a schedule.
      already in production and no test or code names a scenario it drops)
      that modifies the block.
 
-Never edit the master directly. It changes only through `archive`, so every
+Never edit the master directly. It changes only with the signature on a design, so every
 change to the source of truth has a review trail.
 
 ## Page hygiene (optional, occasional)
 
-When an area page grows too large (dozens of requirements), or has
+When such a page grows too large (dozens of requirements), or has
 requirements that overlap, propose a docs-only change that reorganises it:
 split it into child capabilities (`billing/invoices`, `billing/refunds`) or
 merge duplicates. An ID is never reused or renumbered in place. Moving a

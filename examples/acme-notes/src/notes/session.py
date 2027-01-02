@@ -1,7 +1,7 @@
 """Session store for Acme Notes.
 
-Implements identity/session: SESS-01 (creation), SESS-02 (idle validity),
-SESS-03 (absolute lifetime). See docs/design/areas/identity/session.md.
+Implements notes-api/identity/session: SESS-01 (creation), SESS-02 (idle validity),
+SESS-03 (absolute lifetime). See docs/design/notes-api/identity/session.md.
 """
 
 import secrets

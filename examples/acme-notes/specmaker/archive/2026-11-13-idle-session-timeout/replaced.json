@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "blocks": [
+    {
+      "page": "index.md",
+      "key": "time",
+      "group": "Cross-cutting",
+      "title": "acme-notes",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "aced920d20e8b0e1e2e6750138d36e4f79c50ac20b0149f0ec1705dd51cc74c3"
+    },
+    {
+      "page": "index.md",
+      "key": "sessions live on the server",
+      "group": "Key decisions",
+      "title": "acme-notes",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "30250aa15038e589968a8d582c0bd1ba5019e8263acb3f426c161fed4eaf71fa"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "SESS-02",
+      "group": "Requirements",
+      "title": "identity/session",
+      "text": "### Requirement: [SESS-02] Session validity\n\nThe system SHALL accept a session token until the user signs out.\n\n<!-- code:src/notes/session.py:27 -->\n\n#### Scenario: [SESS-02.1] Token works until sign-out\n- **GIVEN** a user who signed in\n- **WHEN** they make a request with their token\n- **THEN** the request is accepted as that user\n\n#### Scenario: [SESS-02.2] Sign-out invalidates the token\n- **GIVEN** a user who signed out\n- **WHEN** a request arrives with their old token\n- **THEN** it is rejected with 401 and reason `session_invalid`\n",
+      "after": "SESS-01",
+      "known": [],
+      "by": "baseline-session",
+      "built": true,
+      "put": "1b069be18e3356bf514cff3808570026413167dfd68006f4deca3ed57401ec9c"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "SESS-03",
+      "group": "Requirements",
+      "title": "identity/session",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "96c860cbc041c9228f407623858410914eac6e3275d0e7b7b4b3f6828f87a40c"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "session",
+      "group": "Data",
+      "title": "identity/session",
+      "text": "### Session\n\nOne record per token, in memory. A restart signs everyone out.\n\n| Field | Type | Meaning |\n|---|---|---|\n| `user_id` | str | Owner of the session |\n",
+      "after": null,
+      "known": [],
+      "by": "baseline-session",
+      "built": true,
+      "put": "ce1aa9aa0ab354095c90a1edfd9dcc149a5f0f52b2c33de444b6443335457a10"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "sessionstore",
+      "group": "Interfaces",
+      "title": "identity/session",
+      "text": "### SessionStore\n\n- `create(user_id) -> str` returns a new token from `secrets.token_urlsafe(32)`.\n- `validate(token) -> str` returns the user ID, or raises `SessionExpired(reason)`.\n- `sign_out(token)` ends the session. An unknown token is ignored.\n\nThe HTTP layer answers 401 with `reason` in the body, unchanged:\n\n| `reason` | Meaning |\n|---|---|\n| `session_invalid` | The token is unknown or signed out |\n",
+      "after": null,
+      "known": [],
+      "by": "baseline-session",
+      "built": true,
+      "put": "716a27a9c98eefe7d34a641c4e8bca82f49f061d395591a71757eae3227395a8"
+    },
+    {
+      "page": "notes-api/identity/session.md",
+      "key": "validating a token",
+      "group": "Flows and errors",
+      "title": "identity/session",
+      "text": null,
+      "after": null,
+      "known": [],
+      "by": "",
+      "built": true,
+      "put": "1ada16ed3bfbfe8935e21371241563b47645e2e11f1ef0989f824e5a3336f2f3"
+    }
+  ],
+  "files": {}
+}

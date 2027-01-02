@@ -3,7 +3,8 @@
 ## In the record
 
 One row for each goal, feature and capability in section 3; once section 8 has them, for each
-requirement too. What happens without it? Which simpler or existing option was checked, and
+requirement too. The **Goal** cell of a requirement names the goal it serves (`G1`). A goal that no requirement
+serves ends its own row with `Kept: no requirement, because <why>`. What happens without it? Which simpler or existing option was checked, and
 where? The outcome is kept, reused, merged or dropped, with the reason. What is dropped goes to
 the non-goals. Then the line `Contradictions:`, with the master, a decision or the ledger, and how
 each was settled, or `none`.

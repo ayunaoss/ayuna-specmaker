@@ -26,7 +26,8 @@ flowchart LR
 | **Lite** | A small, clear change, built in one go | A few answers, a yes in chat, one signature |
 | **Full** | Something new, risky or uncertain | A real conversation, a signature for the design, and one for each sprint |
 
-The agent recommends one, and you can overrule it. One rule is fixed: **if a request changes behaviour that the
+The agent recommends one, and you can overrule it. Two rules are fixed. Lite is refused for a change that is too large or too
+risky for it (section 6 lists when). And **if a request changes behaviour that the
 design describes, it is not a skip**, however small the edit. Otherwise the design would soon be wrong.
 
 ## Monday, 9:00: three requests
@@ -63,7 +64,7 @@ The rule has the ID SESS-02, and each of its examples, the *scenarios*, has a nu
 
 ```text
 $ specmaker design SESS-02
-# areas/identity/session.md
+# notes-api/identity/session.md
 
 ### Requirement: [SESS-02] Session validity
 ...
@@ -94,6 +95,10 @@ record: docs/design/decisions/idle-reason-code.md
 ships the new name in the same release. The 12-hour limit, SESS-03.1, must keep working. Alex
 confirms that before the agent designs anything.
 
+**Does it touch the login?** Each record answers that. Here Alex and the agent answer *no*: only the name of an error changes, and
+not who may sign in or for how long. An agent may see that more strictly and answer *yes*. Then the change needs the full track,
+which costs more questions and loses nothing.
+
 **Then, the exact change.** The agent writes the new text of SESS-02 into section 8 of the record. This text will replace
 the old one, word for word. A check looks whether everything is answered, and something is missing:
 
@@ -123,6 +128,7 @@ list: specmaker/changes/idle-reason-code/reviews/design-r1-changes.md
   reviewer readiness -> reviews/accredit-r1-readiness.md
 each gets exactly this prompt, with the name of its own file in reviews/instructions/:
   Read specmaker/changes/idle-reason-code/reviews/instructions/design-r1-consistency.md and do exactly what it says.
+this is round 1 of 3
 ```
 
 The command writes the instructions for each reviewer, not the agent, so the author can't influence its own
@@ -227,9 +233,9 @@ terminal, reads the same list, chooses *approve* and enters the passphrase.)
 $ specmaker ask idle-reason-code sprint 1
 == ask sprint: PASS (0 error(s), 0 warning(s))
 To decide: sprint 1 of idle-reason-code, and with it the design
-  agreed in chat on 2026-12-01, and nobody signed it yet
+  agreed in chat on 2026-12-01, and nobody signed it yet. The words that were written down (L-002): Yes, both look right. Build it.
 ...
-  changes in areas/identity/session.md: modified SESS-02
+  changes in notes-api/identity/session.md: modified SESS-02
 ...
   changed files: 2
   code that was there before this sprint: src/notes/clock.py
@@ -239,17 +245,18 @@ $ specmaker sign idle-reason-code --approve --by Alex
 ...
 sprint 1 of idle-reason-code, and with it the design: approved by Alex
 1 design file(s) are locked; a later edit needs `amend`
+docs/design/ shows this design now, with what isn't built yet: 5 file(s)
 ...
 
 $ specmaker archive idle-reason-code
-modified areas/identity/session.md: Requirement: [SESS-02] Session validity
-modified areas/identity/session.md: SessionStore
-modified areas/identity/session.md: Validating a token
+modified notes-api/identity/session.md: Requirement: [SESS-02] Session validity
+modified notes-api/identity/session.md: SessionStore
+modified notes-api/identity/session.md: Validating a token
 archived to specmaker/archive/2026-12-01-idle-reason-code
 ```
 
-Between the two, the agent saved the decision in Git, noted one lesson in a short *retro*, and showed Alex what would change in the
-design. Alex said yes to that. Then `archive` put the new text into the design. The page and the code now both say `session_idle_timeout`.
+Between the two, the agent saved the decision in Git, noted one lesson in a short *retro*, and showed Alex which parts of the
+design would count as built. Alex said yes to that. The signature had put the new text into the design, and `archive` marked it as built. The page and the code now both say `session_idle_timeout`.
 Had this been done as a skip, the design would still name an error that the app never sends.
 
 **What Alex did in total:** confirmed the impact, said yes three times (start, build, archive), accepted one harmless file, and signed

@@ -4,82 +4,54 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
-from typing import NamedTuple
 
 from ..checks.backlog import regression_due
 from ..git.compare import differ
 from ..git.states import NoComparison, Repo
-from ..markdown import OPEN_BLOCK, sections, unclosed
 from ..model.backlog import Backlog, parse_backlog
-from ..model.workspace import Change, Workspace
+from ..model.workspace import Change
 from ..spikes import spike_mark
+from ..system.charter import SECURITY, Gate, quality_gates
 from ..system.contracts import contract_users, contracts_in
 from ..system.delta import effective_system
-from ..system.map import KIND_PATH, SystemMap, owner_of, path_problem, system_dependents
-from ..util import Report, die, find_section, read
+from ..system.map import KIND_PATH, Place, SystemMap, path_problem, place_of, system_dependents
+from ..util import Report, read
 from .code import all_code, fingerprint, sprint_code
-from .results import GAPS, gate_command
-
-PROJECT_GATE_RE = re.compile(r"^\s*[-*]\s+\**([A-Za-z][\w .-]*?)\**(\s*\(always\))?\s*:\s*(`.*`)\s*$", re.IGNORECASE)
-
-
-class Gate(NamedTuple):
-    name: str
-    cmd: str
-    results: str        # its JUnit XML results, a path or glob inside the folder where it runs; "" for none
-    always: bool = False
-    ignores: str = ""   # the scanner's own file with the weaknesses that are tolerated
-
-
-SECURITY = "security"
-IGNORES_RE = re.compile(r"(`.*`)\s+ignores\s+`([^`]+)`$", re.IGNORECASE)
-
-
-def quality_gates(ws: Workspace) -> list[Gate]:
-    """The Quality Gates of project.md. A gate named '<name> (always)' runs in every
-    sprint even with a system map: a whole-repo check such as a dependency guard."""
-    pm = ws.root / "project.md"
-    if not pm.is_file():
-        return []
-    text = read(pm)
-    if never := unclosed(text):
-        die(f"project.md line {never}: {OPEN_BLOCK}, so a Quality Gate could be missed; repair it first")
-    out = []
-    for ln in (find_section(sections(text, 2), "quality gates") or "").splitlines():
-        if m := PROJECT_GATE_RE.match(ln):
-            name, tail = m.group(1).strip(), IGNORES_RE.fullmatch(m.group(3).strip())
-            ignores, secure = tail[2].strip().removeprefix("./") if tail else "", name.lower() == SECURITY
-            if ignores and (not secure or path_problem(ignores)):
-                die(f"project.md: '{ln.strip()[:80]}': " + (path_problem(ignores) if secure else "only the gate `security` names an ignore file"))
-            if not (g := gate_command(tail[1] if tail else m.group(3))):
-                die(f"project.md: can't read the gate '{ln.strip()[:80]}'; write - name: `command` -> `results.xml`, "
-                    f"or without the arrow")
-            out.append(Gate(name, *g, bool(m.group(2)) or secure, ignores))
-    return out
-
-
-def security_gate(ws: Workspace) -> Gate | None:
-    return next((g for g in quality_gates(ws) if g.name.lower() == SECURITY), None)
+from .results import GAPS
 
 
 def gate_lines(c: Change) -> list[str]:
     """Every gate as one line, for the statement: whoever signs sees when the bar was moved."""
     m, _ = effective_system(c)
     of = [("project.md", g) for g in quality_gates(c.ws)]
-    of += [(name, Gate(*g)) for name, comp in sorted(m.comps.items()) for g in comp.gates] if m else []
+    of += [(p.name, Gate(*g)) for p in _places(m) for g in p.gates] if m else []
     return [f"{where}/{g.name}{' (always)' if g.always else ''}: `{g.cmd}`" + (f" -> `{g.results}`" if g.results else "")
             + (f" ignores `{g.ignores}`" if g.ignores else "") for where, g in of]
 
 
+def _places(m: SystemMap, names: list[str] | None = None) -> list[Place]:
+    """The implementations of these components, or all, by name."""
+    return sorted((p for p in m.all_places() if names is None or p.covers.keys() & set(names)), key=lambda p: p.name)
+
+
+def _runs_in(c: Change, m: SystemMap, p: Place) -> str | None:
+    """Where the gates of an implementation run: in its folder; for a file, or with several folders, in the project's root. None: nothing of it is there yet."""
+    there = [x for x in p.folders if not path_problem(x) and (c.ws.project / x).exists()]
+    if p.named:
+        return None if not there else p.folders[0] if len(p.folders) == 1 and (c.ws.project / p.folders[0]).is_dir() else "."
+    if KIND_PATH.get(m.comps[p.name].kind) != "folder":
+        return "." if p.folders and not path_problem(p.folders[0]) else None
+    return p.folders[0] if there and (c.ws.project / p.folders[0]).is_dir() else None
+
+
 def gate_plan(c: Change, n: int) -> tuple[list[dict], list[str], list[str]]:
     """(the gates sprint n must pass, notes saying why, components in scope that no gate covers).
-    Without a system map: the project.md gates. With one: the gates of every component the sprint's
+    Without components, or with one that has no gates of its own: the gates of the project. Otherwise: the gates of every component the sprint's
     changed files touch (and the users of contracts they change), of the components that depend on
-    them, and of the tools and scripts that support them. A folder component's gates run inside its folder; a script's from the project
-    root. The project.md gates run as well when a shared path or a file outside every component
+    them, and of the tools and scripts that support them. A folder component's gates run inside its folder; a script's, and those of an
+    implementation with several folders, from the project root. The project.md gates run as well when a shared path or a file outside every component
     changes, or a component in scope has no gates; those named '<name> (always)' run in every sprint.
     When the scope is unknown (no comparison, or component changes that do not fit the map), every gate runs."""
     gates = quality_gates(c.ws)
@@ -88,7 +60,7 @@ def gate_plan(c: Change, n: int) -> tuple[list[dict], list[str], list[str]]:
     if c.kind == "spike":
         return [], ["a spike changes no product code, so no gate runs"], []
     m, rep = effective_system(c)
-    if m is None:
+    if m is None or len(m.comps) == 1 and not any(p.gates for p in m.all_places()):
         return project, [], []
     scope, notes, why = _scope(m, _changed(c, n) if rep.ok else None, rep.ok)
     plan, bare, skipped = _component_gates(c, m, scope)
@@ -103,8 +75,7 @@ def gate_plan(c: Change, n: int) -> tuple[list[dict], list[str], list[str]]:
         notes.append(f"project.md gates marked (always) run too: {', '.join(g['name'] for g in always)}")
         plan = always + plan
     if named_checks(c):
-        every = project + [_entry(name, Gate(*g), comp.path if KIND_PATH.get(comp.kind) == "folder" else ".")
-                           for name, comp in sorted(m.comps.items()) if not path_problem(comp.path) for g in comp.gates]
+        every = project + [_entry(p.name, Gate(*g), cwd) for p in _places(m) if (cwd := _runs_in(c, m, p)) for g in p.gates]
         if more := [g for g in every if g["results"] and g not in plan and (c.ws.project / g["cwd"]).is_dir()]:
             notes.append(f"section 2 names what must keep working, so every gate with results runs: {', '.join(map(gate_key, more))}")
             plan = plan + more
@@ -122,11 +93,11 @@ def _scope(m: SystemMap, changed: list[str] | None, fits: bool) -> tuple[list[st
     touched: set = set()
     whole: list[str] = []
     for f in changed:
-        o = owner_of(f, m)
-        if o is None or o == "shared":
+        p = place_of(f, m)
+        if p is None:
             whole.append(f)
         else:
-            touched.add(o)
+            touched |= p.covers.keys() & m.comps.keys()
     for key in contracts_in(changed, m):
         touched |= set(contract_users(m, key))
     deps, sup = system_dependents(m, touched)
@@ -143,15 +114,14 @@ def _component_gates(c: Change, m: SystemMap, scope: list[str]) -> tuple[list[di
     plan: list[dict] = []
     bare: list[str] = []
     skipped: list[str] = []
-    for name in scope:
-        comp = m.comps[name]
-        folder = KIND_PATH.get(comp.kind) == "folder"
-        if path_problem(comp.path) or (folder and not (c.ws.project / comp.path).is_dir()):
-            skipped.append(name)
+    for p in _places(m, scope):
+        cwd = _runs_in(c, m, p)
+        if cwd is None:
+            skipped.append(p.name)
             continue
-        plan += [_entry(name, Gate(*g), comp.path if folder else ".") for g in comp.gates]
-        if not comp.gates:
-            bare.append(name)
+        plan += [_entry(p.name, Gate(*g), cwd) for g in p.gates]
+        if not p.gates:
+            bare.append(p.name)
     return plan, bare, skipped
 
 
@@ -215,7 +185,7 @@ def check_gates_evidence(c: Change, n: int, repo: Repo) -> Report:
     plan, _, uncovered = gate_plan(c, n)
     again = f"run `specmaker gates {c.id} {n}`"
     if uncovered:
-        rep.warn("gates", f"no gate covers {', '.join(uncovered)}: give them '- Gates:' in the system map, "
+        rep.warn("gates", f"no gate covers {', '.join(uncovered)}: give them gates under '### <component>' or '### <implementation>', "
                  f"or add '## Quality Gates' to project.md")
     if not plan:
         rep.warn("gates", "no gates apply (project.md lists no '## Quality Gates' and the components in scope "

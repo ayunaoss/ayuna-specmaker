@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "line": "1.0",
-  "release": "1.0.1",
+  "line": "1.1",
+  "release": "1.1.0",
   "seq": 1,
   "prev": null,
-  "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
+  "repo": "18701ce30844aea897befed952dffb630370b233",
   "change": "baseline-session",
-  "change_uid": "aaab5775ec204faaa391820b34040da9",
+  "change_uid": "da50d08715184dca901b2c6951001a1a",
   "epic": null,
   "feature": "baseline-session",
   "settings": {
@@ -32,28 +32,28 @@
   "agents": [],
   "accepted": [],
   "files": {
-    "reviews/accredit-r1-consistency.md": "eaa1cb0f3ad662d4ac8ce6ccd4f24a01f66bf837a0efacc818bf94fb047ed820",
-    "reviews/accredit-r1-readiness.md": "c5c5eea5632eb7d6f944b00b70968c2ed9bb9137c513aed55aae235e9898cfde",
+    "reviews/accredit-r1-consistency.md": "e0f517e4abc7d71336af80c480a4418d07f81d9ff259ee2ed4cf7349508de955",
+    "reviews/accredit-r1-readiness.md": "b5e5bedf5b6e14d4aa305bd26fcf69e30239466e8e846ed3a752dd8d6a72c52d",
     "reviews/design-r1-accreditation.md": "2a2444cdc08fc24414d3073352183cd3b5a44449ca6e43fcf0c9a567aa172623",
-    "reviews/design-r1-changes.md": "afe752efd7a9098e39b5d4634c698324d07cf3e0934c5ef138c521a9b783059c",
-    "reviews/design-r1.json": "ef1b98f7343e13524a57eae9c073e849627a9028bdec3adc9cc4d9087bfb2998",
-    "reviews/instructions/design-r1-consistency.md": "fc7fe25b44f18a2785198a53e2f468593ee32e7b08b63298b5e8cd9bfecac308",
-    "reviews/instructions/design-r1-readiness.md": "6d2b070575051ed2e8a34880e50a5300d5f05d5783c0c2d415aa945cc22c6d8d"
+    "reviews/design-r1-changes.md": "82348cd2f2042bf41958252d9eb4a2445a6e36066407a4dabe03ed9400b335cc",
+    "reviews/design-r1.json": "e262e5aef791027a4363ed76f14b592211d1a798b905d9734117abbebaf3bc1d",
+    "reviews/instructions/design-r1-consistency.md": "a233f29204a7b561d12c4c0bd3923d28a9013f0260c033fb60fb749efc3491fa",
+    "reviews/instructions/design-r1-readiness.md": "d06f401bddc6b8d6624115ca28949de2e4654f365ef00e85b1b912a0a251ed48"
   },
   "design": {
     "amendments": 0,
     "reviewed": [
-      "b2db9a5f0adaec91"
+      "c35719b1d5b0955f"
     ],
     "lock": {
-      "record": "29b917105f147f636a9766052033b91422c662689b2e4cc20cb13418d19e37b0"
+      "record": "f6bbb7d5a2c5715d262f6f5bb23c56e3ec0c4f243395ef36cbb1af62cc738d68"
     },
     "base": {
-      "README.md#everything else": "1a5afa019d664a1d35e8abd7391b6590832911cee23757d300a75894bf4f65d4"
+      "index.md#everything else": "1a5afa019d664a1d35e8abd7391b6590832911cee23757d300a75894bf4f65d4"
     },
     "requirements": {
-      "SESS-01": "0ed6dca310772e9a02a79b2975c91b63b5ec9a8047dcc197a312317ea249f667",
-      "SESS-02": "4108c7acaff70d0733d70f8bdb58c8991c84a4d1d049b9ca26dec49727d25b54"
+      "SESS-01": "17eeaac1819cec5eb6d05361d3320793d0dde2552b1784a2acecbb42f27d40cf",
+      "SESS-02": "070b62ee0e33b5c93b5c3f0428a12dd358325b051588839f626a3f6b687002ee"
     },
     "plan": null,
     "sprints": {},
@@ -69,7 +69,29 @@
       "design",
       "appetite"
     ],
-    "wording_only": false
+    "wording_only": false,
+    "revisions": {
+      "notes-api": {
+        "fingerprint": "0e5284e9a3a7aa3935e9c7393654838a4dc7b72843ffebcc9eeabcde0515723d",
+        "new": true
+      }
+    },
+    "rework": [],
+    "implements": {},
+    "replaced": "b0b0463fc0b24a2fe68cf57f7c9ba0a86312a74f81513d81ddee22310a65fc88",
+    "builds": [],
+    "places": {},
+    "items": {
+      "index.md#what acme notes is": "5c261c0d06e13dc26178323e84655af5f556e66e3af700754d01d55eb1985d39",
+      "index.md#one process": "2a933517d9e5e8bfcf122b2e7eaf80e3dc011d2b018ec91e2776b15104e2bdc0",
+      "index.md#python, standard library only": "ef2f29951995d71d458bc54720b8ba0f408e50109b13e8db9b03c218594bd196",
+      "index.md#everything else": "b7397f6a8419f3f79efb0c8c01e6e9e7264982d0b0651f0092517cc81a89bb48",
+      "index.md#notes": "f9586252c3fd5fe6df62711a25f47cc696f77c9798366301a51388bce198e297",
+      "notes-api/index.md#notes-api": "80eaa36178ffcf671cbcff9a989716878c2a685dfb89c1e9c9fde290d6da199c",
+      "notes-api/identity/session.md#purpose": "5d848ddf573dd38bbe21fbf5652c72b7f77bcc709d09f4fcfd29fa28bcb98294",
+      "notes-api/identity/session.md#session": "42e81270678a11321f1899f25e69521b97e8aaab7b399435aeefee4397caf799",
+      "notes-api/identity/session.md#sessionstore": "0a11d1cf986e76866b20ac41327f82cf3f2bef2ea9e50fe2bdd56db632b2f70b"
+    }
   },
   "sprint": null,
   "roadmap": null,
@@ -80,9 +102,10 @@
   "record": null,
   "code": null,
   "start": {
-    "commit": "52eb681e32b58a408fc76abe74f76774e63c7409",
+    "commit": "601437fee162b93a75b076741fbba77093e97bc2",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {}
-  }
+  },
+  "linked": null
 }

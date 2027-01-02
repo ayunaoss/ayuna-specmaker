@@ -111,7 +111,7 @@ def moved(now: Plan, signed: Plan) -> bool:
 def started(ws: Workspace, feature: str) -> str:
     """The attempt at a feature that is being built or is finished, or ""."""
     a = newest(attempts(ws), feature)
-    return a.id if a and a.state in ("active", "archived") else ""
+    return a.id if a and a.state in ("active", "archived", "designed") else ""
 
 
 def not_mine(c: Change) -> list[str]:

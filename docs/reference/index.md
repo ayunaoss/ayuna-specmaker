@@ -15,7 +15,8 @@ One page for each topic, for looking things up. New here? Start with [your first
 | [Deviations and change requests](requests.md) | Something changes in the middle of the work |
 | [Existing code](existing-code.md) | Start in an old project, drop a change, find drift |
 | [The roadmap and spikes](roadmap.md) | Several features, their order, open questions |
-| [The system map](system-map.md) | Libraries, applications, tools and contracts in one repository |
+| [Components](system-map.md) | The parts of your system: applications, libraries, tools, scripts, and what they need from each other |
+| [One design, several repositories](repositories.md) | The code of your system lies in more than one repository |
 | [CI and audit](ci-and-audit.md) | Pull request checks, host settings, the report for auditors |
 | [Export to a tracker](export.md) | The backlog in Jira, GitHub or Azure DevOps |
 | [Commands](commands.md) | Every command and option |

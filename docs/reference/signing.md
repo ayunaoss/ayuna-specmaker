@@ -17,9 +17,14 @@ Each statement holds the hash of the one before it, so none can be changed, remo
 `approvals/001-design.json` is a statement of exactly what you approved:
 
 - the fingerprint of every design file, of the plan, and of each reviewer's report
+- the [rework table](system-map.md#rework-when-a-design-changes-and-the-code-is-there-already), and which components get a new revision
+- the text in `docs/design/` that your design replaces, kept in `replaced.json`, so that a later drop can put it back
 - the appetite, the quality gates, everything you accepted by name
 - your name and the time, the change, the repository, and the hash of the statement
   before it
+
+**Your signature on a design writes it into `docs/design/`** at once, marked as not built yet. The `git` command that `sign` prints at the end
+commits both.
 
 `001-design.json.sig` is your signature over it. Each later step checks the chain:
 no gaps, every signature valid, `change.json` equal to what the statements say, no
@@ -36,7 +41,7 @@ write. What an agent cannot produce is a signature from a key it can't use.
 
 | You sign | With |
 |---|---|
-| A design with its plan and appetite; a docs-only change | `ask <id> design` |
+| A design with its plan and appetite; a design alone (kinds `docs` and `design`); the plan of a `build` change | `ask <id> design` |
 | Each sprint (on lite, this one also covers the design) | `ask <id> sprint N` |
 | A decision on change requests | `ask <id> request CR-001 --outcome ...` |
 | Taking back code | `ask <id> rewind --to ...` |

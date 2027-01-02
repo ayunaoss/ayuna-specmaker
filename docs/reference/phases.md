@@ -11,7 +11,7 @@ flowchart TB
   end
   subgraph build [Build: the design is locked]
     direction LR
-    SP[sprints 1 to N,<br/>each signed] --> R[retro] --> AR[(archive:<br/>master updated)]
+    SP[sprints 1 to N,<br/>each signed] --> R[retro] --> AR[(archive:<br/>marked as built)]
   end
   design == "you sign" ==> build
   build -. "the design was wrong" .-> am["amend: back to propose,<br/>and you sign again"]
@@ -58,7 +58,7 @@ agent fills its first five sections:
 | Section | Holds |
 |---|---|
 | 1. Why | problem, users, goals, non-goals, success measures, constraints and assumptions |
-| 2. Impact | which requirements, contracts and files change, and what must keep working. **You confirm it first** |
+| 2. Impact | which requirements, contracts and files change, which finished components need [rework](system-map.md#rework-when-a-design-changes-and-the-code-is-there-already), and what must keep working. **You confirm it first** |
 | 3. Challenge | every goal, feature and requirement: what happens without it, what simpler option was checked, and whether it stays; `Contradictions:` |
 | 4. Unknowns and risks | what is not known yet (`U1`, `U2`…), and what could go wrong |
 | 5. Approach | the chosen approach, and the alternatives with why not |
@@ -78,7 +78,7 @@ exist, and is there something simpler? You decide what is dropped and what stays
 into the ledger with your reason (`--kind kept`). For a risky idea, the agent offers more **lenses** (cost,
 security, migration and so on).
 
-Sections 6 to 8 stay empty until this is settled: `check` refuses content there.
+Sections 6 to 8 stay empty until this is settled, and so does the folder for drafts of contracts: `check` refuses content there.
 `specmaker check idle-session-timeout record` checks the rest.
 
 You say "the approach looks right", and the agent runs:
@@ -104,22 +104,24 @@ The agent works in this order:
     `probes/U<n>-<slug>.md`), `spike` (it needs real work: a small change of its own, [roadmap](roadmap.md)) or `assume`
     (with a tripwire). Probes run before the review and need no approval, so
     their answers shape the design while changing it is still an edit.
-    `check <id> design` fails a row without a class or an answer, and a probe
-    without an answered note. Details: `specmaker guide unknowns`; a replayed example:
+    `check <id> design` fails a row without a class or an answer, an answer that doesn't say where it comes from,
+    an assumption without a tripwire, and a probe without an answered note. Details: `specmaker guide unknowns`; a replayed example:
     [the full walkthrough](../walkthrough-full.md).
 2. **Decisions (section 6):** `D1`, `D2`… with why, who decided and the
-    consequences. One that is costly to reverse, here server-side records versus
+    consequences. "Decided by" names a person, never an agent. One that is costly to reverse, here server-side records versus
     self-expiring tokens, compares at least two options and also gets a block under Key
     decisions in the master. You choose. For everything else the agent takes the first
     that fits: what the project uses, the standard library, a maintained tool, own code. A new
-    dependency or service is listed with its **security check**: source, known weaknesses, licence,
-    reach, pinned version.
+    dependency or service is listed with its **security check**: source, known weaknesses (CVEs), date of
+    the last release, the alternatives it was compared with, licence, reach, pinned version. The agent
+    recommends the one with the best security record that is well maintained. A permissive licence (MIT, BSD,
+    Apache-2.0) comes first: `check` refuses any other until the table gives the reason ("because ...").
 3. **Changes to the design (section 8):** the exact new text for the master, block
     by block, pausing for your go-ahead. This includes exact values (30 minutes,
     inclusive bounds) and reason codes. Every requirement has scenarios:
 
     ```markdown
-    ## Page: areas/identity/session.md
+    ## Page: notes-api/identity/session.md
 
     ## Requirements
 
@@ -140,6 +142,9 @@ The agent works in this order:
 
 4. **Build plan (section 7):** the phases, the tests, contracts, rollout, and the
     File Boundary, the list of files the sprints may touch.
+    Open ends are refused anywhere in the design: `TBD`, `to be decided`, `as needed`, `an appropriate library`. Whoever builds it would have
+    to guess. A change that says "nobody will see a difference" (`skip_specs`) writes why: `No behaviour change: <why>`. You see that line when you sign.
+
 5. **Self-consistency pass**, then `specmaker check idle-session-timeout design` and
     `specmaker phase idle-session-timeout accredit`.
 
@@ -163,9 +168,10 @@ Result: [the record](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examp
       reviewer security -> reviews/accredit-r1-security.md
     each gets exactly this prompt, with the name of its own file in reviews/instructions/:
       Read specmaker/changes/idle-session-timeout/reviews/instructions/design-r1-consistency.md and do exactly what it says.
+    this is round 1 of 3
     ```
 
-2. It tells you how many reviewers will run, and spawns them. They are **fresh
+2. It tells you how many reviewers will run, asks you once for the whole review (in autopilot it doesn't ask), and spawns them. They are **fresh
     sessions**: they see only the files, the ledger and the charter, never your
     conversation; *comprehension* gets only the design files. The script writes the instructions of each one, so the author of the
     design doesn't decide what a reviewer is told. `ask` and `sign` check that nobody changed them.
@@ -174,8 +180,9 @@ Result: [the record](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examp
     in the third round of fixes. One "weaker" stays open until the item is
     restored or you accept it by name.
 4. The same command, run again, counts the findings, lists what isn't settled and says whether another
-    round is due. The agent walks you through each Blocker or Major, one at a time (see
-    [findings](reviews.md#handle-findings)). Any edit after a review gets reviewed again.
+    round is due. The agent makes the clear fixes, and brings you everything else in one list (see
+    [findings](reviews.md#handle-findings)). Any edit after a review gets reviewed again, for
+    [three rounds at most](reviews.md#three-rounds-then-you-decide). After that you decide how to go on.
 
 There is no verdict in this phase. When every finding is settled, the change moves
 on, and you decide on the design and the plan together:
@@ -205,7 +212,7 @@ lists the scenario IDs it **covers** and the parts of the **design** it builds, 
 ```markdown
 #### S1 - As a team member, I want idle sessions to end, so that a token left on a shared laptop stops working
 - **Covers**: SESS-02.1, SESS-02.2, SESS-02.3
-- **Design**: D1, D3, SESS-02, identity/session Data, identity/session Flows and errors
+- **Design**: D1, D3, SESS-02, notes-api/identity/session Data, notes-api/identity/session Flows and errors
 - **Size**: M
 - **Priority**: Must
 - **Depends**: S3
@@ -227,9 +234,14 @@ lists the scenario IDs it **covers** and the parts of the **design** it builds, 
   the appetite
 - leaves a scenario uncovered
 - has a story without a `**Design**` line, or one that names something the design doesn't have
+- after an amendment: has no story that names a part of the design that changed
 - has a task without files
 - has a story without a `**Depends**` line or a task without `needs:` (`none` is an answer)
 - has a dependency cycle, or a dependency planned in a later sprint
+- builds a component before the component it needs, when both are in this plan
+- marks the design of a component as built, although no story changes a file of it
+- gives a story a size that is too small for the number of files and contracts it touches
+- plans a story with the priority `Won't`
 
 **Sizes and limits.** A size is the human effort to review and verify a story,
 not the time to write it. Each size has a number of points, so capacity can be
@@ -265,15 +277,18 @@ specmaker ask idle-session-timeout design
 To decide: the design and plan of idle-session-timeout
   new or changed: design, plan, appetite
   design file: record
-  changes in areas/identity/session.md: modified SESS-02
+  changes in notes-api/identity/session.md: modified SESS-02
   ...
-  reviews: 2 round(s), preset quick, 4 report(s) in the last one
+  reviews: 2 round(s), 1 since the design was written, preset quick, 4 report(s) in the last one
   sprint 1: S3 (XS, 3 file(s)) Enabler: injectable UTC clock for the session store
   sprint 1: S1 (M, 2 file(s)) As a team member, I want idle sessions to end, ...
   sprint 2: S2 (S, 2 file(s)) As a security officer, I want every session to end ...
   appetite: at most 3 sprint(s)
 waiting in specmaker/changes/idle-session-timeout/pending.json: a person runs `specmaker sign idle-session-timeout`
 ```
+
+**Was code written before you approved the design?** Then `ask` stops and names the files. (Documentation, `.md` and `.rst`, is only listed.) The agent reverts them, or you accept them in your own
+words: `--accept early-code:all "<your reason>"`.
 
 `ask` repeats every check first and refuses while anything is open. Something you accept
 although a check objects is named, with your reason:
@@ -376,7 +391,11 @@ the tests, in both directions: is everything the design fixes built with the
 same values, and does the design ask for everything that was built? It writes
 `reviews/sprint-01-verification.md`, ending with `Verdict: PASS`, and names the code it looked at
 (`- Code: <fingerprint>`, printed by `gates`). Code that changes afterwards needs new gates and
-a new report. Then the agent asks:
+a new report.
+
+If the report names a Blocker or a Major, the agent fixes the code and runs `gates` again. That counts as a failed attempt,
+and the next verifier also checks whether the earlier findings are fixed. **After three failed attempts the sprint stops**,
+and the agent asks you how to go on. Once the report is clean, or you accept what is left, the agent asks:
 
 ```bash
 specmaker ask idle-session-timeout sprint 1
@@ -400,7 +419,9 @@ approved. For XS and S stories the evidence is enough.
 - a gate failed, or the code changed since the gates or the verifier ran
 - the verifier said FAIL, or its report has no Design conformance table
 - the design was edited, or a file outside the plan changed without being recorded
-- a test of a covered scenario failed
+- any test failed
+- a file changed in a component whose needs aren't complete, also if no task names that file
+- the verifier's report has no row for a scenario or a part of the design that the sprint builds
 
 and until you accept it by name, with your reason, also if:
 
@@ -408,7 +429,7 @@ and until you accept it by name, with your reason, also if:
 |---|---|
 | a covered scenario whose test is missing or was skipped | `--accept gap:SESS-02.3 "checked by hand on ..."` |
 | a Major finding of the verifier | `--accept finding:G1 "..."` |
-| a finished story none of whose files changed | `--accept unchanged:S2 "..."` |
+| a finished story none of whose files changed, or that builds a design and changed nothing there | `--accept unchanged:S2 "..."` |
 | `project.md` names no gate `security` | `--accept security:no-gate "..."` |
 | a new line in the ignore file of your scanner | `--accept security:".trivyignore: CVE-2026-1234" "..."` |
 
@@ -438,19 +459,19 @@ The agent:
 
 ```bash
 specmaker archive idle-session-timeout --dry-run
-# added    README.md: Time
-# added    README.md: Sessions live on the server
-# modified areas/identity/session.md: Requirement: [SESS-02] Session validity
-# added    areas/identity/session.md: Requirement: [SESS-03] Absolute session lifetime
-# modified areas/identity/session.md: Session
-# modified areas/identity/session.md: SessionStore
-# added    areas/identity/session.md: Validating a token
+# added    index.md: Time
+# added    index.md: Sessions live on the server
+# modified notes-api/identity/session.md: Requirement: [SESS-02] Session validity
+# added    notes-api/identity/session.md: Requirement: [SESS-03] Absolute session lifetime
+# modified notes-api/identity/session.md: Session
+# modified notes-api/identity/session.md: SessionStore
+# added    notes-api/identity/session.md: Validating a token
 # dry run: nothing written
 specmaker archive idle-session-timeout
 ```
 
-Archive copies the approved blocks of section 8 into the master, then reads it
-again: every block must be there word for word, and nothing else may have changed.
+The text itself has been in the master since you signed the design, each block with the line "Signed, and not built yet". Archive lists
+the blocks that count as built now, and replaces that line with "Last changed by". It refuses if the signed text isn't there word for word any more.
 The record's header says Built, and the change folder moves to
 `specmaker/archive/2026-11-13-idle-session-timeout/`.
 

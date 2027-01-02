@@ -1,4 +1,4 @@
-# Retro: lessons, then the master design
+# Retro: lessons, then the archive
 
 ## 1. Retrospective
 
@@ -33,29 +33,28 @@ Done, the Review Policy, or the Quality Gates. Apply it only after the user agre
 
 ## 3. Check the wording
 
-The master must read as plain facts about the system. The propose phase writes section 8 in present tense, so this is normally a quick read.
+The master has read as your section 8 says since the signature. It must be plain facts about the system. The propose phase writes section 8 in present tense, so this is normally a quick read.
 Scan its blocks for change wording: "now", "no longer", "new", "instead of", "will be changed to".
 
 If you find any, show the user the exact rewording. If they want it fixed before archiving, follow `guide wording-fix`: one reviewer, one
 signature, and no sprint runs again.
 
-## 4. Update the master and archive
+## 4. Archive
 
-1. `archive <id> --dry-run` shows every block that is added, modified or removed. Show the user that output, with a one-line explanation of
-   each, and **end your turn** with the question "Archive now?"
-2. Only after the user has seen the dry-run and says yes, run `archive <id>`. An earlier "update the design" or "finish the retro" is not
-   that yes, because the user had not yet seen what will change. The script:
+1. `archive <id> --dry-run` shows what the archive writes: which text counts as built, and every known difference. Show the user that output,
+   with a one-line explanation of each, and **end your turn** with the question "Archive now?"
+2. Only after the user has seen the dry-run and says yes, run `archive <id>`. An earlier "finish the retro" is not
+   that yes, because the user had not yet seen it. The script:
    - refuses if a question still waits for a signature, or code changed after the last one (`--accept early-code:all "<reason>"` when the
      user keeps it)
-   - refuses if a block this change modifies or removes was changed in the master since the approval (base drift)
-   - copies the blocks of section 8, then verifies the result: every approved block is there word for word, and nothing else changed
-   - sets the record to Built (Settled for docs-only), and names superseded decisions in older records
+   - refuses if the master no longer has the signed text, or what the change was based on is another one now (base drift)
+   - marks the signed text as built, and adds known differences that were accepted. It changes no other text
+   - sets the record to Built (Settled for docs-only and `design`), and names superseded decisions in older records
    - moves the change to `specmaker/archive/YYYY-MM-DD-<id>/`
    - says when the change completes a milestone in `roadmap.md`; tell the user
-3. Commit first, so that the archive gets a commit of its own with the move and `docs/design/` together: reviewers then see exactly how the
-   source of truth changed.
+3. Commit first, so that the archive gets a commit of its own.
 
-If main's master changed meanwhile, or Git reports a conflict in `docs/design/`, never merge the pages by hand: revert the archive commit, merge
-main, and archive again.
+If main's master changed meanwhile, or Git reports a conflict in `docs/design/`, don't merge the script's lines by hand: take either side,
+then the user runs `specmaker update`, which writes them again. Two designs that changed the same block: the second is amended.
 
 To end a change that will not be built, see "Dropping a change" in `guide repairs`.

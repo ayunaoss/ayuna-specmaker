@@ -64,6 +64,10 @@ team's notes.
 - Everyone is signed out once at the release, as with any restart. Support gets a
   notice.
 
+| Component | Implementation | Because | Outcome | What, or why not |
+|---|---|---|---|---|
+| notes-api | . | 'Time' applies to it; 'Sessions live on the server' applies to it; section 8 changes its design | rework | `src/notes/` in this change, sprints 1 and 2 |
+
 ### Must keep working
 
 - SESS-01.1: sign-in returns a token
@@ -219,7 +223,7 @@ for any release. Rollback means redeploying the previous version.
 - Structure: N/A: no part is added or moved
 - Technology and deployment: N/A: standard library only, normal release
 
-## Page: README.md
+## Page: index.md
 
 ## Cross-cutting
 
@@ -238,7 +242,7 @@ Change: added
 A session is a record in memory, not a self-expiring token, because sign-out must
 take effect at once and the package has no dependencies (idle-session-timeout/D1).
 
-## Page: areas/identity/session.md
+## Page: notes-api/identity/session.md
 
 ## Requirements
 

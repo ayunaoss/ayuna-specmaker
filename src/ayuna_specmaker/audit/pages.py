@@ -1,84 +1,94 @@
-"""Only `archive` writes the master: its update is repeated from the base and compared (design 8.5, rules 5 and 6)."""
+"""Only signed designs change the master: they are repeated from the base and compared (design 8.5, rules 5 and 6)."""
 
 from __future__ import annotations
 
-import re
+from collections.abc import Callable
+from pathlib import Path
 
-from ..checks.changes import open_departures, updated_master
-from ..model.blocks import COMPONENTS, README, Block, Page, read_page
+from ..approvals.moved import MOVED, read_moved
+from ..model.blocks import INDEX, Page, read_page
 from ..model.header import FINISHED
-from ..model.master import has_master, is_master_page, new_readme
+from ..model.layout10 import ROADMAP, is_old, new_charter, new_layout, old_files
+from ..model.master import has_master, is_master_page, new_index
 from ..model.oldrecords import OLD_FILE, fingerprint, load_old
-from ..model.record import load_record, record_ids, record_path
+from ..model.record import record_ids, record_path
+from ..model.shown import same_design, texts
 from ..model.workspace import MASTER_PAGE_RE, Change, Workspace
-from ..system.page import COMP_FIELD_RE
-from ..util import Report, read
+from ..system.guarded import guarded
+from ..util import Report, read, sha256
 from .project import Project
+from .replay import replay
 
 Texts = dict[str, str]
 
 
 def _pages(ws: Workspace) -> Texts:
     """Every page that belongs to the master by its name, also one that specmaker wouldn't read."""
-    found = {f.relative_to(ws.project).as_posix(): f for f in sorted(ws.design.rglob("*.md")) if f.is_file()} if ws.design.is_dir() else {}
-    return {path.removeprefix("docs/design/"): read(f) for path, f in found.items()
-            if MASTER_PAGE_RE.fullmatch(path) and not path.startswith("docs/design/decisions/")}
+    found = {f.relative_to(ws.project).as_posix(): f for f in sorted(ws.design.rglob("*")) if f.is_file()} if ws.design.is_dir() else {}
+    return {path.removeprefix("docs/design/"): f.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n") for path, f in found.items()
+            if MASTER_PAGE_RE.fullmatch(path) and not path.startswith("docs/design/decisions/") and path != f"docs/design/{ROADMAP}"}
 
 
-def check_pages_written(p: Project, before: Workspace, archived: list[Change], alone: bool, rep: Report) -> None:
-    """`alone`: the pull request touches no change and no code, so shared paths and gates may be edited directly."""
+def check_pages_written(p: Project, before: Workspace, touched: list[Change], folder_before: Callable[[Change], Path | None], archived: list[Change],
+                        rep: Report) -> None:
     for cid in record_ids(p.ws):            # the update links to them
         f = record_path(before, cid)
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(record_path(p.ws, cid).read_bytes())
-    readme = before.design / README
-    first = not readme.is_file() or not is_master_page(read(readme))
-    for c in archived:
-        texts, _, problems = updated_master(before, load_record(c), c.id, open_departures(c))
-        for x in problems:
-            rep.err(c.id, f"its archive can't be repeated from the base: {x}; revert the archive commit, merge the base and archive again")
-        for page, text in texts.items():
-            f = before.design / page
-            if text is None:
-                f.unlink(missing_ok=True)
-            else:
-                f.parent.mkdir(parents=True, exist_ok=True)
-                f.write_text(text, encoding="utf-8")
+    if is_old(before) and not is_old(p.ws):
+        _repeat_move(p, before, rep)
+    index = before.design / INDEX
+    first = not index.is_file() or not is_master_page(read(index))
+    for page, text in texts(before, replay(before, p.ws, touched, folder_before, archived, rep)).items():
+        f = before.design / page
+        if text is None:
+            f.unlink(missing_ok=True)
+        else:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(text, encoding="utf-8")
     want, now = _pages(before), _pages(p.ws)
     for page in sorted(want.keys() | now.keys()):
-        if want.get(page) == now.get(page):
+        if want.get(page) == now.get(page) or (page in want and page in now and same_design(page, want[page], now[page])):
             continue
-        if first and page == README and page in now and _content(read_page(page, now[page])[0]) == _content(new_readme(p.ws)):
+        if first and page == INDEX and page in now and _content(read_page(page, now[page])[0]) == _content(new_index(p.ws)):
             continue                        # as `init` writes it; its title is the folder's name, which differs between clones
         where = f"docs/design/{page}"
-        if page == COMPONENTS and page in want and page in now and _without_shared(want[page]) == _without_shared(now[page]):
-            if alone:
-                rep.warn(where, "shared paths or gates were edited, and no statement covers that")
-            else:
-                rep.err(where, "shared paths or gates were edited: that goes into a pull request of its own")
-        else:
-            rep.err(where, "differs from what `archive` writes; the master changes only through a change that is archived"
-                    + (" (if main changed since, revert the archive commit, merge main and archive again)" if archived else ""))
+        rep.err(where, "differs from what the signed designs say; docs/design/ changes only with the signature on a design"
+                + (" (if main changed since, merge main, and take its design in with `amend`)" if touched else ""))
 
 
 def _content(page: Page) -> list[tuple]:
     return [(b.group, b.text.strip(), b.known, b.by) for b in page.blocks]
 
 
-def _without_shared(text: str) -> tuple[Page, list]:
-    """components.md without what may be edited directly: the block of shared paths, and the gates of each component."""
-    page, odd = read_page(COMPONENTS, text)
-    return page._replace(blocks=tuple(_without_gates(b) for b in page.blocks if b.group != "Shared paths")), odd
-
-
-def _without_gates(b: Block) -> Block:
-    out, inside = [], False
-    for line in b.text.splitlines():
-        m = COMP_FIELD_RE.match(line)
-        inside = bool(m and m.group(1).lower() == "gates") or (inside and bool(re.match(r"\s+\S", line)))
-        if not inside and line.strip():
-            out.append(line)
-    return b._replace(text="\n".join(out), line=0)
+def _repeat_move(p: Project, before: Workspace, rep: Report) -> None:
+    """Lays the copy of the base out as `update` did, with the components that the person named. Any page that says something else
+    than before then differs from it."""
+    said, problem = read_moved(p.ws)
+    if not said:
+        rep.err(MOVED, f"{problem}, so nobody confirmed the new layout of the design: a person moves it with `specmaker update`")
+        return
+    files, roadmap = old_files(before), before.root / ROADMAP
+    here = {f.relative_to(before.project).as_posix(): sha256(f) for f in [*(before.design / x for x in files), *([roadmap] if roadmap.is_file() else [])]}
+    if here != said.before:
+        rep.err(MOVED, "the base holds another design than the one that was moved: take the move back, merge the base, and run `specmaker update` again")
+        return
+    new = new_layout({x: read(before.design / x) for x in files}, said.chosen, said.described)
+    for x in new.problems:
+        rep.err(MOVED, x)
+    was = before.root / "project.md"
+    if guarded(read(p.ws.root / "project.md")) != guarded(new_charter(read(was) if was.is_file() else "", new)):
+        rep.err("project.md", "its shared paths or the gates of components differ from those in components.md before the move: edit them in a pull request of its own")
+    for x in files:
+        (before.design / x).unlink()
+    for path, text in new.pages.items():
+        f = before.design / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    if roadmap.is_file():
+        roadmap.rename(before.design / ROADMAP)
+    for name in said.described:
+        rep.warn(MOVED, f"the move describes the component '{name}', which no record holds; whoever confirmed the move confirmed that too")
 
 
 def check_old_list(p: Project, before: Workspace, rep: Report) -> None:

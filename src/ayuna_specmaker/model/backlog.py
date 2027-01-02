@@ -6,16 +6,15 @@ import re
 
 from ..files import SCENARIO_ID_RE
 from ..markdown import OPEN_BLOCK, scan, strip_comments, unclosed
+from ..shape import Shape
 from ..sizing import POINTS_SIZE, SIZE_POINTS
 from ..util import ID_RE, Report
 from .named import split_names
 
-EPIC_RE = re.compile(r"^##\s+(E\d+)\s*[-:—–]\s*(.+?)\s*$")
-FEAT_RE = re.compile(r"^###\s+(F\d+)\s*[-:—–]\s*(.+?)\s*$")
-STORY_RE = re.compile(r"^####\s+(S\d+)\s*[-:—–]\s*(.+?)\s*$")
-TASK_RE = re.compile(r"^\s*[-*]\s+\[([ xX~])\]\s+(T(\d+)\.(\d+))\b\s*(.*)$")
-FIELD_RE = re.compile(r"^\s*[-*]\s+\*\*(Points|Priority|Depends|Covers|Removes|Type|Repairs|Size|Design)\*\*\s*:\s*(.*)$", re.IGNORECASE)
-H2_RE = re.compile(r"^##\s+")
+NAMED_RE = re.compile(r"([EFS])(\d+)\s*[-:—–]\s*(.+)")
+LEVELS = {2: "E", 3: "F", 4: "S"}            # of an epic, a feature and a story
+TASK_RE = re.compile(r"\[([ xX~])\]\s+(T(\d+)\.(\d+))\b\s*(.*)")
+FIELD_RE = re.compile(r"\*\*(Points|Priority|Depends|Covers|Removes|Type|Repairs|Size|Design)\*\*\s*:\s*(.*)", re.IGNORECASE)
 
 
 class Story:
@@ -91,18 +90,17 @@ class _Reader:
         self.in_plan = False
         self.task_ids: set[str] = set()
 
-    def line(self, i: int, line: str) -> None:
-        if re.match(r"^##\s+Sprint Plan\b", line, re.IGNORECASE):
+    def line(self, i: int, x: Shape) -> None:
+        if x.level == 2 and re.match(r"Sprint Plan\b", x.title, re.IGNORECASE):
             self.in_plan, self.story = True, None
-        elif self.in_plan and not H2_RE.match(line):
-            self._plan_row(i, line)
+        elif self.in_plan and x.level != 2:
+            self._plan_row(i, x.cells)
         else:
             self.in_plan = False
-            if not self._heading(i, line) and self.story:
-                self._in_story(i, line, self.story)
+            if not self._heading(i, x) and self.story:
+                self._in_story(i, x.entry, self.story)
 
-    def _plan_row(self, i: int, line: str) -> None:
-        cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else []
+    def _plan_row(self, i: int, cells: tuple[str, ...]) -> None:
         if not cells or not re.fullmatch(r"\d+", cells[0]):
             return
         n = int(cells[0])
@@ -112,33 +110,33 @@ class _Reader:
         self.b.plan[n] = found[-1] if found else []
         self.b.plan_goals[n] = cells[1] if len(cells) > 1 else ""
 
-    def _heading(self, i: int, line: str) -> bool:
-        b = self.b
-        if m := EPIC_RE.match(line):
-            self.epic, self.feat, self.story = m.group(1), None, None
-            if self.epic in b.epics:
-                self.rep.err(f"line {i}", f"duplicate epic {self.epic}")
-            b.epics[self.epic] = m.group(2)
-        elif m := FEAT_RE.match(line):
-            self.feat, self.story = m.group(1), None
-            if self.feat in b.features:
-                self.rep.err(f"line {i}", f"duplicate feature {self.feat}")
-            b.features[self.feat] = (m.group(2), self.epic)
-        elif m := STORY_RE.match(line):
-            sid = m.group(1)
-            if sid in b.stories:
-                self.rep.err(f"line {i}", f"duplicate story {sid}")
-            b.stories[sid] = self.story = Story(sid, m.group(2), i, self.epic, self.feat)
-        elif H2_RE.match(line) or re.match(r"^###\s", line):
+    def _heading(self, i: int, x: Shape) -> bool:
+        b, m = self.b, NAMED_RE.fullmatch(x.title)
+        kind, name, title = (m[1], m[1] + m[2], m[3]) if m and m[1] == LEVELS.get(x.level) else ("", "", "")
+        if kind == "E":
+            self.epic, self.feat, self.story = name, None, None
+            if name in b.epics:
+                self.rep.err(f"line {i}", f"duplicate epic {name}")
+            b.epics[name] = title
+        elif kind == "F":
+            self.feat, self.story = name, None
+            if name in b.features:
+                self.rep.err(f"line {i}", f"duplicate feature {name}")
+            b.features[name] = (title, self.epic)
+        elif kind == "S":
+            if name in b.stories:
+                self.rep.err(f"line {i}", f"duplicate story {name}")
+            b.stories[name] = self.story = Story(name, title, i, self.epic, self.feat)
+        elif x.level in (2, 3):
             self.story = None
         else:
             return False
         return True
 
-    def _in_story(self, i: int, line: str, story: Story) -> None:
-        if m := FIELD_RE.match(line):
+    def _in_story(self, i: int, entry: str, story: Story) -> None:
+        if m := FIELD_RE.fullmatch(entry):
             story.fields[m.group(1).lower()] = strip_comments(m.group(2)).strip()
-        elif m := TASK_RE.match(line):
+        elif m := TASK_RE.fullmatch(entry):
             tid = m.group(2)
             if tid in self.task_ids:
                 self.rep.err(f"line {i}", f"duplicate task {tid}")
@@ -150,9 +148,9 @@ class _Reader:
 
 def parse_backlog(text: str) -> tuple[Backlog, Report]:
     reader = _Reader()
-    for i, _, kind, _, line in scan(text):
-        if not kind:
-            reader.line(i, line)
+    for x in scan(text):
+        if not x.kind:
+            reader.line(x.no, x.shape)
     if never := unclosed(text):
         reader.rep.err(f"line {never}", OPEN_BLOCK)
     return reader.b, reader.rep

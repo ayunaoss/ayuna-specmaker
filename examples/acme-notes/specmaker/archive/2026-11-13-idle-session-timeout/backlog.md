@@ -15,7 +15,7 @@ Serves goals G1, G2 and G3.
 
 #### S3 - Enabler: injectable UTC clock for the session store
 - **Covers**: none
-- **Design**: D2, README.md Cross-cutting
+- **Design**: D2, index.md Cross-cutting
 - **Size**: XS
 - **Priority**: Must
 - **Depends**: none
@@ -25,7 +25,7 @@ Serves goals G1, G2 and G3.
 
 #### S1 - As a team member, I want idle sessions to end, so that a token left on a shared laptop stops working
 - **Covers**: SESS-02.1, SESS-02.2, SESS-02.3
-- **Design**: D1, D3, SESS-02, identity/session Data, identity/session Flows and errors
+- **Design**: D1, D3, SESS-02, notes-api/identity/session Data, notes-api/identity/session Flows and errors
 - **Size**: M
 - **Priority**: Must
 - **Depends**: S3
@@ -37,7 +37,7 @@ Serves goals G1, G2 and G3.
 
 #### S2 - As a security officer, I want every session to end 12 hours after sign-in, so that no token lives longer than a work day
 - **Covers**: SESS-03.1
-- **Design**: SESS-03, identity/session#Validating a token, identity/session Interfaces
+- **Design**: SESS-03, notes-api/identity/session#Validating a token, notes-api/identity/session Interfaces
 - **Size**: S
 - **Priority**: Must
 - **Depends**: S1

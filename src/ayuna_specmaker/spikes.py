@@ -9,9 +9,10 @@ from datetime import datetime
 from typing import NamedTuple
 
 from .model.attempts import Attempt, attempts, newest
+from .model.building import load_record
 from .model.design_files import design_digests
 from .model.parts import UNCLEAR, answer, experiment
-from .model.record import answer_at, load_record, parse_record, record_path
+from .model.record import answer_at, parse_record, record_file, record_path
 from .model.state import Row
 from .model.workspace import Change, Workspace
 from .rows import changed_rows, dependents, drafts, plan_now, rows_to_sign, signed_plan
@@ -47,13 +48,13 @@ class Result(NamedTuple):
 
 
 def fixed_backlog(c: Change) -> str:
-    return STORY.format(id=c.id, folder=c.dir.relative_to(c.ws.project).as_posix(), record=record_path(c.ws, c.id).relative_to(c.ws.project).as_posix())
+    return STORY.format(id=c.id, folder=c.dir.relative_to(c.ws.project).as_posix(), record=record_file(c).relative_to(c.ws.project).as_posix())
 
 
 def spike_mark(c: Change) -> str:
     """Ties the verifier's report to what it looked at. A spike changes no code, so this is its record, its answer, the
     files of the experiment and the rows that the answer changes."""
-    f = record_path(c.ws, c.id)
+    f = record_file(c)
     text = read(f) if f.is_file() else ""
     return digest({"design": design_digests(c), "answer": text[answer_at(text):], "files": {c.rel(x): sha256(x) for x in experiment_files(c)},
                    "rows": {k: r.model_dump() if r else None for k, r in rows_to_sign(c).items()}})[:16]
@@ -66,7 +67,7 @@ def experiment_files(c: Change) -> list:
 def kind_of(ws: Workspace, feature: str, rows: dict[str, Row]) -> str:
     """The kind of its newest attempt; one that never started says in its row that it is a spike."""
     a = newest(attempts(ws), feature)
-    if a and a.state in ("active", "archived", "dropped"):
+    if a and a.state in ("active", "archived", "designed", "dropped"):
         folder = ws.changes / a.id if a.state == "active" else ws.archive / a.folder
         try:
             return str(json.loads(read(folder / STATE_FILE)).get("kind"))

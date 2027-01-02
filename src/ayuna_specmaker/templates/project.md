@@ -9,8 +9,15 @@ decision, not silently diverge.
 ## Specmaker
 
 <!-- Written by `specmaker init` and `specmaker update`. Don't edit it. -->
-- Version line: 1.0
+- Version line: 1.1
 - Tools:
+
+## Projects
+
+<!-- Where this project's repository is: https://<host>/<path> or <user>@<host>:<path>, without a password. CI and other people fetch from there.
+     Write `none yet` while the project is on your computer only. When parts of the design are built in other repositories, each of them has a
+     line too: - <name of the project>: <URL> -->
+- Repository:
 
 ## Context
 
@@ -43,7 +50,7 @@ decision, not silently diverge.
 
 ## Spec Areas
 
-<!-- Requirement ID prefixes in use, one per capability area, so IDs stay unique. Example: - AUTH: identity/user-auth -->
+<!-- Requirement ID prefixes in use, one per capability area, so IDs stay unique. Example: - AUTH: app-b/identity/user-auth -->
 
 ## Quality Gates
 
@@ -52,11 +59,16 @@ decision, not silently diverge.
      - name: `command` -> `path/results.xml`   a test run that writes its results as JUnit XML
      The results file proves which scenarios passed, by the scenario ID in each test's name, so at least one gate
      needs it. Examples: pytest --junitxml=build/tests.xml, gotestsum --junitfile, jest-junit, surefire.
-     With a system map, components carry their own gates and these run for shared files or components without gates;
+     A component can have gates of its own, after these, under a heading `### <component>`, or
+     `### <implementation>` if implementations.md says where it is built. They run in its folder, and these run for shared files and components without gates;
      name a gate `<name> (always)` to run it in every sprint (whole-repo checks).
      The gate `security` is your own scanner for dependencies, secrets and code; it runs in every sprint:
      - security: `command` ignores `file`      the scanner's own list of tolerated weaknesses; each new line is accepted by name -->
 - test: `echo "replace with your test command" && exit 1`
+
+## Shared Paths
+
+<!-- Files that belong to no component in docs/design/, once there are several: one path per line, such as - `.github/` -->
 
 ## Definition of Ready (story)
 

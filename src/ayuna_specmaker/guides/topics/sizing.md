@@ -9,7 +9,7 @@ them from retros. The other two are fixed. The script enforces them all.
 
 | Agile level | In specmaker | Sized by |
 |---|---|---|
-| Epic | a milestone in `specmaker/roadmap.md` (`guide roadmap`) | nothing: it is a goal, not an estimate |
+| Epic | a milestone in `docs/design/roadmap.md` (`guide roadmap`) | nothing: it is a goal, not an estimate |
 | Feature | a change: its own record and approval | its **appetite**, in sprints |
 | Story | `#### S1` in `backlog.md` | XS to L |
 | Task | `T1.1` under a story | nothing: done or not done |
@@ -33,7 +33,7 @@ backlog may still group its stories under `## E1` and `### F1` headings.
 - The effort column helps people choose. Nobody tracks hours against it.
 - Points leave out the effort of writing code. A team whose people write much of
   it sets its own `Sprint capacity` to allow for that.
-- `check <id> backlog` warns when a size looks too small for the files and contracts
+- `check <id> backlog` refuses a size that is too small for the files and contracts
   the story's tasks touch.
 
 ## What the review is
@@ -72,7 +72,7 @@ specmaker attempt <id> S3 --wait "<what you need, and from whom>"
 - A failed attempt is a fix that was meant to work and did not. The failing
   tests you write first are not failed attempts.
 - `gates` counts by itself: the same gate failing three times in a row stops it.
-  A verifier FAIL is recorded with `attempt <id> verifier --failed "<findings>"`.
+  A verifier report with a Blocker or Major counts once the code changed after it, and three stop the sprint.
 - Only stories have an hours limit; `gates` and `verifier` count failures.
 - Three failures is the main guard; the hours are a backstop. They are clock time
   from the start of the story less any time spent waiting for a person. `sprint-start`

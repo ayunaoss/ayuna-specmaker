@@ -12,14 +12,16 @@ from ..approvals.statement import chain
 from ..approvals.verify import check_approvals
 from ..checks.lite import LITE_POINTS
 from ..model.backlog import parse_backlog
+from ..model.building import load_record
 from ..model.design_files import lock_drift
-from ..model.record import decisions, load_record, record_path
+from ..model.record import decisions, record_file
 from ..model.roadmap import living_roadmap, milestone_of, roadmap_progress
 from ..model.workspace import Change, Workspace, active_sprint
 from ..sizing import overdue, sprint_capacity, stopped_work, waiting_work
 from ..specs import delta_req_ids
 from ..spikes import story_hours
 from ..steps import next_step
+from ..system.repositories import not_shared
 from ..unknowns import unknowns_summary
 from ..util import read
 
@@ -44,6 +46,8 @@ def cmd_status(a: argparse.Namespace) -> int:
         if act:
             print(f"  freeze: sprint {act} active; new requests are parked until the boundary")
         print(f"  next: {info['next']}\n")
+    if why := not_shared(ws):
+        print(why)
     if not a.id and (arch := sorted(p.name for p in ws.archive.iterdir() if p.is_dir()) if ws.archive.is_dir() else []):
         print(f"{len(arch)} archived: " + ", ".join(arch[-5:]) + (" ..." if len(arch) > 5 else ""))
     return 0
@@ -52,7 +56,7 @@ def cmd_status(a: argparse.Namespace) -> int:
 def change_info(c: Change, progress: list[dict]) -> dict:
     """Everything that `status` says about a change, as `--json` prints it."""
     files = {n: c.p(n).is_file() for n in (("backlog.md", "retro.md") if c.kind != "roadmap" else ())}
-    files = {"record": record_path(c.ws, c.id).is_file(), **files}
+    files = {"record": record_file(c).is_file(), **files}
     info = {
         "id": c.id, "title": c.state["title"], "kind": c.kind, "track": c.track, "phase": c.phase,
         "artifacts": {**files, "requirements": len(delta_req_ids(c)),

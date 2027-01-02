@@ -1,6 +1,6 @@
 # Comprehension review - round 2
 - Target: docs/design/decisions/idle-session-timeout.md
-- Version: 31023af5b77f265a
+- Version: 1880dcacd81e1ddf
 - Mode: REVIEW | Model: (reviewer model) | Isolation: full
 - Verdict: PASS-WITH-NOTES
 
@@ -20,6 +20,7 @@ exception's reason.
 ## Findings
 ### G1 [Major] Order of the two expiry checks is in no scenario
 - Evidence: doc:decisions/idle-session-timeout.md#8 (Validating a token)
+- Breaks: SESS-03
 - Problem: when both limits have passed, the client sees `session_lifetime_exceeded`.
   That is observable behaviour, but no scenario states it, so a test could
   miss a regression.

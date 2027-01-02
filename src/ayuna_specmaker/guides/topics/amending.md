@@ -38,8 +38,9 @@ It refuses when a sprint is merged already (undo it with a new sprint), or when 
 teammate changed one of the files on main.
 
 **Not rewinding** is often right. Code that still satisfies the changed
-scenarios can stay. The new approval reopens every signed sprint whose stories
-cover a changed requirement. That sprint runs again, with fresh gates, a new
+scenarios can stay. The new approval reopens every signed sprint with a story that covers a
+changed requirement, names a changed part in its line `Design`, or depends on such a story.
+That sprint runs again, with fresh gates, a new
 verifier and a new signature; the script refuses old evidence.
 
 **Amendment limit.** A change has three amendments. Past them, each
@@ -63,6 +64,10 @@ changed for the reviewers.
 2. For each affected story, add tasks for the new or changed scenarios. Adjust
    `**Covers**` when scenario IDs were added or removed, and size it again.
    Stories that the change does not touch keep their ticks.
+   A part of the design that changed must be named by a story in `**Design**`; `check` refuses the plan otherwise.
+   If a signed story is right as it is although a part that it names changed, or a story before it runs again, say so in
+   the table of section 2, before the review: `| lib-a | S1 | D2 changes | not affected | <reason> |`. A changed
+   requirement always opens it.
 3. Requests decided as `backlog` (class 1) are folded in now as new or changed
    stories. Name the request in the story text, for example "(CR-004)".
 4. Reopened and rewound sprints keep their numbers and run first. Re-check the

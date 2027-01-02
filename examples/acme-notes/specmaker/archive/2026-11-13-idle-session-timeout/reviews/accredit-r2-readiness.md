@@ -1,6 +1,6 @@
-# Implementation readiness review - round 2
+# Readiness review - round 2
 - Target: docs/design/decisions/idle-session-timeout.md
-- Version: 31023af5b77f265a
+- Version: 1880dcacd81e1ddf
 - Mode: REVIEW | Model: (reviewer model) | Isolation: full
 - Verdict: PASS
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | SESS-02 | stronger | one more scenario, with exact limits |
 | SESS-02.1 | same | 29 minutes is a value a test can use |
-| areas/identity/session.md#session | same | types are given |
-| areas/identity/session.md#sessionstore | same | signatures and reasons are complete |
+| notes-api/identity/session.md#session | same | types are given |
+| notes-api/identity/session.md#sessionstore | same | signatures and reasons are complete |
 
 ## Findings
 ### G1 [Nit] "few minutes" in SESS-03.1 is vague for a test author

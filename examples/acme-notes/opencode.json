@@ -108,6 +108,11 @@
     },
     {
       "action": "shell",
+      "resource": "specmaker complete *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
       "resource": "specmaker design *",
       "effect": "allow"
     },

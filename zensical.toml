@@ -14,6 +14,7 @@ nav = [
     { "Overview" = "use-cases/index.md" },
     { "Session timeout" = "use-cases/session-timeout.md" },
     { "A growing system" = "use-cases/growing-system.md" },
+    { "Several repositories" = "use-cases/several-repositories.md" },
   ] },
   { "Words" = "words.md" },
   { "Reference" = [
@@ -28,7 +29,8 @@ nav = [
     { "Change requests" = "reference/requests.md" },
     { "Existing code" = "reference/existing-code.md" },
     { "Roadmap and spikes" = "reference/roadmap.md" },
-    { "System map" = "reference/system-map.md" },
+    { "Components" = "reference/system-map.md" },
+    { "Several repositories" = "reference/repositories.md" },
     { "CI and audit" = "reference/ci-and-audit.md" },
     { "Export to a tracker" = "reference/export.md" },
     { "Commands" = "reference/commands.md" },

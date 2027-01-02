@@ -9,7 +9,7 @@ import subprocess
 from collections.abc import Iterable
 from pathlib import Path
 
-from .model.workspace import MASTER_PAGE_RE, Workspace
+from .model.workspace import Workspace
 from .util import ID_RE
 
 SCENARIO_ID_RE = re.compile(r"\b(" + ID_RE + r"\.\d{1,3})\b")
@@ -24,11 +24,17 @@ TEST_PATH_RE = re.compile(
 )
 
 
+TEXTS = (".md", ".rst")           # documentation; .txt isn't here, because requirements.txt and CMakeLists.txt are code
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build",
              "target", ".next", ".tox", ".mypy_cache", ".pytest_cache", "vendor", ".opencode",
              ".claude", ".agents", "coverage"}
 # Folder names that usually hold generated output, but where real files live too (build/Dockerfile).
 OUTPUT_DIRS = {"dist", "build", "target", "vendor", "coverage"}
+# files that name what a project depends on, and the locks beside them
+MANIFEST_RE = re.compile(r"(^|/)(pyproject\.toml|uv\.lock|poetry\.lock|pdm\.lock|Pipfile(\.lock)?|[\w.-]*requirements[\w.-]*\.(txt|in)|setup\.(py|cfg)|environment\.ya?ml|package(-lock)?\.json|"
+                         r"npm-shrinkwrap\.json|yarn\.lock|pnpm-(lock|workspace)\.yaml|bun\.lockb?|deno\.(jsonc?|lock)|go\.(mod|sum)|Cargo\.(toml|lock)|pom\.xml|[\w.-]*\.gradle(\.kts)?|"
+                         r"gradle\.lockfile|[\w.-]+\.versions\.toml|Gemfile(\.lock)?|[\w.-]+\.gemspec|composer\.(json|lock)|[\w.-]+\.(cs|fs|vb)proj|packages(\.lock)?\.(config|json)|"
+                         r"Directory\.Packages\.props|mix\.(exs|lock)|Package\.(swift|resolved)|Podfile(\.lock)?|pubspec\.(yaml|lock)|conanfile\.(txt|py)|vcpkg\.json|Chart\.(yaml|lock))$")
 
 
 def project_files(ws: Workspace) -> list[Path]:
@@ -53,7 +59,7 @@ def project_files(ws: Workspace) -> list[Path]:
         if ws_root == rf or ws_root in rf.parents:
             continue
         if any(part in SKIP_DIRS for part in f.relative_to(root).parts[:-1]) or \
-                MASTER_PAGE_RE.fullmatch(f.relative_to(root).as_posix()):
+                ws.no_code(f.relative_to(root).as_posix()):
             continue
         keep.append(f)
     return keep
@@ -64,11 +70,11 @@ def ws_rel(ws: Workspace) -> str:
 
 
 def skip_path(path: str, ws: Workspace) -> bool:
-    """Not project code: the workspace, the pages of the master design and tool caches. Folders named like build
+    """Not project code: the workspace, the master design, the website and tool caches. Folders named like build
     output count: output that Git does not ignore is a change like any other."""
     w = ws_rel(ws)
     skip = SKIP_DIRS - OUTPUT_DIRS
-    return path == w or path.startswith(w + "/") or bool(MASTER_PAGE_RE.fullmatch(path)) or any(part in skip for part in path.split("/")[:-1])
+    return path == w or path.startswith(w + "/") or ws.no_code(path) or any(part in skip for part in path.split("/")[:-1])
 
 
 def task_paths(story) -> list[str]:   # a backlog.Story

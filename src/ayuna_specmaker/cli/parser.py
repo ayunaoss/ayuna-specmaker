@@ -19,6 +19,7 @@ from .attempt import cmd_attempt
 from .audit import cmd_audit
 from .changes import cmd_amend, cmd_cr, cmd_impact
 from .check import cmd_check
+from .complete import cmd_complete
 from .design import cmd_design
 from .doctor import cmd_doctor
 from .gates import cmd_gates
@@ -27,10 +28,11 @@ from .next import cmd_guide, cmd_next
 from .phase import cmd_phase
 from .records import cmd_export, cmd_ledger, cmd_roadmap, cmd_trace
 from .settings import cmd_set
-from .setup import cmd_init, cmd_uninstall, cmd_update
+from .setup import cmd_init
 from .sign import cmd_sign
 from .sprint import cmd_sprint_start
 from .status import cmd_status
+from .update import cmd_uninstall, cmd_update
 
 Commands = argparse._SubParsersAction
 Run = Callable[[argparse.Namespace], int]
@@ -71,10 +73,14 @@ def _json(s: argparse.ArgumentParser) -> None:
 
 
 def _setup(sub: Commands) -> None:
-    s = _command(sub, "init", cmd_init, "a PERSON creates the workspace and sets up the tools: skill, AGENTS.md block, command rules (idempotent)")
+    s = _command(sub, "init", cmd_init, "a PERSON creates the workspace, the website and the files of the tools: skill, AGENTS.md block, command rules (idempotent)")
     s.add_argument("--tools", metavar="LIST", help=f"what the team uses: {','.join(TOOLS)} (default: those that project.md records)")
-    s.add_argument("--site", action="store_true", help="also write zensical.toml, which shows the design as a website; no project needs it")
-    _command(sub, "update", cmd_update, "a PERSON brings the skill, the blocks and the command rules to the installed version; shows each change and asks")
+    s.add_argument("--design-project", metavar="NAME", help="the design is in another repository: the name of that project")
+    s.add_argument("--repository", metavar="URL", help="where this project's repository is, or 'none yet' (default: what Git has as origin; asked for when it is missing)")
+    s.add_argument("--design-repository", metavar="URL", help="with --design-project: where people and CI fetch it from; asked for when it is missing")
+    s.add_argument("--project", metavar="NAME", help="with --design-project: this project's name, as `Project` in implementations.md there has it")
+    s = _command(sub, "update", cmd_update, "a PERSON brings the skill, the blocks and the command rules to the installed version; shows each change and asks")
+    s.add_argument("--repository", metavar="URL", help="where this project's repository is, or 'none yet' (default: what Git has as origin; asked for when it is missing)")
     _command(sub, "uninstall", cmd_uninstall, "a PERSON takes the skill, the blocks and the command rules out of the project; the record stays")
     s = _command(sub, "doctor", cmd_doctor, "check the installation, workspace setup and reviewer isolation")
     _json(s)
@@ -112,6 +118,7 @@ def _reading(sub: Commands) -> None:
     _json(s)
     s = _command(sub, "audit", cmd_audit, "check all decisions, and the code they cover; exit 1 on any problem")
     s.add_argument("id", nargs="?", help="only this change")
+    s.add_argument("--with", dest="others", action="append", metavar="CHECKOUT", help="several repositories: compare with this checkout too; repeat it for each")
     s.add_argument("--base", metavar="REF", help="check a pull request that goes to this branch, e.g. origin/main (CI)")
     s.add_argument("--allowed-signers", metavar="FILE", help="the list of approvers to trust (CI, auditors: one that the agent can't change)")
     s.add_argument("--allow-unsigned", action="store_true", help="for trials: list unsigned decisions instead of failing")
@@ -135,12 +142,16 @@ def _change(sub: Commands) -> None:
     s.add_argument("--prepare-review", action="store_true", help="keep this version of the design, list what changed, and write the instructions of the "
                                                                  "reviewers; when their reports are there, say what is still open")
     s.add_argument("--lenses", metavar="A,B", help="with --prepare-review, in ideate: more reviewers for a risky idea, such as cost-scale,ux")
-    s.add_argument("--wording-only", action="store_true", help="with --prepare-review: a wording fix of an approved design")
+    s.add_argument("--wording-only", action="store_true", help="with --prepare-review: the edit since the last review, or since the approval, is about the wording alone")
+    s.add_argument("--one-more", metavar="WORDS", help="with --prepare-review, after three rounds: the user wants one more round, in these words")
     _json(s)
+    s = _command(sub, "complete", cmd_complete, "in the project of the design: record what another project has built and signed")
+    s.add_argument("--from", dest="source", required=True, metavar="CHECKOUT", help="a checkout of the project that built it")
     _command(sub, "set", cmd_set, "set title | track | kind | preset | appetite (sprints) | skip_specs | mode", "id", "key", "value")
     s = _command(sub, "phase", cmd_phase, "advance to the next phase if its entry gate passes", "id")
     s.add_argument("target", choices=PHASES)
     s.add_argument("--agreed", metavar="WORDS", help="lite, to sprint: the user agreed to the design and the plan in chat, in these words")
+    s.add_argument("--back", metavar="WORDS", help="to propose or ideate, before the approval: the user sends the design back, in these words, and the rounds of review count anew")
     _accept(s, "early-code:all, and with --agreed also weaker:<item>")
     s = _command(sub, "archive", cmd_archive, "update the master design with the change and archive it, or drop it", "id")
     s.add_argument("--dry-run", action="store_true")
@@ -212,7 +223,7 @@ def _sprint(sub: Commands) -> None:
     s = _command(sub, "sprint-start", cmd_sprint_start, "activate sprint N", "id")
     s.add_argument("n", type=int, metavar="N")
     _accept(s, "early-code:all")
-    s = _command(sub, "gates", cmd_gates, "run the gates that apply to sprint N (project.md Quality Gates, or per component with a system map) "
+    s = _command(sub, "gates", cmd_gates, "run the gates that apply to sprint N (project.md Quality Gates, or the own gates of the components it touches) "
                                           "and record evidence", "id")
     s.add_argument("n", type=int, metavar="N")
     s.add_argument("--timeout", type=int, default=1800)
@@ -241,8 +252,11 @@ def _records(sub: Commands) -> None:
 def _design(sub: Commands) -> None:
     s = _command(sub, "design", cmd_design, "list the requirements of the master design, print one block, check it, or show its components")
     s.add_argument("block", nargs="?", help="a requirement's ID, a component's name or a heading; <page>#<block> when several pages have it")
-    s.add_argument("--lint", action="store_true", help="check docs/design/ and the system map; exit 1 on errors")
+    s.add_argument("--lint", action="store_true", help="check docs/design/, the system map and the website's lists; exit 1 on errors")
     s.add_argument("--map", action="store_true", help="show the components")
+    s.add_argument("--from", dest="source", metavar="CHECKOUT", help="in a project whose design is in another repository: take in the signed design from a checkout of it")
+    s.add_argument("--repository", nargs="?", const="HEAD", metavar="COMMIT", help="print the URL of the repository with the design, as project.md of this commit has it; nothing when the design is here")
+    s.add_argument("--projects", action="store_true", help="show where the code of the other projects is checked out here ($SPECMAKER_PROJECTS)")
     s.add_argument("--owner", nargs="+", metavar="PATH", help="print the component that owns each path")
     s.add_argument("--change", metavar="ID", help="with --map or --owner: as it will be after this change")
     _json(s)

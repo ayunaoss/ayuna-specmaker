@@ -13,7 +13,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import NoReturn
 
-from .markdown import strip_comments
+from .markdown import scan
 
 VERSION = version("ayuna-specmaker")   # from pyproject.toml
 STATE_FILE = "change.json"
@@ -101,24 +101,21 @@ EMPTY_LINE_RE = re.compile(
 
 def has_content(body: str) -> bool:
     """True if a section holds real content, not just template scaffolding."""
-    lines = strip_comments(body).splitlines()
-    table: list[str] = []
-    real = False
-    for ln in lines + [""]:
-        if ln.strip().startswith("|"):
-            table.append(ln)
+    above = 0
+    for x in scan(body):
+        ln, st = x.seen, x.seen.strip()
+        if x.shape.cells:                   # its first two lines and empty rows are scaffolding
+            above += 1
+            if above > 2 and re.search(r"\w", ln):
+                return True
             continue
-        if table:
-            if any(re.search(r"\w", x) for x in table[2:]):  # header, separator and empty rows are scaffolding
-                real = True
-            table = []
-        st = ln.strip()
-        if not st or st.startswith(("#", "```")):
+        above = 0
+        if x.kind == "comment" or not st or x.shape.level or st.startswith(("#", "```")):
             continue
         if re.fullmatch(r"[-*]\s*[\w ]{0,12}:?", st) or (EMPTY_LINE_RE.match(ln) and st.endswith(":")):
             continue
-        real = True
-    return real
+        return True
+    return False
 
 
 def find_section(secs: dict[str, str], keyword: str) -> str | None:
@@ -131,19 +128,13 @@ def find_section(secs: dict[str, str], keyword: str) -> str | None:
     return None
 
 
-def table_cells(line: str) -> list[str]:
-    """Cells of a Markdown table row; an escaped pipe does not split a cell."""
-    st = line.strip()
-    st = st.removeprefix("|")
-    st = st[:-1] if st.endswith("|") and not st.endswith("\\|") else st
-    return [x.strip() for x in re.split(r"(?<!\\)\|", st)]
-
-
-TABLE_RULE_RE = re.compile(r"\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?")
-
-
 def canonical(obj: dict) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def text_digest(text: str) -> str:
+    """The same as `sha256` of a file with this text."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def digest(obj) -> str:

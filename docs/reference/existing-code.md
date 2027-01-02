@@ -18,8 +18,8 @@ The agent:
     command, stack), asking about anything it cannot verify
 2. runs `specmaker new baseline-session --track lite --kind docs`: a change of the design that
     builds nothing
-3. fills the record. Section 8 adds a page whose requirements describe **current**
-    behaviour, citing code in comments:
+3. fills the record. Section 8 describes the component, such as `notes-api`, in a few lines. Then it adds a page whose requirements describe **current**
+    behaviour. Each one points at the line of code that does it, in a comment, and `check` refuses one without it:
 
     ```markdown
     ### Requirement: [SESS-02] Session validity
@@ -30,10 +30,10 @@ The agent:
     ```
 
 4. runs the two reviewers and `specmaker ask baseline-session design`; with your signature you
-    confirm "yes, that is really how it behaves"
-5. goes straight to retro (`specmaker phase baseline-session retro`), then archives
+    confirm "yes, that is really how it behaves", and the page is written to `docs/design/`
+5. goes straight to retro (`specmaker phase baseline-session retro`), then archives. The code is there already, so nothing waits to be built
 
-Now `docs/design/areas/identity/session.md` exists, and the next real change
+Now `docs/design/notes-api/identity/session.md` exists, and the next real change
 can modify it. The example's page was made this way:
 [`baseline-session`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/docs/design/decisions/baseline-session.md).
 
@@ -55,7 +55,10 @@ specmaker ask share-by-mail rewind --to change                                 #
 specmaker ask share-by-mail drop --reason "Customers use the existing export"  # you sign
 ```
 
-`ask drop` lists files that still differ from what they would be without the change. If one
+If you had signed its design, the drop puts the text from before back into `docs/design/`. `ask drop` shows which parts go back, and what was
+designed on top of them. If a later change altered the same text, it refuses: then a new change writes what is right now.
+
+`ask drop` also lists files that still differ from what they would be without the change. If one
 is a teammate's or another change's work, or others need it, accept it by name:
 `--accept unchanged:src/export.py "the fix for the empty file is needed anyway"`.
 
@@ -85,12 +88,12 @@ Run this when code may have changed outside specmaker: hotfixes, other teams, or
 months later.
 
 ```text
-/specmaker check identity/session for drift
+/specmaker check notes-api/identity/session for drift
 ```
 
-1. A cheap signal: `specmaker trace --capability identity/session` lists
+1. A cheap signal: `specmaker trace --capability notes-api/identity/session` lists
     scenarios of the master that no test names.
-2. The agent then reads each area page and its code, one at a time, and
+2. The agent then reads the page of each capability and its code, one at a time, and
     writes `specmaker/drift-YYYY-MM-DD.md` listing only the differences, with
     `code:path:line` evidence.
 3. For each difference, you decide: is the **code** wrong (fix it) or the

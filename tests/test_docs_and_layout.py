@@ -33,7 +33,7 @@ from support import (
 from ayuna_specmaker.model import roadmap
 from ayuna_specmaker.model.record import parse_record
 from ayuna_specmaker.setup import files
-from ayuna_specmaker.setup.hosts import HOSTS
+from ayuna_specmaker.setup.hosts import CHECK, HOSTS
 from ayuna_specmaker.setup.site import ZENSICAL
 from ayuna_specmaker.system import contracts as system_contracts
 from ayuna_specmaker.system import page as system_page
@@ -60,12 +60,12 @@ class Walkthroughs(unittest.TestCase):
             self.assertEqual(rep.errors, [], b)
             self.assertTrue(all(m.goal and m.features for m in ms))
         for b in parts:
-            text = b if b.startswith("## ") else "## Page: components.md\n\n## Components\n\n" + b
+            text = b if b.startswith("## ") else "## Page: x/index.md\n\n## Component\n\n" + b
             record = parse_record("## 8. Changes to the design\n\n" + text)
             self.assertEqual(record.odd, (), b)
             for c in (c for c in record.changes if c.block.text.startswith("### Component:")):
                 component, one = system_page.read_component(c.block)
-                system_page.lint_component(component, one, "walkthrough")
+                system_page.lint_component(component, one, "walkthrough", [])
                 self.assertEqual(one.errors, [], b)
         decls = re.findall(r"`(- [a-z0-9-]+/[a-z0-9-]+: (?:compatible|breaking[^`]*))`", self.DOC.read_text())
         self.assertTrue(decls)
@@ -221,11 +221,14 @@ class DocsInSync(unittest.TestCase):
 
     def test_the_workflow_and_the_host_settings_are_documented_as_shipped(self) -> None:
         page = (self.DOCS / "reference/ci-and-audit.md").read_text()
-        flow = (PACKAGE / "templates/ci-github.yml").read_text()
-        self.assertIn(flow, page)
-        self.assertIn(f"uvx ayuna-specmaker@{VERSION} audit --base", flow)     # `specmaker` on PyPI is another project
-        for uses in re.findall(r"uses: (\S+)", flow):
-            self.assertRegex(uses, r"@[0-9a-f]{40}$")
+        self.assertIn(f"uvx ayuna-specmaker@{VERSION} ", CHECK)                 # `specmaker` on PyPI is another project
+        self.assertIn(f"uvx ayuna-specmaker@{VERSION} ", (PACKAGE / "templates/ci.sh").read_text())
+        shown = re.findall(r"(?ms)^\*\*(\w[\w ]+)\*\*, `[^`]+`.*?^```yaml\n(.*?)^```", page)
+        self.assertEqual({host for host, _ in shown}, set(HOSTS))
+        for host, flow in shown:
+            for what in (CHECK, "SPECMAKER_BASE"):
+                self.assertIn(what, flow, host)
+            self.assertEqual([x for x in re.findall(r"uses: (\S+)", flow) if not re.search(r"@[0-9a-f]{40}$", x)], [])
         release = (REPO / ".github/workflows/release.yml").read_text()
         self.assertEqual([x for x in re.findall(r"uses: (\S+)", release) if not re.search(r"@[0-9a-f]{40}$", x)], [])
         for host in HOSTS:
@@ -265,7 +268,7 @@ class LiteRecords(unittest.TestCase):
             f.write_text(RETRO)
             commit(p)
             p.run("archive", cid)
-            self.assertIn("ONE-02", (p.tmp / "docs/design/areas/docs/one.md").read_text())
+            self.assertIn("ONE-02", (p.tmp / "docs/design/app/docs/one.md").read_text())
         finally:
             p.cleanup()
 
@@ -301,23 +304,27 @@ class CodeLayout(unittest.TestCase):
     CORE = PACKAGE
     FILE_LINES, FUNCTION_LINES, SKILL_WORDS, GUIDE_WORDS = 300, 60, 600, 1000          # design 11.1
     # lower layers never import higher ones
-    LAYERS: ClassVar = ["markdown", "util", "model.blocks", "model.state", "model.workspace", "files", "model.ledger", "model.record",
-              "model.design_files", "model.header", "model.master", "model.oldrecords", "model.attempts", "specs", "git.states",
-              "git.history", "git.compare", "git.restore", "git.without", "approvals.signers", "approvals.keys", "approvals.signature",
-              "approvals.unfinished", "approvals.statement", "approvals.mode", "evidence.code", "evidence.results", "system.map", "system.page",
-              "system.delta", "system.contracts", "system.relations", "system.check", "model.parts", "model.roadmap", "rows",
-              "sizing", "unknowns", "spikes", "plan_order", "documents", "checks.master", "checks.changes", "checks.challenge",
-              "checks.template", "checks.impact", "checks.experiment", "checks.dependencies", "checks.record", "checks.verifier",
-              "model.versions", "guides", "instructions", "checks.reviews", "model.named", "model.backlog", "checks.backlog",
-              "checks.lite", "requests", "approvals.verify", "needs", "evidence.gates", "checks.sprint", "checks.accreditation",
-              "phases", "asks.common", "checks.closing", "asks.decisions", "asks.shown", "asks.design", "asks.agreed",
-              "asks.rewind", "checks.scanners", "evidence.trace", "forms", "asks.sprint", "audit.project", "audit.statements",
-              "audit.rules", "audit.pages", "audit.pull_request", "audit.merged", "audit.report", "asks.finish", "asks.drop",
-              "kinds", "steps", "cli.status", "cli.changes", "cli.approvers", "retro", "cli.archive", "cli.ask", "setup.line",
-              "setup.rules", "setup.block", "setup.edits", "setup.files", "setup.site", "cli.audit", "cli.settings", "cli.lifecycle", "cli.sign",
-              "cli.attempt", "setup.hosts", "setup.copies", "setup.isolation", "setup.doctor", "setup.move", "cli.setup", "work",
-              "cli.sprint", "cli.records", "cli.check", "cli.next", "cli.phase", "cli.gates", "cli.design", "cli.doctor",
-              "cli.parser", "cli.main"]
+    LAYERS: ClassVar = ["shape", "markdown", "util", "model.blocks", "model.state", "model.workspace", "system.map", "system.component",
+              "system.places", "system.order", "files", "model.ledger", "model.record", "model.design_files", "model.header", "model.master",
+              "model.layout10", "model.archived", "model.shown", "model.completions", "model.building", "system.drafts", "system.revisions",
+              "model.oldrecords", "model.attempts", "specs", "git.states", "git.history", "git.compare", "git.restore", "git.without",
+              "approvals.signers", "approvals.keys", "approvals.parts", "approvals.signature", "approvals.unfinished", "approvals.statement",
+              "approvals.mode", "approvals.progress", "approvals.moved", "model.roadmap", "evidence.results", "system.charter", "system.guarded",
+              "evidence.code", "system.page", "system.delta", "system.contracts", "system.relations", "system.repositories", "system.check",
+              "model.parts", "rows", "sizing", "model.named", "model.backlog", "unknowns", "spikes", "plan_order", "documents", "git.snapshot",
+              "linked.projects", "rework", "reopening", "checks.master", "checks.changes", "checks.challenge", "checks.template", "checks.impact",
+              "checks.experiment", "checks.dependencies", "checks.record", "checks.verifier", "model.versions", "guides", "model.reports",
+              "model.seen", "model.rounds", "instructions", "checks.findings", "checks.answers", "checks.reviews", "checks.backlog", "checks.lite",
+              "requests", "approvals.verify", "needs", "targets", "approvals.marks", "linked.copy", "linked.current", "ready", "evidence.gates",
+              "system.carried", "checks.proof", "checks.sprint", "checks.fixes", "checks.accreditation", "phases", "asks.common", "checks.closing",
+              "asks.decisions", "asks.shown", "setup.block", "setup.edits", "setup.site", "asks.showing", "asks.summary", "asks.design",
+              "asks.agreed", "asks.rewind", "checks.scanners", "evidence.trace", "forms", "asks.sprint", "audit.project", "audit.statements",
+              "audit.rules", "linked.reported", "audit.replay", "audit.pages", "audit.pull_request", "audit.merged", "audit.report", "asks.finish",
+              "asks.drop", "kinds", "steps", "cli.status", "cli.changes", "cli.approvers", "retro", "cli.archive", "cli.ask", "setup.link",
+              "setup.line", "setup.rules", "setup.files", "setup.foreign", "setup.relocate", "linked.trust", "linked.complete", "audit.others",
+              "cli.audit", "cli.settings", "cli.lifecycle", "cli.sign", "cli.attempt", "setup.hosts", "setup.copies", "setup.isolation",
+              "setup.doctor", "setup.move", "cli.carry", "cli.setup", "cli.update", "work", "cli.sprint", "cli.records", "cli.review", "cli.check",
+              "cli.next", "cli.phase", "cli.gates", "linked.take", "cli.design", "cli.doctor", "cli.complete", "cli.parser", "cli.main"]
 
     def modules(self) -> dict:
         return {".".join(f.relative_to(self.CORE).with_suffix("").parts): f

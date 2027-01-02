@@ -38,11 +38,11 @@ class Repo:
     def __init__(self, ws: Workspace) -> None:
         self.ws = ws
         self._trees: dict[str, Files] = {}
-        self._env = {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"}
+        self.env = {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"}
         # a Git hook sets GIT_DIR and others, which would make this folder count as the top of the repository
         for name in self.run("rev-parse", "--local-env-vars").split():
             if name not in ("GIT_NO_REPLACE_OBJECTS", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"):
-                self._env.pop(name, None)
+                self.env.pop(name, None)
         if self.run("rev-parse", "--is-inside-work-tree").strip() != "true":
             raise NoComparison("this is not a folder with checked-out files")
         if not self.ask("rev-parse", "--verify", "HEAD^{commit}"):
@@ -55,7 +55,7 @@ class Repo:
         cmd = ["git", *(part for s in SETTINGS for part in ("-c", s)), *args]
         try:
             r = subprocess.run(cmd, cwd=self.ws.project, capture_output=True, input=given.encode("utf-8", "surrogateescape"),
-                               timeout=120, check=False, env={**self._env, **(env or {})})
+                               timeout=120, check=False, env={**self.env, **(env or {})})
         except (OSError, subprocess.SubprocessError) as e:
             raise NoComparison(f"git did not run: {e}") from e
         if r.returncode:

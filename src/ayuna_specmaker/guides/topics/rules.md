@@ -8,7 +8,7 @@ Where a phase guide says otherwise, it wins for that phase.
   never paste whole documents.
 - Resume from files, not chat: run `next <id>` and read `ledger.md` first.
 - Change state only through `specmaker`; never edit `change.json`.
-- Never overwrite review reports (each round is a new file). The ledger is
+- Never change or delete a review report: the script remembers what it said (each round is a new file). The ledger is
   append-only.
 
 ## 2. Writing for people
@@ -44,9 +44,8 @@ Where a phase guide says otherwise, it wins for that phase.
 In a non-interactive run, or when a question tool returns "cancelled", the
 harness may say "make reasonable assumptions". In specmaker:
 
-- **Design detail:** assume, record it
-  (`ledger --kind decision "ASSUMED (user not asked): …"`), and stay inside the
-  current phase.
+- **Design detail:** never choose it. Write it into section 4 as an unknown of class `assume`
+  with its tripwire, which the signer sees, or stop and ask.
 - **Guided phase gates, a person's decisions, and anything irreversible:** stop. End
   the run with your question as plain text.
 
@@ -62,8 +61,8 @@ harness may say "make reasonable assumptions". In specmaker:
   name, and change no value they fix, however sensible it looks. Put ideas to
   the user or in a change request, never in the code. Change only the files
   named in the sprint's tasks; anything else is a deviation.
-- **The master is never edited by hand** (`docs/design/` outside `decisions/`):
-  only `archive` changes it.
+- **The master is never edited by hand** (`docs/design/` outside `decisions/` and `roadmap.md`):
+  only the script does: `sign` puts the signed text in, `archive` marks it as built.
 - **The approved design is locked:** the record, probe notes and `contracts/`. Reopen it
   on purpose: a change request, then `amend`. Signed evidence never changes.
 

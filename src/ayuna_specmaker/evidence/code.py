@@ -9,10 +9,17 @@ from datetime import datetime
 
 from ..approvals.statement import content, signed_code, signed_work, start_of
 from ..git.compare import Code, Signed, Start, changed_after, in_order, is_code, last_signed, not_on, others_since, own_files
+from ..git.history import blobs
 from ..git.states import Content, Files, NoComparison, Repo
-from ..model.attempts import archived_changes
-from ..model.record import decisions, parse_record, record_path, split_record
+from ..model.archived import archived_changes
+from ..model.blocks import CONTRACTS, IMPLEMENTATIONS, INDEX, component_of, component_page
+from ..model.building import load_record
+from ..model.record import decisions
+from ..model.roadmap import ROADMAP_FILE
+from ..model.shown import FILE, read_replaced, same_design
 from ..model.workspace import Change, Workspace
+from ..system.drafts import draft_files
+from ..system.guarded import guarded_edits, with_gates
 from ..util import STATE_FILE, die, digest, read
 
 
@@ -103,22 +110,53 @@ def design_edits(c: Change, repo: Repo, start: Start) -> list[str]:
     # on a branch also as main has it now, or had it when it was merged last
     fine = [before, *([] if repo.on_main() else [repo.files(repo.main()), repo.files(repo.meets_main())])]
     changed = {f for f in before.keys() | now.keys() if f.startswith(top) and all(now.get(f) != x.get(f) for x in fine)}
-    return sorted(changed - {f"{top}decisions/{x}.md" for x in (*c.ws.change_ids(), c.id)} - {top + f for f in _written_since(c.ws, before)})
+    if c.ws.linked:
+        return sorted(_settings_edits(c, repo, top, now, fine))         # the copy of the design has a lock of its own
+    changed -= {top + ROADMAP_FILE} | {f"{top}decisions/{x}.md" for x in (*c.ws.change_ids(), c.id)} | {top + f for f in _written_since(c.ws, repo, before)}
+    return sorted(_settings_edits(c, repo, top, now, fine) | {f for f in changed if not _only_marks(c, repo, f, top, fine)})
 
 
-def _written_since(ws: Workspace, before: Files) -> set[str]:
-    """What the archives that are new since then may have written in docs/design/. `audit` checks how."""
-    folder, out = ws.archive.relative_to(ws.project).as_posix(), set[str]()
-    for cid, name, state in archived_changes(ws):
-        if f"{folder}/{name}/{STATE_FILE}" in before:
-            continue
-        out.add(f"decisions/{cid}.md")
-        if not state.get("dropped") and (f := record_path(ws, cid)).is_file():
-            record = parse_record(split_record(read(f))[1])
-            pages = {page for page, _ in record.changes}
-            out |= pages | ({"README.md"} if pages else set())
-            out |= {f"decisions/{x}.md" for d in decisions(record) for x, _ in d.supersedes}
+def _only_marks(c: Change, repo: Repo, f: str, top: str, fine: list[Files]) -> bool:
+    """Does a page differ only in what the script says about how far it is built? Another change's signature can change that."""
+    here = c.ws.project / f
+    if not f.endswith(".md") or not here.is_file():
+        return False
+    was = [x[f].id for x in fine if f in x]
+    return any(same_design(f.removeprefix(top), text.decode("utf-8", "replace").replace("\r\n", "\n"), read(here)) for text in blobs(repo, was).values())
+
+
+def _settings_edits(c: Change, repo: Repo, top: str, now: Files, fine: list[Files]) -> set[str]:
+    """project.md, if its shared paths or the gates of components are as in none of `fine`."""
+    name = f"{c.ws.folder}/project.md"
+    places, text = c.ws.design / IMPLEMENTATIONS, read(c.ws.root / "project.md")
+    here = with_gates({f.removeprefix(top) for f in now if f.startswith(top)}, read(places) if places.is_file() else "")
+    for files in fine:
+        was, listed = (blobs(repo, [files[f].id])[files[f].id].decode("utf-8", "replace") if f in files else "" for f in (name, top + IMPLEMENTATIONS))
+        if not (edits := guarded_edits(was, text, here & with_gates({f.removeprefix(top) for f in files if f.startswith(top)}, listed))):
+            return set()
+    return {f"{name} ({', '.join(edits)})"}
+
+
+def _written_since(ws: Workspace, repo: Repo, before: Files) -> set[str]:
+    """What designs that were signed or dropped since then, and archives, may have written in docs/design/. `audit` checks how."""
+    out, now = set[str](), repo.files_on_disk()
+    for folder in (*(ws.changes / x for x in ws.change_ids()), *(ws.archive / name for _, name, _ in archived_changes(ws))):
+        where = folder.relative_to(ws.project).as_posix()
+        c = Change(ws, folder)
+        new = f"{where}/{STATE_FILE}" not in before
+        if folder.parent == ws.archive and new:
+            out |= {f"decisions/{c.id}.md", INDEX}
+            out |= {f"decisions/{x}.md" for d in decisions(load_record(c)) for x, _ in d.supersedes} if not c.state["dropped"] else set()
+        if (new or now.get(f"{where}/{FILE}") != before.get(f"{where}/{FILE}")) and (r := read_replaced(folder)):
+            names = {x for w in r.blocks if (x := component_of(w.page))} | {f.split("/")[0] for f in r.files}
+            out |= {INDEX, *(w.page for w in r.blocks), *r.files, *(component_page(x) for x in names)}
     return out
+
+def _contracts(ws: Workspace, before: Files, folder: str, names: set[str]) -> set[str]:
+    """The signed contract files that an archived change wrote, or removed with a contract of these components."""
+    drafts, top = draft_files(ws.archive / folder / CONTRACTS), ws.design.relative_to(ws.project).as_posix() + "/"
+    gone = {f.removeprefix(top) for f in before if f.startswith(tuple(f"{top}{x}/{CONTRACTS}/" for x in names))} if names else set()
+    return gone | {f"{x}/{CONTRACTS}/{rest}" for x, _, rest in (f.partition("/") for f in drafts)}
 
 
 def uncommitted(repo: Repo) -> list[str]:

@@ -4,11 +4,16 @@ change.json says nothing that no statement holds (design 6.3)."""
 from __future__ import annotations
 
 import re
+from pathlib import Path
+from typing import NamedTuple
 
-from ..model.design_files import design_digests
+from ..model.building import load_record
+from ..model.design_files import design_digests, lock_drift
 from ..model.ledger import accepted_as, agreed_entries, agreement, entries, ledger_prefix
-from ..model.record import WHERE, answer_digest, record_path
+from ..model.record import WHERE, answer_digest, record_file
+from ..model.shown import FILE, file_digest, read_replaced
 from ..model.workspace import Change
+from ..reopening import outdated
 from ..requests import OUTCOME_STATUS
 from ..sizing import MAX_AMENDMENTS
 from ..util import Report, read, sha256
@@ -36,25 +41,45 @@ def check_approvals(c: Change, require_signed: bool = False, require_hardware: b
 
 
 def _check_chain(c: Change, links: list[Link], rep: Report, require_signed: bool, require_hardware: bool) -> Said:
+    about = About(c.id, c.state["change_uid"], root_commits(c.ws), c.state["mode"] == "signed" or require_signed)
+    out = check_chain(c.dir, about, links, rep, require_hardware)
+    for x, s in out:
+        if s.linked and s.linked.project != c.ws.name:
+            rep.err("approvals", f"{x.name}: it was signed in the project '{s.linked.project}', and this is '{c.ws.name}'")
+        elif c.ws.linked and not s.linked:
+            rep.err("approvals", f"{x.name}: it doesn't say which state of the design it builds")
+    return out
+
+
+class About(NamedTuple):
+    """What the statements in a folder must be about."""
+
+    change: str
+    uid: str
+    roots: set[str]                     # the repositories that they may come from
+    signed: bool                        # must all be signed?
+
+
+def check_chain(change: Path, about: About, links: list[Link], rep: Report, require_hardware: bool) -> Said:
     """The statements that hold: numbered without gaps, linked, about this change, and signed by the person they name."""
     known = {x.file for x in links} | {sig_file(x.file) for x in links}
-    folder = c.p("approvals")
+    folder = change / "approvals"
     for f in sorted(folder.iterdir()) if folder.is_dir() else []:
         if f not in known:
-            rep.err("approvals", f"unexpected file {c.rel(f)}")
+            rep.err("approvals", f"unexpected file {f.relative_to(change).as_posix()}")
     signers = signers_file()
     if signers is None and any(x.signed for x in links):
         rep.err("approvals", "can't check the signatures: there is no list of approvers (see `approvers check`)")
         return []
     out: Said = []
-    prev, roots, loosened, any_signed = None, root_commits(c.ws), False, False
+    prev, roots, loosened, any_signed = None, about.roots, False, False
     for k, x in enumerate(links, 1):
         s, problems = x.said, [x.problem] if x.problem else []
         if s:
             problems += [f"its {what} is wrong" for what, bad in (
                 ("number", s.seq != x.seq), ("link to the previous statement", s.prev != prev),
                 ("name", NAME_RE.fullmatch(x.file.name)[2] != s.action),        # type: ignore[index]
-                ("change", (s.change, s.change_uid) != (c.id, c.state["change_uid"])),
+                ("change", (s.change, s.change_uid) != (about.change, about.uid)),
                 ("repository", bool(roots) and s.repo not in roots)) if bad]
             if s.settings.mode == "signed" or x.signed:
                 any_signed = True
@@ -64,7 +89,7 @@ def _check_chain(c: Change, links: list[Link], rep: Report, require_signed: bool
                 key = m[1] if (m := re.search(r"with (\S+) key", msg)) else ""
                 if holds and require_hardware and not key.upper().endswith("-SK"):
                     problems.append(f"it is signed with a {key or 'unknown'} key, not one that is hardware-backed (sk)")
-            elif require_signed or c.state["mode"] == "signed" or (any_signed and not loosened):
+            elif about.signed or (any_signed and not loosened):
                 problems.append("it is not signed")
             loosened |= s.action == "mode" and s.verdict == "approved"
         if x.seq != k:
@@ -97,6 +122,7 @@ def _check_design(c: Change, ok: Said, rep: Report) -> None:
     a, rounds = c.state["approval"], len(c.state["amendments"])
     designs = [(x, s) for x, s in ok if s.design]
     last, s = designs[-1] if designs else (None, None)
+    _check_replaced(c, s, rep)
     if not a:
         if last and s and s.design and s.design.amendments == rounds:
             rep.err("change.json", f"the approval of the design is gone, but {last.name} holds it: restore it from Git")
@@ -115,10 +141,21 @@ def _check_design(c: Change, ok: Said, rep: Report) -> None:
         return
     d = s.model_dump()
     _differs(rep, "the approval of the design", last.name, {
-        **{k: (a[k], d["design"][k]) for k in ("lock", "base", "requirements", "plan", "row", "early")},
+        **{k: (a[k], d["design"][k]) for k in ("lock", "base", "requirements", "plan", "row", "early", "rework", "items", "places")},
         "by": (a["by"], s.name), "at": (a["at"], s.at), "appetite": (a["appetite"], s.settings.appetite),
         "amendments": (rounds, s.design.amendments), "track": (c.track, s.settings.track), "kind": (c.kind, s.settings.kind),
         "skip_specs": (c.state["skip_specs"], s.settings.skip_specs)})
+
+
+def _check_replaced(c: Change, s: Statement | None, rep: Report) -> None:
+    """The text that the signed design took the place of: a drop puts it back, and what the change does is read from it."""
+    want = s.design.replaced if s and s.design else None
+    if file_digest(c) != want:
+        rep.err(FILE, "isn't what the last signed design covers; only the script writes it: restore it from Git")
+    elif want and c.state["approval"] and c.state["approval"]["status"] == "approved" and not lock_drift(c) and (r := read_replaced(c.dir)):
+        signed = {(x.page, x.block.key): "" if x.block.change == "removed" else x.block.fingerprint for x in load_record(c).changes}
+        if signed != {(w.page, w.key): w.put for w in r.blocks}:
+            rep.err(FILE, "doesn't name the blocks of section 8: restore it from Git")
 
 
 def _says_last(text: str, part: str) -> bool:
@@ -156,6 +193,8 @@ def _check_sprints(c: Change, ok: Said, rep: Report) -> None:
         covered = covered_by_sprint([y for _, y in ok], int(n))
         if now is not None and (moved := sorted(r for r, h in covered.items() if now.get(r) != h)):
             rep.err("approvals", f"{', '.join(moved)} changed after sprint {n}, which covers it, was signed: run that sprint again")
+        if moved := outdated(c, [y for _, y in ok], int(n)):
+            rep.err("approvals", f"{', '.join(moved)} changed after sprint {n}, which builds it, was signed: run that sprint again")
 
 
 def _check_requests(c: Change, ok: Said, rep: Report) -> None:
@@ -211,7 +250,7 @@ def _check_rest(c: Change, ok: Said, rep: Report) -> None:
         if s and ((kept["by"], kept["at"]) != (s.name, s.at) or kept.get("reason", s.reason) != s.reason):
             rep.err("change.json", f"its {what} doesn't say what {kept['statement']} says: it was edited by hand")
     answers = [(x, s.sprint.answer) for x, s in ok if s.sprint and s.sprint.answer]
-    f = record_path(c.ws, c.id)
+    f = record_file(c)
     if answers and c.state["sprints"].get("1", {}).get("status") == "signed-off" and f.is_file() and answer_digest(read(f)) != answers[-1][1]:
         rep.err("record", f"its Answer differs from what {answers[-1][0].name} covers: restore it from Git")
     noted = "\n".join(text for _, kind, _, text in entries(c) if kind == "accepted")

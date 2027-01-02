@@ -79,7 +79,7 @@ class Roadmaps(Case):
         p = self.p
         planned(p, "the-plan", roadmap(milestone("m1", row("base"), row("next", needs="base"))))
         said = self.dropped("base")
-        self.assertIn("specmaker/roadmap.md", said)                       # the commit has the row too
+        self.assertIn("docs/design docs/index.md", said)                    # the commit has the row too
         planned(p, "less", roadmap(milestone("m1", row("next"))))
         p.run("audit", "--allow-unsigned")
 
@@ -98,7 +98,7 @@ class Roadmaps(Case):
     def test_a_roadmap_change_is_no_feature_of_its_own(self) -> None:
         p = self.p
         p.run("new", "export", "--kind", "roadmap")
-        p.write("specmaker/roadmap.md", roadmap(milestone("m1", row("export"), row("export-mail", needs="export"))))
+        p.write("docs/design/roadmap.md", roadmap(milestone("m1", row("export"), row("export-mail", needs="export"))))
         record(p, "export", base={**WHY, 3: challenge("export", "export-mail")})
         reviews(p, "export")
         self.assertIn("'export' is this change, and also a feature in the table", self.out("ask", "export", "design", ok=False))
@@ -140,7 +140,7 @@ class Roadmaps(Case):
         p = self.p
         planned(p, "the-plan", SPIKED, archive=False)
         p.run("new", "extra")
-        f = p.tmp / "specmaker/roadmap.md"
+        f = p.tmp / "docs/design/roadmap.md"
         f.write_text(f.read_text() + milestone("m2", row("extra")))
         commit(p)
         p.run("audit", "--allow-unsigned")
@@ -159,7 +159,7 @@ class Roadmaps(Case):
         for end in (("set", "plan-a", "kind", "code"), ("archive", "plan-b", "--dropped", "no")):
             cid = end[1]
             p.run("new", cid, "--kind", "roadmap")
-            p.write("specmaker/roadmap.md", SPIKED)
+            p.write("docs/design/roadmap.md", SPIKED)
             commit(p)
             self.assertIn("edits that nobody signed: spike-parser (new), import (new), roles (new)", self.out(*end, ok=True))
 
@@ -178,12 +178,12 @@ class Roadmaps(Case):
     def test_what_was_kept_survives_a_later_signature(self) -> None:
         p = self.p
         p.run("new", "the-plan", "--kind", "roadmap")
-        p.write("specmaker/roadmap.md", SPIKED)
+        p.write("docs/design/roadmap.md", SPIKED)
         record(p, "the-plan", base={**WHY, 3: challenge("spike-parser", "import", "roles")})
         n = reviews(p, "the-plan")
         v = json.loads((p.change("the-plan") / f"reviews/design-r{n}.json").read_text())
         p.write(f"specmaker/changes/the-plan/reviews/accredit-r{n}-challenger.md",
-                report(v["fingerprint"], (), findings="### G1 [Major] Import may wait\n- Evidence: record#3"))
+                report(v["fingerprint"], (), findings="### G1 [Major] Import may wait\n- Evidence: doc:record#3\n- Breaks: G1"))
         p.run("ledger", "the-plan", "--kind", "kept", "--ref", f"accredit-r{n}-challenger#G1", "the auditors want it")
         sign(p, "design", cid="the-plan")
         p.run("archive", "the-plan")
@@ -262,15 +262,23 @@ class Answers(Case):
         planned(p, "the-plan", SPIKED)              # archived on this branch, and not on main yet
         spike(p)
         answered(p)
-        page = p.tmp / "docs/design/areas/identity/session.md"
+        page = p.tmp / "docs/design/app/identity/session.md"
         before = page.read_text()
         page.write_text(before.replace("SHALL", "MAY", 1))
         commit(p, "answer")
         verify_sprint(p, cid="spike-parser")
-        says = "a spike changes no product code and no page of the design: revert docs/design/areas/identity/session.md"
+        says = "a spike changes no product code and no page of the design: revert docs/design/app/identity/session.md"
         self.assertIn(says, self.ask_spike(ok=False))
         page.write_text(before)
         commit(p, "back")
+        pm = p.tmp / "specmaker/project.md"
+        kept = pm.read_text()
+        pm.write_text(kept.replace("\n## Shared Paths\n", "\n## Shared Paths\n\n- `ci`\n"))
+        commit(p, "a shared path")
+        verify_sprint(p, cid="spike-parser")
+        self.assertIn("revert specmaker/project.md (shared paths)", self.ask_spike(ok=False))
+        pm.write_text(kept)
+        commit(p, "back again")
         p.sh("git checkout -q main")                # what a teammate edits on main is not the spike's
         page.write_text(before.replace("SHALL", "MUST", 1))
         commit(p, "main")
@@ -285,7 +293,7 @@ class Answers(Case):
         p = self.p
         spike(p, experiment=EXPERIMENT.replace("| import |", "| roles |"))
         p.run("new", "roles", "--track", "lite")
-        f = p.tmp / "specmaker/roadmap.md"
+        f = p.tmp / "docs/design/roadmap.md"
         f.write_text(f.read_text().rstrip("\n") + "\n" + row("roles"))
         answered(p, said="loads")
         commit(p, "answer")

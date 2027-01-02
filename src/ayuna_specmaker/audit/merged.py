@@ -9,7 +9,9 @@ from ..approvals.statement import approved, read_statement, signed_code
 from ..git.compare import Signed, altered_on_main, differ, in_order, is_code, latest
 from ..git.history import blobs, some_files
 from ..git.states import Content
-from ..model.blocks import README
+from ..linked.copy import FILE
+from ..model.blocks import INDEX
+from ..model.layout10 import README, read_old
 from ..model.master import is_master_page
 from ..model.oldrecords import load_old
 from ..model.workspace import Change
@@ -28,7 +30,8 @@ class OnMain(NamedTuple):
     behind: bool = False                # this checkout lacks commits of main, and with them signatures
 
 
-STATEMENT_RE = re.compile(r"/(?:changes/|archive/\d{4}-\d\d-\d\d-)([^/]+)/approvals/\d{3}-[a-z]+\.json$")
+# what came from another repository into the copy of a design is no statement of this project, and goes when the copy doesn't need it
+STATEMENT_RE = re.compile(r"(?<!/design)/(?:changes/|archive/\d{4}-\d\d-\d\d-|completions/[^/]+/)([^/]+)/approvals/\d{3}-[a-z]+\.json$")
 
 
 def _former(p: Project, now: set[str]) -> str:
@@ -115,12 +118,17 @@ def _today(p: Project, last: dict[str, Content | None]) -> OnMain:
 
 def adopted(p: Project) -> str:
     """The first commit on main with a 1.0 workspace."""
-    names = [f"{p.ws.folder}/project.md", f"docs/design/{README}"]
+    names = [f"{p.ws.folder}/project.md", f"docs/design/{INDEX}", f"docs/design/{README}"]
+    if p.ws.linked:
+        return next(iter(p.repo.run("log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--format=%H", "--no-patch", p.main, "--",
+                                    f":(literal){p.ws.folder}/design/{FILE}").split()), "")
     for commit in p.repo.run("log", "--first-parent", "--diff-merges=first-parent", "--reverse", "--format=%H", "--no-patch",
                              p.main, "--", *(f":(literal){x}" for x in names)).split():
         there = some_files(p.repo, commit, names)
-        if len(there) == 2 and is_master_page(blobs(p.repo, [there[names[1]].id])[there[names[1]].id].decode("utf-8", "replace")):
-            return commit
+        for x in names[1:] if names[0] in there else ():
+            text = blobs(p.repo, [there[x].id])[there[x].id].decode("utf-8", "replace") if x in there else ""
+            if is_master_page(text) if x == names[1] else text and read_old(README, text)[0].blocks and not read_old(README, text)[1]:
+                return commit
     return ""
 
 

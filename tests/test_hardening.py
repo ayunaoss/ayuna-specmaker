@@ -186,7 +186,7 @@ class IntegrityGuards(unittest.TestCase):
         p = self.p
         write_area(p, "docs/one", "ONE")
         docs_to_retro(p, "more", NO_TOPICS + on_page("docs/one", requirement("ONE-02")))
-        page = p.tmp / "docs/design/areas/docs/one.md"
+        page = p.tmp / "docs/design/app/docs/one.md"
         page.write_text(page.read_text() + "\n# Appendix: compliance notes\n\nRetention is 30 days.\n")
         before = page.read_text()
         self.assertIn("'Retention is 30 days.' is in no block", p.run("archive", "more", ok=False).stdout)

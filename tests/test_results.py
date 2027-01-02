@@ -39,7 +39,7 @@ class RealTools(unittest.TestCase):
 
     def outcomes(self, pattern: str) -> tuple:
         r = read_results(DATA, pattern, NEW)
-        self.assertEqual((r.old, r.problems), ([], []))
+        self.assertEqual((r.old, [x[:16] for x in r.problems]), ([], ["3 test(s) failed"]))
         return tuple(scenario_outcomes(self.IDS, r.cases).values())
 
     def but(self, **changed: str) -> tuple:
@@ -92,7 +92,7 @@ class Reading(unittest.TestCase):
         os.utime(again, ns=(1, again.stat().st_mtime_ns + 1))         # the same content, written by the new run
         shutil.copy2(DATA / "maven-export.xml", self.tmp / "TEST-new.xml")      # new here, even with an older time
         r = read_results(self.tmp, "TEST-*.xml", before)
-        self.assertEqual((r.old, r.problems), (["TEST-old.xml"], []))
+        self.assertEqual((r.old, [x[:16] for x in r.problems]), (["TEST-old.xml"], ["3 test(s) failed"]))
         self.assertEqual(scenario_outcomes(["EXP-01.11", "EXP-01.6", "EXP-01.1"], r.cases),
                          {"EXP-01.11": "missing", "EXP-01.6": "failed", "EXP-01.1": "passed"})
         self.assertEqual(read_results(self.tmp, "none.xml", NEW).problems, ["the run wrote no results to none.xml" + LINKS])

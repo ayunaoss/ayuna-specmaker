@@ -8,18 +8,18 @@ The setup itself is yours: `specmaker init --tools ...` ([your project](setup.md
 
 ```text
 .agents/skills/specmaker/SKILL.md, AGENTS.md, and the command rules of your tools
+docs/index.md, zensical.toml      <- a website of your design
 docs/design/
-  README.md      <- the master design: how the system is now, and the list of its pages
+  index.md       <- the master design: how the system is now, and the list of its components
   decisions/     <- one decision record per change: why it is so
 specmaker/
   project.md     <- charter template, with the version line and the tools
   changes/  archive/
 ```
 
-The **master design** in `docs/design/` describes the system as built. Each
-capability gets its page under `areas/`, and `components.md` holds the optional
-system map ([system map](system-map.md)). Nobody edits these pages by hand: a change proposes the exact new text
-in its record, you approve it, and `archive` copies it in. `specmaker guide page-format` prints
+The **master design** in `docs/design/` describes the system as you signed it, and marks what isn't built yet. Each part of it, a *component*, gets a folder there, with one
+page for each thing it does ([components](system-map.md)). The first change makes the first folder. Nobody edits these pages by hand: a change proposes the exact new text
+in its record, you sign it, and the signature copies it in. `specmaker guide page-format` prints
 the format.
 If `docs/design/` already holds other files, `init` lists them and stops: move
 them elsewhere first.
@@ -69,8 +69,15 @@ After `ignores` comes the scanner's own list of weaknesses that you tolerate, if
 such a file, and the file must be in Git. Each new line in it needs your acceptance by name when you sign. Without a
 `security` gate you accept that gap in each sprint (`--accept security:no-gate "<reason>"`), and `doctor` reminds you.
 
-**A gate marked `(always)`** runs in every sprint, also when a [system map](system-map.md) would leave it out:
+**A gate marked `(always)`** runs in every sprint, also when no file of the project itself changed:
 ``- guard (always): `<command>` ``.
+
+**A failed test fails its gate,** also when the command itself says that all is well (exit code 0). Some tools do that, for example with
+an option that ignores failures. The output names the tests: `2 test(s) failed: ...`.
+
+**With several components,** each can have gates of its own, after these, under a heading with its name, or that of its [implementation](system-map.md#when-a-component-isnt-simply-one-folder). Files that belong to no
+component are listed under `## Shared Paths`. [Components](system-map.md) shows both. Edit these two in a pull request of their own; `audit` refuses them beside other work. You edit them directly, like everything in this
+file, and `audit` lists the edit.
 
 ## Approvers and signing keys
 
@@ -149,11 +156,14 @@ adds or changes. Tell whoever looks after CI, because CI has its own list.
 `SPECMAKER_SIGNING_KEY` selects the private key used to sign. Without it, `sign` takes the key that
 `approvers add` made, then `git config user.signingkey`, then the usual ones in `~/.ssh`.
 
+**`## Projects`** holds the URL of the repository, `- Repository: <URL>`. It is mandatory, and `init` asks for it
+([every repository says where it is](repositories.md#every-repository-says-where-it-is)).
+
 Also fill in **Spec Areas** (one requirement-ID prefix per capability, such as
-`- SESS: identity/session`), **Review Policy** and **Approvers**. See the filled
+`- SESS: notes-api/identity/session`), **Review Policy** and **Approvers**. See the filled
 example: [`examples/acme-notes/specmaker/project.md`](https://github.com/ayunaoss/ayuna-specmaker/blob/main/examples/acme-notes/specmaker/project.md).
 
-Commit `docs/design/` and `specmaker/`. They are meant to live in the repository
+Commit `docs/`, `zensical.toml` and `specmaker/`. They are meant to live in the repository
 next to the code.
 
 **Naming.** Every phase names things by the specmaker naming guide (`specmaker guide naming`):
@@ -196,7 +206,7 @@ a `Main branch` that doesn't exist is an error.
 | `Sprint capacity` | Points | 8 | The most a sprint may hold; 5 on lite. A backlog may state less |
 | `Main branch` | A branch | Found by itself | Only needed if it can't be found, or if CI finds another one. It wins over what is found |
 
-**Fixed, on purpose:** two re-review rounds, 3 failed attempts at one problem, 6 hours of work on a story, three amendments
+**Fixed, on purpose:** three rounds for a review (a fourth only when you say so), 3 failed attempts at one problem, 6 hours of work on a story, three amendments
 per change, and no new wishes during a sprint. The guides build on these numbers, and each of them ends in a question to
 you, never in a dead end.
 
@@ -214,8 +224,8 @@ In `project.md`:
 
 The agent then advances through phase gates on its own whenever the script's
 checks pass: ideate → propose, propose → accredit, accredit → scrum, and from one
-sprint to the next. It still stops for **your decisions**: the design with its plan, each
-sprint, change requests, rewinds and dropping a change. Keep `Human gates: signed` with
+sprint to the next. It also starts reviews without asking. It still stops for **your decisions**: the design with its plan, each
+sprint, a fix that changes what the design promises, a fourth review round, change requests, rewinds and dropping a change. Keep `Human gates: signed` with
 autopilot: the stop then needs a signature, not just the model obeying a rule.
 
 **Non-interactive runs** (`opencode run`, CI): the agent cannot ask anything.

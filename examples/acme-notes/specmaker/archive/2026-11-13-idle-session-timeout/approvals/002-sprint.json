@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "line": "1.0",
-  "release": "1.0.1",
+  "line": "1.1",
+  "release": "1.1.0",
   "seq": 2,
-  "prev": "d50245184f95ea9f796fed156b78e1d998420831e333494ef26925cef9a9e9e6",
-  "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
+  "prev": "4e39530d068039af250408b29c18118e10a9c669988d5b7016d3f0e687817fbb",
+  "repo": "18701ce30844aea897befed952dffb630370b233",
   "change": "idle-session-timeout",
-  "change_uid": "99a209f1c89740f890f21b0dde776c06",
+  "change_uid": "de49f46e6d1042808658c10c7f0dfa41",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -18,8 +18,8 @@
     "appetite": 3
   },
   "ledger": {
-    "size": 1438,
-    "sha256": "1a7c392a788b45cbce12a9c68488234e8e125012f227df690991d3d0089d731c"
+    "size": 1552,
+    "sha256": "544c784536a083f25bc0fa721495847ad36df05a095ba52e07eeae2a373c5158"
   },
   "action": "sprint",
   "verdict": "approved",
@@ -38,10 +38,10 @@
     }
   ],
   "files": {
-    "reviews/instructions/sprint-01-verification.md": "180f5fdd7e5e4064ff2614d3280ff01a30f8fd083d62606351eacbfa7846f8b0",
-    "reviews/sprint-01-gates.json": "512100e0fcdf4922ee6dc392967242077a401408614d61c155115300cc9ccd52",
+    "reviews/instructions/sprint-01-verification.md": "7e3e673c41303f7b10fa5a8d269efd941f86b37e23a8bb8493b4daca167ecde3",
+    "reviews/sprint-01-gates.json": "0077ff126d93f730dc638f58cd370dab9839c4578ade1a2f1446330bc0c67e61",
     "reviews/sprint-01-trace.md": "be478065bfce9fe026f60659536caeb5f12b1d0132e7e121352eeba96185b4fa",
-    "reviews/sprint-01-verification.md": "4e2948bcaf1fe3e76210c8e0503d3ffdcc5232950abb055cdc591ad0ce38c794",
+    "reviews/sprint-01-verification.md": "644e82e7de940d10fe91d526980921c0f619be1bf59066410389d6842eb4d777",
     "sprints/sprint-01.md": "c382420c7d5507d2ade4ec75f389a0389aa315eeec00d1ecc605358347410e37"
   },
   "design": null,
@@ -49,7 +49,7 @@
     "n": 1,
     "run": 1,
     "began": {
-      "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+      "commit": "e530635589445e83e150973fd63bfa342d579c25",
       "on_main": false,
       "sprint_on_main": false,
       "ahead": {}
@@ -78,7 +78,20 @@
     },
     "answer": null,
     "departures": [],
-    "early": {}
+    "early": {},
+    "items": {
+      "S3": {
+        "D2": "fe42860c52585f1c4d283fec3be90e4a32e74a2596cc4973756c499c95ffb1f4",
+        "index.md Cross-cutting": "6d755bbc7c37fd0ea8ef0875d3a748ffb3ebd74b60049cf1a27c95558d5493ee"
+      },
+      "S1": {
+        "D1": "e48aad60c02d1521e45097f1c809572a7c6d84247ef0401fff16e53a5498e4ea",
+        "D3": "3a1daf2803c800f62a3732140dd4f51d11dfed0da09fd3323141ba06cdb45eaf",
+        "SESS-02": "2113962f95050aaac47aa66a71c10c1b1c4a925d71d90f1c1269d6a7b14c5dfb",
+        "notes-api/identity/session Data": "895488747e0af846bfb9227f0097a87522af60f5d90928fb2b212458d12299bb",
+        "notes-api/identity/session Flows and errors": "b3e8ae293cac92c4ba21b57c79996e1c16f9b70b2356d6fb0b1d69b73e8de011"
+      }
+    }
   },
   "roadmap": null,
   "request": null,
@@ -94,8 +107,8 @@
     },
     "src/notes/session.py": {
       "mode": "100644",
-      "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
-      "sha256": "134da0927c5ecada64d6668fe515b3245281a186f223f133e02c01d3f68b9129"
+      "id": "e6bf84f119c7ece3d96643d6770d2f86851aa19a",
+      "sha256": "3b98059cbabebda2b42e30f54a85251bb8023bbe24351785571754d3f2aec496"
     },
     "tests/test_session.py": {
       "mode": "100644",
@@ -104,7 +117,7 @@
     }
   },
   "start": {
-    "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+    "commit": "e530635589445e83e150973fd63bfa342d579c25",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {
@@ -115,7 +128,7 @@
       },
       "src/notes/session.py": {
         "mode": "100644",
-        "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
+        "id": "e6bf84f119c7ece3d96643d6770d2f86851aa19a",
         "sha256": null
       },
       "tests/test_session.py": {
@@ -124,5 +137,6 @@
         "sha256": null
       }
     }
-  }
+  },
+  "linked": null
 }

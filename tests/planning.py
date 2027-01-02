@@ -26,11 +26,11 @@ def roadmap(*milestones: str) -> str:
 
 
 def plan(p: Project, text: str) -> None:
-    p.write("specmaker/roadmap.md", text)
+    p.write("docs/design/roadmap.md", text)
 
 
 def set_row(p: Project, name: str, new: str) -> None:
-    f = p.tmp / "specmaker/roadmap.md"
+    f = p.tmp / "docs/design/roadmap.md"
     f.write_text(re.sub(rf"(?m)^\| {re.escape(name)} \|.*\n", lambda _: new, f.read_text()))
 
 

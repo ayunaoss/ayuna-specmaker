@@ -42,7 +42,7 @@ class Day(dt.date):
 
 OLD_SESSION = '''"""Session store for Acme Notes.
 
-Implements identity/session: SESS-01 (creation), SESS-02 (validity).
+Implements notes-api/identity/session: SESS-01 (creation), SESS-02 (validity).
 """
 
 import secrets
@@ -176,10 +176,12 @@ def baseline(s: Story) -> None:
     s.write("tests/test_session.py", tests.rstrip().replace("\nif __name__", "\n\nif __name__") + "\n")
     s.commit("Acme Notes")
     s.at(2, 11, month=10)
-    s.run("init", "--tools", "opencode", say="y\n" * 9)
+    s.run("init", "--tools", "opencode", "--repository", "https://git.example.com/acme/notes.git", say="y\n" * 9)
     rules = "\n".join(ln for ln in s.text("specmaker/project.md").splitlines() if "(retro idle-session-timeout)" not in ln)
     rules = re.sub(r"(?s)\n## Specmaker\n.*?(?=\n## |\Z)", "", rules)       # `init` has just written this part
     s.write("specmaker/project.md", rules.rstrip() + "\n\n" + s.setup() + "\n")
+    s.write("docs/index.md", s.text("docs/index.md").split("<!-- specmaker:start -->")[0]
+            + "<!-- specmaker:start -->" + (s.w / "docs/index.md").read_text().split("<!-- specmaker:start -->")[1])
     s.run("update", say="y\n" * 9)              # decisions are unsigned here, which changes one command rule
     s.commit("specmaker: workspace")
     s.sh("git", "checkout", "-qb", BASE)
@@ -207,6 +209,7 @@ LEDGER = [
     ("declined", "accredit-r2-consistency#G1", "The same finding as accredit-r2-comprehension#G1, with the same reason (L-005)."),
     ("answer", "accredit-r2-comprehension#Q1", ("Yes: the HTTP layer forwards SessionExpired.reason verbatim into the 401 body "
      "(src/notes/http.py in the main product; not part of this example).")),
+    ("answer", "accredit-r2-comprehension#paraphrase", "Yes, that is what I meant."),
 ]
 
 
@@ -230,7 +233,7 @@ def idle(s: Story) -> None:
     s.run("phase", IDLE, "accredit")
     s.review(IDLE, "accredit-r2-comprehension.md")
     s.at(6, 15, 30)
-    ledger(s, 4, 5, 6)
+    ledger(s, 4, 5, 6, 7)
     s.run("phase", IDLE, "scrum")
     s.file(IDLE, "backlog.md", lambda t: t.replace("- [x]", "- [ ]"))
     s.at(6, 18, 20)

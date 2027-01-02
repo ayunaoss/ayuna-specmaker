@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 
+from ..checks.verifier import code_line, verification_verdict, verifier_findings
 from ..model.backlog import parse_backlog
 from ..model.workspace import Change, Workspace, active_sprint, append_ledger
 from ..sizing import (
@@ -30,6 +31,22 @@ def refuse_if_stopped(c: Change, sprint: dict, target: str) -> None:
     for k, why in stopped_work(sprint):
         if k == target:
             die(stop_message(c.id, k, why), code=1)
+
+
+def count_verifier(c: Change, sprint: dict, n: int, mark: str) -> None:
+    """A report with a Blocker or a Major, and code that changed after it: that was a failed attempt. Each report counts once.
+    A Major that the user accepts ends in the signature of the sprint, so one that is still here wasn't accepted."""
+    f = c.verification_file(n)
+    text = read(f) if f.is_file() else ""
+    w = sprint["work"].setdefault("verifier", {})
+    found = [*verifier_findings(text, "blocker"), *verifier_findings(text, "major")]
+    if not (found or verification_verdict(text) == "FAIL") or code_line(text) in ("", mark) or f.name in (w.get("counted") or []):
+        return
+    was, what = w.get("stopped"), f"{f.name}: {'; '.join(found) or 'FAIL'}"
+    w["counted"] = [*(w.get("counted") or []), f.name]
+    note_failure(w, what, None)
+    append_ledger(c, "attempt", f"verifier failed, and the code changed after it: {what}", "verifier")
+    note_stop(c, "verifier", was, w.get("stopped"))
 
 
 def finished_stories(c: Change) -> list[str]:
@@ -60,8 +77,8 @@ def cmd_attempt(a: argparse.Namespace) -> int:
     if a.resume is not None:
         if not note:
             die("--resume needs what the user decided")
-        all_work[a.target] = {"started": now(), "resumed": (w.get("resumed") or 0) + 1}
-        lid = append_ledger(c, "decision", f"{a.target} resumed after {w.get('stopped') or 'a pause'}: {note}", a.target)
+        all_work[a.target] = {"started": now(), "resumed": (w.get("resumed") or 0) + 1, "counted": w.get("counted") or []}
+        lid = append_ledger(c, "resumed", f"{a.target} resumed after {w.get('stopped') or 'a pause'}: {note}", a.target)
         c.save()
         print(f"{a.target}: counts start again ({lid})")
         return 0
@@ -76,6 +93,8 @@ def cmd_attempt(a: argparse.Namespace) -> int:
             if not note:
                 die("--failed needs what was tried and what still fails")
             note_failure(w, note, story_hours(c) if story else None)
+            if a.target == "verifier" and (f := c.verification_file(int(n))).is_file():      # `gates` doesn't count it again
+                w["counted"] = [*(w.get("counted") or []), f.name]
         elif story:
             note_time(w, story_hours(c))
         if a.wait is None:

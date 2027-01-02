@@ -6,17 +6,18 @@
    Never describe the whole system in one go.
 3. Run `new baseline-<capability> --track lite --kind docs`.
 4. Fill the record. In section 8, add requirements that describe **current**
-   behaviour, each citing the code that proves it
-   (`<!-- code:src/auth/session.ts:42 -->`), and the data, interfaces and flows
+   behaviour, each with the line of the code that does it
+   (`<!-- code:src/auth/session.ts:42 -->`; `check` refuses one without), and the data, interfaces and flows
    worth knowing. Sections 5 and 7 are left out.
-5. In a repository of several parts, describe them the same way in
-   `components.md` (`guide system-map`); a change that adds no requirement needs
-   `set <id> skip_specs true`.
+5. The first change for a part also adds its component: the page
+   `<component>/index.md` (`guide system-map-page`). One program is one component
+   with `Path: .`.
 6. Review it (accredit guide). The person who signs confirms that the behaviour is real.
+   The signature puts the pages into `docs/design/`.
 7. Go `phase <id> retro` (a docs-only change skips scrum and sprint), write a
    short `retro.md` (retro guide), then archive.
    Put scenario IDs into the names of existing tests over time.
-8. When every area has its page, remove the block "Everything else" under Not
+8. When every capability has its page, remove the block "Everything else" under Not
    covered yet in the last of these changes.
 
 ## Starting again without `specmaker/`

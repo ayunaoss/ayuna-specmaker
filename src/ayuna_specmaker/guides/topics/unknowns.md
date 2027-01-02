@@ -23,10 +23,10 @@ Section 4 of the record (Unknowns and risks) holds one table:
 
 | Class | When | Settled by | Last column |
 |---|---|---|---|
-| resolve | Someone or something already knows: code, docs, a person | Reading or asking, now | The answer and its source (ledger L-NNN, file, person) |
+| resolve | Someone or something already knows: code, docs, a person | Reading or asking, now | The answer, and `Source: <file, URL, L-NNN or person>` |
 | probe | An experiment can answer it in about an hour | A time-boxed probe, before the review | The answer; the note is `probes/U<n>-<slug>.md` |
 | spike | It needs real work: a library in practice, infrastructure, load, a vendor | A change of kind `spike` that comes first (`guide spikes`) | The name of the spike, and what it found |
-| assume | Being wrong is cheap, or cannot be tested in this change | Nothing now; a tripwire watches it | The assumption and its tripwire: what shows it is wrong, and who watches |
+| assume | Being wrong is cheap, or cannot be tested in this change | Nothing now; a tripwire watches it | The assumption, and `Tripwire: <what shows it is wrong, and who watches>` |
 
 No unknowns at all is a claim: replace the table with
 `None - <why you are sure>`. `check` accepts only that form, and reviewers

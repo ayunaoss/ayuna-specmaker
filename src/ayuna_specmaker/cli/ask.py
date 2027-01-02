@@ -17,8 +17,10 @@ from ..asks.rewind import prepare_rewind
 from ..asks.sprint import prepare_sprint
 from ..evidence.code import open_repo, uncommitted
 from ..git.states import NoComparison, Repo
+from ..model.seen import remember
 from ..model.state import first_problem
 from ..model.workspace import Change, Workspace
+from ..system.repositories import not_shared
 from ..util import die, now
 
 KINDS: dict[str, Callable[[Change, Ask, Repo], Prepared]] = {
@@ -44,6 +46,7 @@ def prepare(c: Change, ask: Ask) -> tuple[Prepared, Repo]:
 
 def cmd_ask(a: argparse.Namespace) -> int:
     c = Workspace.locate(a.root).change(a.id)
+    remember(c)
     given = {k: v for k, v in vars(a).items() if k in Ask.model_fields and v is not None}
     given |= {"accept": read_accepts(getattr(a, "accept", None), a.action), "reason": " ".join((a.reason or "").split()),
               "at": now(), "requests": [x.strip().upper() for x in getattr(a, "requests", None) or [] if x.strip()]}
@@ -57,16 +60,16 @@ def cmd_ask(a: argparse.Namespace) -> int:
         print(f"note: only committed code is looked at and signed; not committed: {', '.join(open_files[:5])}")
     if not p.report.ok:
         return 1
-    show(p)
+    show(c.ws, p)
     write_pending(c, ask)
     print(f"waiting in {pending_file(c).relative_to(c.ws.project)}: a person runs `specmaker sign {c.id}`"
           + ("" if mode_of(c) == "signed" else ", or, because this change is unsigned, answers in chat"))
     return 0
 
 
-def show(p: Prepared) -> None:
+def show(ws: Workspace, p: Prepared) -> None:
     print(f"\nTo decide: {p.what}")
-    for line in p.show:
+    for line in (*p.show, *filter(None, [not_shared(ws)])):
         print(f"  {line}")
     for label, cmd in p.to_read:
         print(f"  a person reads the code of {label}: {cmd}")

@@ -40,7 +40,11 @@
 <!-- At most 500 words. For a change of something that exists: requirements and scenarios that change, components,
      contracts and files affected (paths in backticks), who needs a migration or a notice, decisions and open changes
      it touches, and what behaves today but isn't in the master. The user confirms it before anything else is written.
-     Otherwise: none, because ... When something existing is touched, add "### Must keep working":
+     Otherwise: none, because ... When something existing is touched, add the rows that `impact <id>` prints:
+| Component | Implementation | Because | Outcome | What, or why not |
+|---|---|---|---|---|
+| lib-a | libs/lib-a | why it is concerned | rework, or not affected | the stories, or code:<path>:<line> that shows it |
+     and "### Must keep working":
 - AUTH-01.1: why, or - `exact name of a test`: why -->
 
 ## 3. Challenge
@@ -117,8 +121,8 @@ Contradictions:
 New dependencies or services:
 
 <!-- For each one, checked before it is chosen (what can't be confirmed is an unknown):
-| Dependency | Source | Known weaknesses | Licence | Reach | Pinning | Checked on |
-|---|---|---|---|---|---|---| -->
+| Dependency | Source | Known weaknesses | Maintenance | Compared with | Licence | Reach | Pinning | Checked on |
+|---|---|---|---|---|---|---|---|---| -->
 
 Touches login, secrets, personal data or payments:
 
@@ -157,13 +161,13 @@ Touches login, secrets, personal data or payments:
 
 ## 8. Changes to the design
 
-<!-- The exact new text for the pages in docs/design/; archive copies it word for word. Format: `guide page-format`.
+<!-- The exact new text for the pages in docs/design/; the signature copies it word for word. Format: `guide page-format`.
      Answer six topics: structure, data, interfaces, flows and errors, cross-cutting, technology and deployment.
      It lists what each covers (constraints, failure modes, security, performance, exact values...).
      A topic without a block gets a line here, before the first page:
 - Data: N/A: <reason>
 
-## Page: areas/<capability>.md
+## Page: <component>/<capability>.md
 
 ## Requirements
 

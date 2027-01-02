@@ -1,8 +1,8 @@
 # The roadmap and spikes
 
-When an idea takes several changes, or one change needs another, `specmaker/roadmap.md`
+When an idea takes several changes, or one change needs another, `docs/design/roadmap.md`
 says what is built and in which order. A milestone is the epic, and each row a feature:
-one change. It works with or without a system map.
+one change.
 
 ```text
 /specmaker we want to import files from customers: large ones too, with a report
@@ -41,8 +41,8 @@ flowchart LR
 ```
 
 **Order.** `specmaker roadmap` works it out from the rows: by milestone, then needs, priority, higher risk
-and position. A design can be drafted early, but it is approved only when everything it needs is
-archived on main. A need can't be overridden; if it is wrong, the row is corrected.
+and position. A design can be approved as soon as the designs it needs are signed; a spike must be answered first, and
+archived on main. Building starts only when everything it needs is archived on main; `sprint-start` checks that again for each sprint. A need can't be overridden; if it is wrong, the row is corrected.
 
 **Changes** go by signature. A feature's own signature covers its own row, so a new feature may
 bring its row along, and one that grew raises its number of sprints; `sign` shows the old and the
@@ -50,7 +50,8 @@ new total. The answer of a spike may change the rows that wait for it. Everythin
 another `roadmap` change, also taking out the rows of a signed `roadmap` change that you drop.
 An edit after the signature is refused until it is put back.
 
-`specmaker roadmap` also shows the progress. A milestone is done when all its features are archived. A
+`specmaker roadmap` also shows the progress. A milestone is done when all its features are archived. A feature whose design is signed
+in a change of its own shows as `designed` until it is built ([design first](system-map.md#design-first-build-later)). A
 warning tells you when work runs ahead of an open milestone; it blocks nothing. `specmaker guide roadmap` prints the rules, and the
 [growing system](../use-cases/growing-system.md) uses a roadmap from start to end.
 

@@ -90,6 +90,8 @@ def read_results(folder: Path, pattern: str, before: Stamps) -> Results:
                 cases += [_case(c, name) for c in _test_cases(f)]
             except (DefusedXmlException, ParseError, ValueError, LookupError, OSError) as e:
                 problems.append(f"{name} can't be read as JUnit XML: {type(e).__name__} {e}".rstrip())
+    if failed := list(dict.fromkeys(x.name or "a test without a name" for x in cases if x.outcome == "failed")):
+        problems.append(f"{len(failed)} test(s) failed: {', '.join(failed[:5])}{' ...' if len(failed) > 5 else ''}")
     if len(old) == len(now):
         problems.append(f"the run wrote no results to {pattern} (files behind a link don't count)")
     return Results(cases, old, problems)

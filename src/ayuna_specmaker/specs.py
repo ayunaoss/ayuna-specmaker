@@ -7,14 +7,13 @@ import re
 from .files import scan_refs
 from .markdown import scan, strip_comments
 from .model.blocks import Block, capability
-from .model.master import load_master
-from .model.record import load_record
+from .model.building import before, load_record
+from .model.master import Pages, load_master
 from .model.workspace import Change, Workspace
 from .util import ID_RE, Report
 
-REQ_RE = re.compile(r"^###\s+Requirement:\s*\[(" + ID_RE + r")\]\s*(.*?)\s*$")
-SCN_RE = re.compile(r"^####\s+Scenario:\s*\[(" + ID_RE + r")\.(\d{1,3})\]\s*(.*?)\s*$")
-SCN_LOOSE_RE = re.compile(r"^####\s+Scenario:")
+REQ_RE = re.compile(r"Requirement:\s*\[(" + ID_RE + r")\]\s*(.*)")
+SCN_RE = re.compile(r"Scenario:\s*\[(" + ID_RE + r")\.(\d{1,3})\]\s*(.*)")
 STEP_RE = re.compile(r"^\s*[-*]\s+\*\*(GIVEN|WHEN|THEN|AND|BUT)\*\*", re.IGNORECASE)
 NORMATIVE_RE = re.compile(r"\b(SHALL|MUST)\b")
 
@@ -26,6 +25,7 @@ class Requirement:
         self.section = section  # ADDED | MODIFIED | REMOVED | LIVING
         self.lines = lines      # full block incl. header
         self.line_no = line_no
+        self.built = True       # false: only its design is signed
         self.scenarios: list[tuple[str, str, list[str]]] = []
 
     @property
@@ -36,7 +36,7 @@ class Requirement:
 def parse_requirement(block: Block) -> tuple[Requirement | None, Report]:
     """The requirement in a block of a "Requirements" group. Line numbers are those of the file."""
     rep = Report()
-    m = REQ_RE.match(strip_comments(block.text.split("\n", 1)[0]))
+    m = REQ_RE.fullmatch(block.title)
     if not m:
         rep.err(f"line {block.line}", f"requirement header needs an ID: '### Requirement: [AREA-01] Title' (got "
                                       f"'{block.text.splitlines()[0].strip()}')")
@@ -45,8 +45,8 @@ def parse_requirement(block: Block) -> tuple[Requirement | None, Report]:
     scenario: tuple[str, str, list[str]] | None = None
     for x in scan(block.text)[1:]:
         at = f"line {block.line + x.no - 1}"
-        if not x.kind and SCN_LOOSE_RE.match(x.seen):
-            m = SCN_RE.match(x.seen)
+        if x.shape.level == 4 and x.shape.title.startswith("Scenario:"):
+            m = SCN_RE.fullmatch(x.shape.title)
             scenario = (f"{m.group(1)}.{m.group(2)}", m.group(3), []) if m else None
             if not m:
                 rep.err(at, f"scenario header needs an ID: '#### Scenario: [{r.id}.1] Title'")
@@ -55,7 +55,7 @@ def parse_requirement(block: Block) -> tuple[Requirement | None, Report]:
             if scenario:
                 r.scenarios.append(scenario)
             continue
-        if not x.kind and re.match(r"^#{3,6}\s", x.seen):
+        if x.shape.level >= 3:
             rep.err(at, f"heading '{x.seen.strip()[:60]}' inside requirement [{r.id}] is neither "
                         f"'### Requirement: [ID] ...' nor '#### Scenario: [ID.n] ...'; it would be hidden from checks")
         if scenario:
@@ -70,8 +70,9 @@ def lint_requirement(r: Requirement, where: str, rep: Report) -> None:
         rep.err(where, f"[{r.id}] has no title")
     if r.id.startswith("AREA-"):
         rep.err(where, f"[{r.id}] still uses the template prefix AREA; use the capability's prefix")
-    first_scn = next((k for k, ln in enumerate(r.lines) if SCN_LOOSE_RE.match(ln)), len(r.lines))
-    prose = [ln.seen for ln in scan("\n".join(r.lines[1:first_scn])) if not ln.kind]   # code examples are not the statement
+    lines = scan("\n".join(r.lines))[1:]
+    first = next((k for k, x in enumerate(lines) if x.shape.level == 4 and x.shape.title.startswith("Scenario:")), len(lines))
+    prose = [x.seen for x in lines[:first] if not x.kind]   # code examples are not the statement
     statement = "\n".join(prose).strip()
     if re.fullmatch(r"The system (SHALL|MUST)\s*\.?", statement):
         statement = ""
@@ -102,14 +103,15 @@ def lint_requirement(r: Requirement, where: str, rep: Report) -> None:
             rep.err(where, f"scenario {sid} needs a **THEN** step")
 
 
-def load_living(ws: Workspace) -> dict[str, tuple[str, Requirement]]:
-    """All requirements of the master: id -> (capability, requirement)."""
+def load_living(ws: Workspace, pages: Pages | None = None) -> dict[str, tuple[str, Requirement]]:
+    """All requirements of the master: id -> (capability, requirement). `pages`: the master as a change found it."""
     out: dict[str, tuple[str, Requirement]] = {}
-    for path, page in load_master(ws).pages.items():
+    for path, page in (load_master(ws).pages if pages is None else pages).items():
         cap = capability(path)
         for b in page.blocks if cap else ():
             r = parse_requirement(b)[0] if b.group == "Requirements" else None
             if r and cap:
+                r.built = b.built
                 out[r.id] = (cap, r)
     return out
 
@@ -154,7 +156,7 @@ def retired_scenarios(change: Change) -> dict[str, str]:
     """Scenario IDs this change retires -> why: every scenario of a REMOVED requirement and every
     scenario a MODIFIED requirement drops. Tests and code must stop referencing them.
     Read against the master, so it is meaningful until the change is archived."""
-    living = load_living(change.ws)
+    living = load_living(change.ws, before(change).pages)
     out: dict[str, str] = {}
     for _, r in change_requirements(change):
         if r.id not in living or r.section == "ADDED":

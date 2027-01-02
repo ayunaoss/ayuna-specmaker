@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "line": "1.0",
-  "release": "1.0.1",
+  "line": "1.1",
+  "release": "1.1.0",
   "seq": 3,
-  "prev": "3e9752b793717030df67f878b9a9e59c6566df828bd98e687ac89e271bd9cca6",
-  "repo": "540caf50fa63a5533e36ded99566de4bb6eff0a6",
+  "prev": "d1f52436747723f5a1417b76407b1f33b8b7b21968642c183251e6b294b46615",
+  "repo": "18701ce30844aea897befed952dffb630370b233",
   "change": "idle-session-timeout",
-  "change_uid": "99a209f1c89740f890f21b0dde776c06",
+  "change_uid": "de49f46e6d1042808658c10c7f0dfa41",
   "epic": null,
   "feature": "idle-session-timeout",
   "settings": {
@@ -18,8 +18,8 @@
     "appetite": 3
   },
   "ledger": {
-    "size": 1438,
-    "sha256": "1a7c392a788b45cbce12a9c68488234e8e125012f227df690991d3d0089d731c"
+    "size": 1552,
+    "sha256": "544c784536a083f25bc0fa721495847ad36df05a095ba52e07eeae2a373c5158"
   },
   "action": "sprint",
   "verdict": "approved",
@@ -43,10 +43,10 @@
     }
   ],
   "files": {
-    "reviews/instructions/sprint-02-verification.md": "ad2498d6bac240cca55d3fdcfa0570812e62fadd71765f892d6153cfda1886ea",
-    "reviews/sprint-02-gates.json": "3b914b96966010534b84f361399d9a4c8c1b0ac61f99127d0a777f8a16c1347f",
+    "reviews/instructions/sprint-02-verification.md": "7fddda702ac13a16481ec5e669d1709bf2d7872cef6aa93512852f440ba3f35d",
+    "reviews/sprint-02-gates.json": "eac2d752c294203bbc89b1ad2992380e0c5411995f0ad898fd84a29655cd46a7",
     "reviews/sprint-02-trace.md": "c7192638bb8c65bf2bc1df7f0ae159c92cb5e58be597908d82b7225a4155c993",
-    "reviews/sprint-02-verification.md": "d969e2f37462a91e3a94f406516f0012dc6e4724df6d3b733bc95782e193aeec",
+    "reviews/sprint-02-verification.md": "aaa5e54616bab53c3e2545232865ffc615bcf2e8580c359d5fd8e361c771e387",
     "sprints/sprint-02.md": "3c2af1c3b0de7dce4d1c21f5aff678db7057df5b4a4fe518541cc93c88302114"
   },
   "design": null,
@@ -54,7 +54,7 @@
     "n": 2,
     "run": 1,
     "began": {
-      "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+      "commit": "e530635589445e83e150973fd63bfa342d579c25",
       "on_main": false,
       "sprint_on_main": false,
       "ahead": {
@@ -65,7 +65,7 @@
         },
         "src/notes/session.py": {
           "mode": "100644",
-          "id": "bc719d852c2387e602d8bbdd3b3f5a10eddd097a",
+          "id": "e6bf84f119c7ece3d96643d6770d2f86851aa19a",
           "sha256": null
         },
         "tests/test_session.py": {
@@ -92,7 +92,14 @@
     },
     "answer": null,
     "departures": [],
-    "early": {}
+    "early": {},
+    "items": {
+      "S2": {
+        "SESS-03": "99f3e53f1403dafcbc91eae8d953d580d7e8bbf3188824aeab9b35a70a9f2c2b",
+        "notes-api/identity/session#Validating a token": "b3e8ae293cac92c4ba21b57c79996e1c16f9b70b2356d6fb0b1d69b73e8de011",
+        "notes-api/identity/session Interfaces": "6119326e9d303e7b53961f80f92cbff10774a9655b183b86e8609646cd40c756"
+      }
+    }
   },
   "roadmap": null,
   "request": null,
@@ -103,8 +110,8 @@
   "code": {
     "src/notes/session.py": {
       "mode": "100644",
-      "id": "6b307fcfecb95a181690a1f02d2cea59697ef2ad",
-      "sha256": "4658ae3b8feeab2aebddcc706848b313ab6635d029efb06a4880a3957ec48441"
+      "id": "5550dfa201a7adf9da022ac0ae4ab156db5344ab",
+      "sha256": "5067a1c5fb68324876ae46ce922b4a08aa6121f615f202ba6f851b17c2446cba"
     },
     "tests/test_session.py": {
       "mode": "100644",
@@ -113,7 +120,7 @@
     }
   },
   "start": {
-    "commit": "03a73ae5ee9c2e5cce0ef87b1ee8422166b5aadd",
+    "commit": "e530635589445e83e150973fd63bfa342d579c25",
     "on_main": false,
     "sprint_on_main": null,
     "ahead": {
@@ -124,7 +131,7 @@
       },
       "src/notes/session.py": {
         "mode": "100644",
-        "id": "6b307fcfecb95a181690a1f02d2cea59697ef2ad",
+        "id": "5550dfa201a7adf9da022ac0ae4ab156db5344ab",
         "sha256": null
       },
       "tests/test_session.py": {
@@ -133,5 +140,6 @@
         "sha256": null
       }
     }
-  }
+  },
+  "linked": null
 }

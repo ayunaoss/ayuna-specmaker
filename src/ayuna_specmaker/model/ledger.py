@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Iterable
 from typing import NamedTuple
 
 from ..util import digest, read
@@ -12,10 +13,12 @@ from .workspace import Change
 
 # decision: a design or process choice. contested / escalated / declined / condition: the outcome of a
 # review finding (--ref <report>#G<n>). kept: what the user keeps although a reviewer challenged it. answer: an answered reviewer question. escaped: an unknown found after
-# the design was approved that its register did not list (counted by `status` and the retro).
-KINDS = ["decision", "contested", "escalated", "declined", "condition", "kept", "question", "answer", "deviation", "note", "escaped"]
+# the design was approved that its register did not list (counted by `status` and the retro). fix: the user decided on a correction, of a
+# finding or of an item of the design that only they may change (design 5.1).
+KINDS = ["decision", "fix", "contested", "escalated", "declined", "condition", "kept", "question", "answer", "deviation", "note", "escaped"]
 FINDING_KINDS = ("contested", "escalated", "declined", "condition", "kept")
-# written only by the script: `confirmed`, `agreed`, `accepted`, `attempt`, `stop`
+# written only by the script: `confirmed`, `agreed`, `accepted`, `attempt`, `stop`, `resumed` (with what the user said), `returned` (a report with a finding that says too little),
+# `round` (the user allowed one more round of review), `restart` (the user sent the design back, and the rounds are counted anew)
 
 ENTRY_RE = re.compile(r"^- \*\*(L-\d+)\*\* `([A-Z]+)` (\S+) \[\w+\](?: \(re: ([^)]*)\))?: (.*)$", re.MULTILINE)
 REF_RE = re.compile(r"(?<![\w-])(?:accredit-)?(r\d+-[a-z0-9-]+?)(?:\.md)?#(G\d+)", re.IGNORECASE)
@@ -25,6 +28,17 @@ def entries(c: Change) -> list[tuple[str, str, str, str]]:
     """(L-NNN, kind, what it is about, text)."""
     f = c.p("ledger.md")
     return [(m[1], m[2].lower(), m[4] or "", m[5]) for m in ENTRY_RE.finditer(read(f))] if f.is_file() else []
+
+
+def words_of(c: Change, lid: str) -> str:
+    """What an entry says without the marks that the script put around it."""
+    return next((re.sub(r"^(?:\[[^\]]*\]\s*)+|(?:\s*\[(?:covers|start|early code) [^\]]*\])+$", "", text) for x, _, _, text in entries(c) if x == lid), "none are there")
+
+
+def stops(c: Change, stories: Iterable[str]) -> list[tuple[str, str, str]]:
+    """(entry, what happened, text) for work that was stopped, and for what was said when it went on."""
+    at = {*stories, "gates", "verifier"}
+    return [(lid, {"stop": "stopped", "resumed": "went on, as written down"}[kind], text) for lid, kind, ref, text in entries(c) if kind in ("stop", "resumed") and ref in at]
 
 
 def finding_outcomes(c: Change) -> dict[tuple[str, str], list[tuple[str, str]]]:

@@ -8,9 +8,9 @@ import shlex
 from ..documents import outside_boundary
 from ..files import skip_path, task_paths
 from ..model.backlog import Backlog, Story, parse_backlog
+from ..model.building import before, load_record
 from ..model.named import FORMS, find_part
 from ..model.parts import regression_checks
-from ..model.record import load_record
 from ..model.workspace import Change
 from ..plan_order import check_order
 from ..rows import own_row
@@ -18,9 +18,8 @@ from ..sizing import POINTS_SIZE, READ_CODE, SIZE_POINTS, larger_size, smallest_
 from ..specs import delta_scenarios, load_living, removed_reqs
 from ..spikes import fixed_backlog
 from ..system.contracts import breaking_users, contracts_in, undeclared_contracts
-from ..system.delta import change_unowned, effective_system
-from ..system.map import owner_of
-from ..system.page import living_system
+from ..system.delta import change_unowned, effective_system, living_before
+from ..system.map import owners_of
 from ..util import Report, read
 
 FIB = {1, 2, 3, 5, 8, 13}
@@ -68,9 +67,9 @@ def check_limits(change: Change, b: Backlog, text: str) -> Report:
     for s in b.stories.values():
         files, contracts = footprint(change, s)
         least = smallest_plausible_size(files, contracts)
-        if s.size and SIZE_POINTS[s.size] < SIZE_POINTS[least]:
-            rep.warn(f"backlog.md:{s.line} {s.id}", f"size {s.size} looks small for {files} file(s)"
-                     + (f" and {contracts} contract(s)" if contracts else "") + f"; is it {least}?")
+        if s.size and not s.wont and SIZE_POINTS[s.size] < SIZE_POINTS[least]:
+            rep.err(f"backlog.md:{s.line} {s.id}", f"size {s.size} is too small for {files} file(s)"
+                    + (f" and {contracts} contract(s)" if contracts else "") + f", which a person must be able to review: it is at least {least}, or split the story")
     return rep
 
 
@@ -88,7 +87,7 @@ def regression_due(c: Change, b: Backlog, n: int) -> list[str]:
 def footprint(change: Change, s: Story) -> tuple[int, int]:
     """(files, existing contracts) a story's tasks touch: how far its review reaches."""
     paths = sorted(set(task_paths(s)))
-    return len(paths), len(contracts_in(paths, living_system(change.ws)[0]))
+    return len(paths), len(contracts_in(paths, living_before(change)[0]))
 
 
 def stories_to_read(c: Change, b: Backlog, n: int, deviated: list[str]) -> list[tuple[str, str]]:
@@ -149,8 +148,8 @@ def _check_story(change: Change, s: Story, rep: Report) -> None:
     where = f"backlog.md:{s.line} {s.id}"
     check_size(rep, where, s, not s.wont)
     pri = s.fields.get("priority", "").lower()
-    if pri and pri not in PRIORITIES:
-        rep.warn(where, f"priority '{pri}' is not MoSCoW (Must/Should/Could/Won't)")
+    if pri not in PRIORITIES:
+        rep.err(where, f"**Priority** is {f"'{pri}'" if pri else 'missing'}; write Must, Should, Could or Won't")
     if not s.covers and not s.removes and s.fields.get("type", "story").lower() not in ("enabler", "chore"):
         rep.err(where, "**Covers** lists no scenario IDs (mark **Type**: enabler|chore if it covers none, "
                 "or list **Removes** for a story that deletes a requirement)")
@@ -168,7 +167,7 @@ def _check_story(change: Change, s: Story, rep: Report) -> None:
 
 def _check_coverage(change: Change, b: Backlog, rep: Report) -> None:
     """Every scenario and every removed requirement of the record has a story, and stories name nothing else."""
-    scen, known = delta_scenarios(change), {sid for _, r in load_living(change.ws).values() for sid, _, _ in r.scenarios}
+    scen, known = delta_scenarios(change), {sid for _, r in load_living(change.ws, before(change).pages).values() for sid, _, _ in r.scenarios}
     removed = removed_reqs(change)
     removing, covered = set[str](), set[str]()
     wont_only: dict[str, list[str]] = {}
@@ -217,6 +216,8 @@ def _check_plan(b: Backlog, rep: Report) -> dict[str, int]:
         for sid in ids:
             if sid not in b.stories:
                 rep.err("backlog.md", f"sprint {n} lists unknown story {sid}")
+            elif b.stories[sid].wont:
+                rep.err("backlog.md", f"sprint {n} lists {sid}, which is marked Won't: take it out of the plan, or give it another priority")
             elif sid in where_planned:
                 rep.err("backlog.md", f"{sid} planned in sprints {where_planned[sid]} and {n}")
             else:
@@ -244,15 +245,14 @@ def _check_files(change: Change, b: Backlog, rep: Report) -> None:
             return
         for p in stray:
             rep.err("backlog.md", f"{sid}: '{p}' is in no component and no shared path; add the component "
-                    f"to section 8 of {change.id}'s record, or list the path under 'Shared paths' in components.md")
+                    f"to section 8 of {change.id}'s record, or list the path under '## Shared Paths' in project.md")
     for sid, paths in files.items():
         for key in undeclared_contracts(change, paths):
             rep.err("backlog.md", f"{sid} changes contract '{key}', which the record does not declare: `amend` "
                     f"the design with '- {key}: compatible' or 'breaking (D<n>)' under Contracts in section 7")
     broken = breaking_users(change)
     m = effective_system(change)[0] if broken else None
-    tasked = {owner_of(re.split(r"[*?\[]", x)[0].rstrip("/") or ".", m)
-              for s in b.stories.values() for x in task_paths(s)} if m else set()
+    tasked = owners_of([x for s in b.stories.values() for x in task_paths(s)], m)
     for key, users in sorted(broken.items()):
         for u in users:
             if u not in tasked:

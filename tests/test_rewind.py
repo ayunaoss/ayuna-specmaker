@@ -14,7 +14,7 @@ from support import BACKLOG, Project, approved, built, commit, ready, sign, star
 
 CID = "session-expiry"
 TWO = BACKLOG.replace("| 1 | Idle sessions expire | S1 | 3 |", "| 1 | Idle sessions expire | S1 | 3 |\n| 2 | More | S2 | 2 |").replace(
-    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Design**: Build\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
+    "\n## Sprint Plan", "\n#### S2 - As a user, I want it logged\n- **Design**: Build\n- **Priority**: Must\n- **Points**: 2\n- **Type**: chore\n- [ ] T2.1 x - files: src/session.py\n\n## Sprint Plan")
 ONE_DONE = TWO.replace("- [ ] T1", "- [x] T1")
 
 

@@ -7,10 +7,10 @@ later, in sections 6 to 8, which stay empty until then.
 
 ## 1. Orient
 
-- Read `project.md`, `ledger.md` if present, the master design (`docs/design/README.md` and the
+- Read `project.md`, `ledger.md` if present, the master design (`docs/design/index.md` and the
   pages the idea touches) and its inventory (`design`, and `design --map` for the components). In an existing codebase, look at the code
   areas the idea touches before asking questions, so your questions are informed.
-- If `specmaker/roadmap.md` exists, run `roadmap`. A change without a row adds its own
+- If `docs/design/roadmap.md` exists, run `roadmap`. A change without a row adds its own
   (`guide roadmap`).
 - **Impact first** (`guide impact`): `check` refuses the other sections until the user confirmed it.
 

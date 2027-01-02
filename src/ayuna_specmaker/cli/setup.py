@@ -1,4 +1,4 @@
-"""Commands: init, update, uninstall. People run them: they write the files that tell an agent what it may do (design 11.4)."""
+"""Command: init. A person runs it, because it writes the files that tell an agent what it may do (design 11.4)."""
 
 from __future__ import annotations
 
@@ -10,23 +10,28 @@ from ..approvals.keys import is_registered
 from ..approvals.mode import project_mode
 from ..approvals.signers import MIN_OPENSSH, openssh_version
 from ..git.states import NoComparison, Repo
-from ..model.attempts import archived_changes
-from ..model.blocks import README, read_page, write_page
-from ..model.header import read_head
-from ..model.master import new_readme, page_files
+from ..linked.copy import FILE
+from ..linked.current import DESIGN_AT
+from ..model.archived import archived_changes
+from ..model.blocks import INDEX, write_page
+from ..model.layout10 import is_old
+from ..model.master import new_index
 from ..model.oldrecords import OLD_FILE, list_old, never_built, save_old
 from ..model.record import record_ids, record_path
 from ..model.workspace import Workspace
 from ..setup.copies import old_copies
-from ..setup.edits import Edit, Plan, endings, like, name_of, raw, show, usable, write
-from ..setup.files import plan_files, plan_removal
-from ..setup.hosts import workflow_lines
-from ..setup.line import LINE, OLDER, TOOLS, number, older_workspace, record, recorded_line, recorded_tools, wrong_line
-from ..setup.move import open_work
+from ..setup.edits import Plan, endings, name_of, raw, usable
+from ..setup.files import plan_files
+from ..setup.foreign import foreign_files
+from ..setup.hosts import ci_lines
+from ..setup.line import OLDER, TOOLS, older_workspace, record, recorded_line, recorded_tools, wrong_line
+from ..setup.link import asked_link, asked_repository, charter, link_problem
 from ..setup.rules import sandbox_lines
-from ..setup.site import plan_site
-from ..util import DEFAULT_ROOT, TEMPLATES, VERSION, die, read, today, write_text
+from ..setup.site import plan_site, website_note
+from ..system.repositories import url_problem
+from ..util import DEFAULT_ROOT, die, read, today, write_text
 from .approvers import add, at_terminal, yes
+from .carry import carry_out, edited
 
 ATTRIBUTES = "# Signatures cover the exact bytes, so Git must not change line endings here.\n* -text\n"
 
@@ -41,23 +46,29 @@ def cmd_init(a: argparse.Namespace) -> int:
     pm = ws.root / "project.md"
     if pm.is_file() and recorded_line(ws) and (why := wrong_line(ws)):
         die(why)                # without a line it is one that a person prepared, and `init` completes it
-    if foreign := foreign_files(ws):
+    if a.design_project and a.project and not a.design_repository and not ws.linked and at_terminal():
+        a.design_repository = _ask_repository(a.design_project)
+    adds_link = asked_link(ws, a.design_project, a.project, a.design_repository)
+    if not adds_link and pm.is_file() and (why := link_problem(ws)):
+        die(why)
+    url = asked_repository(ws, a.repository, input if at_terminal() else None)
+    if is_old(ws):
+        die("docs/design/ is laid out as in 1.0" + (": a person runs `specmaker update`, which moves it" if pm.is_file() else
+            ", and there is no workspace: restore specmaker/ from Git, then a person runs `specmaker update`, which moves both") + "; nothing was created")
+    if foreign := [] if ws.linked else foreign_files(ws):
         die("docs/design/ holds files that are not in specmaker's format:\n  " + "\n  ".join(foreign)
             + "\nmove them to another folder, or name them to the agent so that a change brings them into the master; "
               "nothing was created")
     # a list that an interrupted run didn't write is written now
     tools = [t for t in TOOLS if t in asked or t in recorded_tools(ws)]
     _can_begin(ws, tools)
-    again = bool(record_ids(ws)) and not (ws.root / OLD_FILE).exists() and not ws.change_ids() and not archived_changes(ws)
+    again = not ws.linked and bool(record_ids(ws)) and not (ws.root / OLD_FILE).exists() and not ws.change_ids() and not archived_changes(ws)
     if again:
         check_on_main(ws)
-    _workspace(ws, again)
+    _workspace(ws, again, a.design_repository if adds_link else "", url)
     _set_up(ws, tools)
-    if a.site:
-        site = plan_site(ws)
-        _carry_out(ws, site.edits, asked=False)
-        for x in site.notes:
-            print(x)
+    if not ws.linked:
+        _website(ws)
     before = read(pm)
     if (after := record(before, tools)) != before:
         was = endings(raw(pm))
@@ -65,8 +76,29 @@ def cmd_init(a: argparse.Namespace) -> int:
         print(f"updated {name_of(ws, pm)}: the version line and the tools" + (f"; line endings: {was} -> {now}" if (now := endings(raw(pm))) != was else ""))
     _what_next(ws, tools)
     print(f"workspace ready at {ws.root}")
+    if ws.linked and not (ws.copy / FILE).is_file():
+        print(f"next: take in the design of '{ws.design_project}', from a checkout of it on this machine: `specmaker design --from <its folder>`. "
+              f"Set {DESIGN_AT} to the same folder, so that later commands see when the design moves on")
     _own_key(ws)
     return 0
+
+
+def _ask_repository(design: str) -> str:
+    while why := url_problem(url := input(f"URL of the repository of '{design}', from which people and CI fetch the design: ").strip()):
+        print(why)
+    return url
+
+
+def _website(ws: Workspace) -> None:
+    """New files are written. Of a page or a configuration that is there, a person sees the lines that are added, and agrees."""
+    site = plan_site(ws)
+    new = [e for e in site.edits if not e.settings]
+    carry_out(ws, new, asked=False)
+    for e in site.edits:
+        if e.settings:
+            carry_out(ws, [e])
+    for x in [*site.notes, *([website_note()] if new else [])]:
+        print(x)
 
 
 def _own_key(ws: Workspace) -> None:
@@ -88,7 +120,7 @@ def _own_key(ws: Workspace) -> None:
 def _can_begin(ws: Workspace, tools: list[str]) -> None:
     """Whatever stands in the way of the workspace is named before anything is written."""
     plan, pm = Plan([], [], []), ws.root / "project.md"
-    for f in (ws.root / ".gitattributes", ws.changes / ".gitkeep", ws.archive / ".gitkeep", ws.design / README):
+    for f in (ws.root / ".gitattributes", ws.changes / ".gitkeep", ws.archive / ".gitkeep", *([] if ws.linked else [ws.design / INDEX])):
         if not os.path.isfile(f):
             usable(plan, ws, f)
     if not pm.is_file() or record(read(pm), tools) != read(pm):
@@ -97,7 +129,7 @@ def _can_begin(ws: Workspace, tools: list[str]) -> None:
         die("the workspace can't be created here:\n  " + "\n  ".join(plan.stuck) + "\nnothing was created")
 
 
-def _workspace(ws: Workspace, again: bool) -> None:
+def _workspace(ws: Workspace, again: bool, design_url: str, url: str) -> None:
     """Create what is missing of the workspace and the master. Nothing that is there changes."""
     for d in (ws.changes, ws.archive):
         d.mkdir(parents=True, exist_ok=True)
@@ -108,12 +140,16 @@ def _workspace(ws: Workspace, again: bool) -> None:
         kept_as.write_text(ATTRIBUTES, encoding="utf-8")
     if again:
         start_again(ws)
-    for f, text in ((ws.root / "project.md", read(TEMPLATES / "project.md")), (ws.design / README, None)):
+    pm = ws.root / "project.md"
+    if pm.exists() and (after := charter(ws, before := read(pm), design_url, url)) != before:
+        write_text(pm.resolve(), after)
+        print(f"updated {pm.relative_to(ws.project)}: where the repository is" + (", and the project with its design" if design_url else ""))
+    for f, text in ((pm, charter(ws, None, design_url, url)), *([] if ws.linked else [(ws.design / INDEX, None)])):
         if f.exists():
             print(f"kept    {f.relative_to(ws.project)} (already exists)")
             continue
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(text or write_page(README, new_readme(ws)), encoding="utf-8")
+        f.write_text(text or write_page(INDEX, new_index(ws)), encoding="utf-8")
         print(f"created {f.relative_to(ws.project)}")
     if again:
         print("next: fill in project.md again (stack, rules, gates), with the master as the starting proposal")
@@ -125,9 +161,9 @@ def _set_up(ws: Workspace, tools: list[str]) -> None:
         print("no tool is set up. Say which you use: `specmaker init --tools " + ",".join(TOOLS) + "`")
         return
     plan = plan_files(ws, tools, project_mode(ws))
-    _carry_out(ws, [e for e in plan.edits if not (e.settings or e.theirs)], asked=False)
-    _carry_out(ws, [e for e in plan.edits if e.settings and not e.theirs])
-    _edited(ws, [e for e in plan.edits if e.theirs], "replace")
+    carry_out(ws, [e for e in plan.edits if not (e.settings or e.theirs)], asked=False)
+    carry_out(ws, [e for e in plan.edits if e.settings and not e.theirs])
+    edited(ws, [e for e in plan.edits if e.theirs], "replace")
     for x in plan.notes:
         print(x)
 
@@ -139,112 +175,8 @@ def _what_next(ws: Workspace, tools: list[str]) -> None:
         print("old copies of specmaker, which an agent may load instead; remove them:\n" + "\n".join(f"  {x}" for x in copies))
     if project_mode(ws) == "signed" and (openssh_version() or (0, 0)) < MIN_OPENSSH:
         print("WARNING: human gates are 'signed' and need OpenSSH 8.1+ (ssh-keygen -Y); install openssh-client")
-    for ln in workflow_lines(ws):
+    for ln in ci_lines(ws):
         print(ln)
-
-
-def cmd_update(a: argparse.Namespace) -> int:
-    ws = Workspace.locate(a.root)
-    pm = ws.root / "project.md"
-    if older_workspace(ws):
-        die(OLDER)
-    if not pm.is_file():
-        die("there is no project.md: `specmaker init` creates the workspace")
-    line = recorded_line(ws)
-    if line and number(line) > number(LINE):
-        die(wrong_line(ws))
-    tools, before = recorded_tools(ws), read(pm)
-    moves = line is not None and line != LINE
-    if moves and (why := open_work(ws)):
-        die(f"the project can't move from line {line} to {LINE} now:\n  " + "\n  ".join(why) + "\nfinish that first; nothing was changed")
-    plan = plan_files(ws, tools, project_mode(ws))
-    after = record(before, tools)
-    if after != before and usable(plan, ws, pm):
-        plan.edits.append(Edit(pm, like(after, raw(pm)), "the version line and the tools"))
-    if not tools:
-        print("project.md records no tools, so there is no skill, block or rule to update: `specmaker init --tools ...` sets them up")
-    if moves and plan.stuck:
-        die("the files and the line move together, and these can't:\n  " + "\n  ".join(plan.stuck) + "\nnothing was changed")
-    if moves and not (_shown(ws, plan.edits) and yes(f"Move this project from line {line} to {LINE}, with all these changes?")):
-        print("nothing was changed")
-        return 1
-    # files and line move together, or nothing does: a move has one question for all
-    done = _carry_out(ws, [e for e in plan.edits if moves or not e.theirs], asked=not moves)
-    _edited(ws, [e for e in plan.edits if e.theirs and not moves], "replace")
-    for x in plan.notes:
-        print(x)
-    if not plan.edits:
-        print(f"up to date: specmaker {VERSION}, line {LINE}")
-    elif done:
-        print("these files count as code: bring them to main with a pull request of their own")
-    print("the program itself: `uv tool upgrade ayuna-specmaker`")
-    return 0
-
-
-def cmd_uninstall(a: argparse.Namespace) -> int:
-    ws = Workspace.locate(a.root)
-    plan = plan_removal(ws, recorded_tools(ws))
-    _carry_out(ws, [e for e in plan.edits if not e.theirs])
-    _edited(ws, [e for e in plan.edits if e.theirs], "remove")
-    for x in plan.notes:
-        print(x)
-    if not plan.edits:
-        print("no skill, block or rule of specmaker is in this project")
-    here = ws.root.relative_to(ws.project).as_posix()
-    print(f"{here}/ and docs/design/ stay: they are the project's record. So does zensical.toml, because the website shows the design.\n"
-          f"To delete the record too: `git rm -r {here} docs/design`\n"
-          "the program itself, on each machine: `uv tool uninstall ayuna-specmaker`")
-    return 0
-
-
-def _shown(ws: Workspace, edits: list[Edit]) -> bool:
-    for e in edits:
-        print(show(ws, e))
-    return True
-
-
-def _carry_out(ws: Workspace, edits: list[Edit], asked: bool = True) -> bool:
-    """Show these changes and, once a person agrees, make them."""
-    if not edits:
-        return False
-    if asked and not (_shown(ws, edits) and yes(f"Make {'this change' if len(edits) == 1 else f'these {len(edits)} changes'}?")):
-        print("not changed: " + ", ".join(e.path.relative_to(ws.project).as_posix() for e in edits))
-        return False
-    for e in edits:
-        print(write(ws, e))
-    return True
-
-
-def _edited(ws: Workspace, edits: list[Edit], verb: str) -> None:
-    """What someone edited: one question for each, and it is kept unless they agree."""
-    for e in edits:
-        print(show(ws, e))
-        name = e.path.relative_to(ws.project).as_posix()
-        print(write(ws, e) if yes(f"{name} was edited here. {verb.capitalize()} {e.what} all the same?") else f"kept as it is: {name}")
-
-
-def foreign_files(ws: Workspace) -> list[str]:
-    """Files in docs/design/ that specmaker can't read. Hidden files don't count."""
-    pages, out = page_files(ws), []
-    for f in sorted(ws.design.rglob("*")):
-        rel = f.relative_to(ws.design)
-        if f.is_dir() or any(part.startswith(".") for part in rel.parts):
-            continue
-        path = rel.as_posix()
-        try:
-            read(f)
-        except UnicodeDecodeError:
-            out.append(f"{f.relative_to(ws.project).as_posix()}: is not UTF-8 text")
-            continue
-        if path in pages:
-            odd = read_page(path, read(f))[1]
-        elif path.startswith("decisions/") and f.stem in record_ids(ws) and f == record_path(ws, f.stem):
-            odd = [] if read_head(read(f))[1] else [(1, "its header is not as the script writes it")]
-        else:
-            odd = [(0, "no page or record of the master design")]
-        if odd:
-            out.append(f"{f.relative_to(ws.project).as_posix()}" + (f" line {odd[0][0]}" if odd[0][0] else "") + f": {odd[0][1]}")
-    return out
 
 
 def check_on_main(ws: Workspace) -> None:

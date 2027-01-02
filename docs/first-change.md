@@ -59,20 +59,30 @@ cd my-project
 specmaker init --tools claude
 ```
 
-It creates a few files. Before it writes the settings of your agent, it shows them and asks:
+First it asks where your project's repository is. Give the address that `git clone` takes, or write `none yet` if the project is
+only on your computer so far. If Git knows the address, it stands in brackets and you press Enter.
+
+Then it creates a few files. Before it writes the settings of your agent, it shows them and asks:
 
 ```text
+URL of this project's repository, or 'none yet': https://git.example.com/acme/my-project.git
 created specmaker/project.md
-created docs/design/README.md
+created docs/design/index.md
 created .agents/skills/specmaker/SKILL.md
 ...
 Make this change? [y/N] y
+...
+created docs/index.md
+created zensical.toml
 ...
 workspace ready at ~/my-project/specmaker
 ```
 
 **What it means.** Those settings say which specmaker commands the agent may run by itself, and that it may never
 sign for you. Answer `y`. Nothing in your code changes.
+
+The files in `docs/` will hold the description of your system. You can read it in your browser with `uvx zensical@0.1.8 serve`. It
+is nearly empty now, and grows with each change.
 
 **Antigravity** keeps these settings outside the project, so there is no question. `init` prints a block instead: copy it into the file
 that it names, or use the app's settings screen.
@@ -201,7 +211,8 @@ you can't approve.
 yourself. Then the agent
 
 1. notes one lesson, if there is one
-2. shows what will change in `docs/design/`, the description of how your system works now
+2. shows which parts of `docs/design/`, the description of your system, count as built now. Your signature wrote them. There is a folder for
+    each part of your system; the first change makes the first one
 3. asks "Archive now?" Say yes, and the change is closed
 
 Push your work or open a pull request, as you always do.

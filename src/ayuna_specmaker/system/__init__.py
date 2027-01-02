@@ -1,1 +1,1 @@
-"""The optional system map: components, contracts and their checks."""
+"""The components, their contracts, and their checks."""

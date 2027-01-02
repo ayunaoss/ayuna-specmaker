@@ -23,7 +23,11 @@
 
 <!-- At most 500 words. Requirements, scenarios, components, contracts and files (in backticks) this touches; who
      needs a notice; decisions and open changes it touches. The user confirms it before anything else is written.
-     Otherwise: none, because ... When something existing is touched, add "### Must keep working":
+     Otherwise: none, because ... When something existing is touched, add the rows that `impact <id>` prints:
+| Component | Implementation | Because | Outcome | What, or why not |
+|---|---|---|---|---|
+| lib-a | libs/lib-a | why it is concerned | rework, or not affected | the stories, or code:<path>:<line> that shows it |
+     and "### Must keep working":
 - AUTH-01.1: why, or - `exact name of a test`: why -->
 
 ## 3. Challenge
@@ -67,8 +71,8 @@ Contradictions:
 New dependencies or services:
 
 <!-- Each one has its security check:
-| Dependency | Source | Known weaknesses | Licence | Reach | Pinning | Checked on |
-|---|---|---|---|---|---|---| -->
+| Dependency | Source | Known weaknesses | Maintenance | Compared with | Licence | Reach | Pinning | Checked on |
+|---|---|---|---|---|---|---|---|---| -->
 
 Touches login, secrets, personal data or payments:
 
@@ -88,12 +92,12 @@ Touches login, secrets, personal data or payments:
 
 ## 8. Changes to the design
 
-<!-- The exact new text for the pages in docs/design/; archive copies it word for word. Format: `guide page-format`.
+<!-- The exact new text for the pages in docs/design/; the signature copies it word for word. Format: `guide page-format`.
      Answer structure and interfaces, and any other topic this changes (data, flows and errors, cross-cutting,
      technology and deployment): `guide page-format` lists what each covers. A topic without a block gets a line here, before the first page:
 - Structure: N/A: <reason>
 
-## Page: areas/<capability>.md
+## Page: <component>/<capability>.md
 
 ## Requirements
 

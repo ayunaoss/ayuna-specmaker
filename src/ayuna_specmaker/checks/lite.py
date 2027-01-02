@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 
 from ..markdown import strip_comments
-from ..model.record import decisions, load_record
+from ..model.building import load_record
+from ..model.record import decisions
+from ..model.state import CODE, DESIGNS
 from ..model.workspace import Change
 from ..specs import removed_reqs
 from ..spikes import results_needed
@@ -16,13 +18,14 @@ from .backlog import check_backlog, sprint_load
 from .reviews import SENSITIVE_RE
 
 LITE_POINTS = 5
+LIMITED = {*CODE, *DESIGNS}
 SENSITIVE = "it touches login, secrets, personal data or payments"
 
 
 def check_lite(c: Change) -> Report:
     """Checked with the go-ahead, and again before every signature: the design and the plan can change in between."""
     rep = Report()
-    if c.track != "lite" or c.kind != "code":
+    if c.track != "lite" or c.kind not in LIMITED:
         return rep
     to = (f"put that back, or take it in as a request (`cr add`, `ask {c.id} request ... --outcome amend`), `amend`, and then "
           f"`set {c.id} track full`" if c.state["approval"] else f"`set {c.id} track full`")
@@ -34,7 +37,7 @@ def check_lite(c: Change) -> Report:
 def check_lite_early(c: Change) -> Report:
     """What the design alone shows already. Said before the review, because the full track starts that over."""
     rep = Report()
-    if c.track == "lite" and c.kind == "code":
+    if c.track == "lite" and c.kind in LIMITED:
         text = strip_comments(load_record(c).text(6))
         for why in [*_by_design(c), *([SENSITIVE] if SENSITIVE_RE.search(text) else [])]:
             rep.err("track", f"lite isn't enough, because {why}: tell the user, then `set {c.id} track full`, before any review")
@@ -54,7 +57,7 @@ def _by_design(c: Change) -> list[str]:
 
 def lite_problems(c: Change) -> list[str]:
     """Why this change needs the full track."""
-    b = check_backlog(c)[1]
+    b = check_backlog(c)[1] if c.kind in CODE else None
     out, text = [], strip_comments(load_record(c).text(6))
     if b and (len(b.plan) > 1 or any(sprint_load(b, n) > LITE_POINTS for n in b.plan)):
         out.append(f"it needs more than one sprint of {LITE_POINTS} points")

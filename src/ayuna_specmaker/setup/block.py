@@ -16,7 +16,7 @@ This project uses Ayuna specmaker. Its workspace is `{root}/`, and its design is
 - Run `specmaker next` at the start, after any break or summary of the conversation, and at each
   phase change. Load the `specmaker` skill before you answer questions about `{root}/` or
   `docs/design/`, or change anything there.
-- Before changing behaviour, check whether a page in `docs/design/areas/` covers it. If one does,
+- Before changing behaviour, check whether a page in `docs/design/` covers it. If one does,
   the change goes through specmaker.
 - Never edit `{root}/changes/*/change.json` or `approvals/` by hand, and never run `specmaker sign`
   for a person.
@@ -27,7 +27,12 @@ FOUND_RE = re.compile(re.escape(START) + r".*?" + re.escape(END), re.DOTALL)
 
 
 def block(ws: Workspace) -> str:
-    return BLOCK.format(root=ws.root.relative_to(ws.project).as_posix())
+    root = ws.root.relative_to(ws.project).as_posix()
+    if not ws.linked:
+        return BLOCK.format(root=root)
+    text = BLOCK.replace("its design is in `docs/design/`.", "the design that it builds is in\n`{root}/design/`, a copy from the project `{design}`: only the script writes it.")
+    return text.replace("`docs/design/`", "`{root}/design/`").replace("the change goes through specmaker.", "the change goes through specmaker, in the project `{design}`.").format(
+        root=root, design=ws.design_project)
 
 
 def problem(text: str) -> str:

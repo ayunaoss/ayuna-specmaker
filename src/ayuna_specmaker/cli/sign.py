@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
 import time
 from datetime import datetime
@@ -17,13 +18,15 @@ from ..approvals.statement import LINE, Statement, chain, repo_identity
 from ..approvals.unfinished import cut_off_after, interrupted
 from ..asks.common import Ask, Prepared, pending_file, read_pending
 from ..asks.rewind import NOTE, undo_half
+from ..asks.showing import put_back, settled
 from ..checks.reviews import preset_of
 from ..evidence.code import uncommitted
 from ..git.states import NoComparison
+from ..linked.copy import linked_part
 from ..model.header import refresh_head
 from ..model.ledger import ledger_state
 from ..model.roadmap import ROADMAP_FILE, epic_of
-from ..model.workspace import Change, Workspace
+from ..model.workspace import SITE_FILES, Change, Workspace
 from ..rows import statements
 from ..util import VERSION, die, now, sha256, today, write_text
 from .ask import prepare, show
@@ -49,7 +52,7 @@ def cmd_sign(a: argparse.Namespace) -> int:
         print(p.report.render(f"sign {ask.action}"))
         print("nothing was signed")
         return 1
-    show(p)
+    show(c.ws, p)
     if ask.reason:
         print(f"  reason: {ask.reason}")
     answer = _ask_person(p, signer[0]) if signer else _from_options(a, p)
@@ -61,7 +64,13 @@ def cmd_sign(a: argparse.Namespace) -> int:
 
 def _clear(c: Change) -> None:
     """Put right what a `sign` that was cut off left behind."""
-    half = [*c.dir.rglob("*.specmaker-tmp"), *c.ws.design.glob(f"decisions/{c.id}.md.specmaker-tmp"), *interrupted(c)]
+    lost = interrupted(c)
+    if lost or not cut_off_after(c):
+        if put_back(c):
+            print("put back: docs/design/, as it was before an interrupted `sign`")
+    else:
+        settled(c)
+    half = [*c.dir.rglob("*.specmaker-tmp"), *c.ws.design.rglob("*.specmaker-tmp"), *lost]
     for f in half:
         f.unlink(missing_ok=True)
         print(f"cleared away: {f.relative_to(c.ws.project)}, which an interrupted `sign` left behind")
@@ -176,15 +185,16 @@ def _record(c: Change, ask: Ask, p: Prepared, answer: Answer, signer: tuple[Appr
     done = f"{p.what}: {answer.verdict} by {answer.name}" + (f" - {answer.reason}" if answer.reason else "")
     if approved and p.finish:
         lines, where = p.finish(s, name), next(iter(c.ws.archive.glob(f"*-{c.id}"))).relative_to(c.ws.project)
-        paths = f"{where} {c.dir.relative_to(c.ws.project)} docs/design" + (f" {(c.ws.root / ROADMAP_FILE).relative_to(c.ws.project)}" if s.roadmap else "")
+        paths = f"{where} {c.dir.relative_to(c.ws.project)} docs/design" + "".join(f" {x}" for x in SITE_FILES if (c.ws.project / x).is_file())
         print("\n".join([done, *lines, "commit it on its own:"]))
         print(f"  git add -A -- {paths} && git commit -m \"specmaker: {s.action} of {c.id} {answer.verdict}\" -- {paths}")
         return 0
-    lines = (p.carry_out if approved else p.rejected)(s, name)
+    lines = _carried_out(c, p, s, f, approved)
     c.log(f"sign-{s.action}", f"{answer.verdict} by {answer.name} ({name})")
     c.state["epic"] = s.epic
     refresh_head(c)
     c.save()
+    settled(c)
     c.p(NOTE).unlink(missing_ok=True)
     pending_file(c).unlink(missing_ok=True)     # last, so that an interrupted `sign` can be repeated
     print("\n".join([done, *lines]))
@@ -194,10 +204,27 @@ def _record(c: Change, ask: Ask, p: Prepared, answer: Answer, signer: tuple[Appr
             return 0
         except NoComparison as e:
             print(f"the decision could not be committed: {e}")
-    here = c.dir.relative_to(c.ws.project)
-    paths = f"{here} docs/design/decisions/{c.id}.md" + (f" {(c.ws.root / ROADMAP_FILE).relative_to(c.ws.project)}" if s.roadmap else "")
+    paths = _to_commit(c, bool(s.roadmap))
     print(f"commit it before more work:\n  git add -A -- {paths} && git commit -m \"specmaker: {s.action} of {c.id} {answer.verdict}\" -- {paths}")
     return 0
+
+
+def _carried_out(c: Change, p: Prepared, s: Statement, f: Path, approved: bool) -> list[str]:
+    """What follows from the decision, or nothing at all: then the statement goes, and docs/design/ is as it was."""
+    try:
+        return (p.carry_out if approved else p.rejected)(s, c.rel(f))
+    except (OSError, SystemExit) as e:
+        put_back(c)
+        _take_back(f, None)
+        die(f"nothing was signed, and everything is as it was: {e}" if isinstance(e, OSError) else "nothing was signed", code=3)
+
+
+def _to_commit(c: Change, roadmap: bool) -> str:
+    """The files that a signature changed, for `git commit`."""
+    here = c.dir.relative_to(c.ws.project)
+    record = [] if c.kind == "build" else [f"docs/design/decisions/{c.id}.md"]
+    return " ".join(shlex.quote(x) for x in dict.fromkeys([here.as_posix(), *record, *([(c.ws.design / ROADMAP_FILE).relative_to(c.ws.project).as_posix()] if roadmap else []),
+                                                            *(x for x in c.written if not x.startswith(f"{here.as_posix()}/"))]))
 
 
 def _take_back(f: Path | None, acted: Prepared | None) -> None:
@@ -226,7 +253,7 @@ def _statement(c: Change, ask: Ask, p: Prepared, parts: dict, answer: Answer, si
         "ledger": ledger_state(c), "action": ask.action, "verdict": answer.verdict, "wrong": answer.wrong,
         "reason": answer.reason or ask.reason, "what": p.what, "by": signer[0].id if signer else "", "name": answer.name, "at": at,
         "agents": agents_around(), "accepted": [*({"type": "weaker", "name": k, "reason": why} for k, why in p.accepted.items()), *(x.model_dump() for x in ask.accept)],
-        "files": {name: sha256(c.p(name)) for name in p.files}, **parts})
+        "files": {name: sha256(c.p(name)) for name in p.files}, "linked": linked_part(c), **parts})
 
 
 def _sign(f: Path, signer: tuple[Approver, Path, Path]) -> None:
